@@ -1,0 +1,10 @@
+{
+  "kind": "screen",
+  "id": "app.project_plan",
+  "view": "custom",
+  "title": {
+    "es": "Plan del proyecto",
+    "en": "Project plan"
+  },
+  "description": "Tareas por proyecto con sus fases."
+}

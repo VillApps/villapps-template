@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "app.percent",
+  "title": "Percent",
+  "base": "decimal",
+  "decimals": 9
+}

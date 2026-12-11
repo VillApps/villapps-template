@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/invitation.schema.json",
+  "title": "Invitation to an app on the local network or on the internet (decoded)",
+  "description": "What an invitation carries. The text a person hands over is \"VILLAPPS-INVITE-1.\" followed by the base64url (no padding) of this JSON, at most 4096 characters. The host's engine screen shows it once, to whoever administers people; no AI receives it through any door (rule invitation_person_only). The guest pastes it in \"Open invitation\" of their own engine (POST /v1/remotes). key is single use and expires at expires_at (7 days); the host keeps only its fingerprint. With the key and a person proof of the invited account the guest's engine gets a device credential (POST /v1/network/enrollments) and never needs the invitation again. An intercepted invitation is useless without the invited person's account. Changed within v1 (accepted because no engine had been distributed): addresses, port and fingerprint go only together, and only while the host shares the app on the local network; an invitation without them is for an app shared only on the internet, and the guest's engine reaches the host through the internet door by its installation_key (64 lower-case hex characters for an engine of the new version). The same text travels inside a message between engines; there is no other format.",
+  "type": "object",
+  "required": [
+    "v",
+    "host",
+    "app",
+    "account",
+    "installation_key",
+    "key",
+    "expires_at"
+  ],
+  "dependentRequired": {
+    "addresses": [
+      "port",
+      "fingerprint"
+    ],
+    "port": [
+      "addresses",
+      "fingerprint"
+    ],
+    "fingerprint": [
+      "addresses",
+      "port"
+    ]
+  },
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "host": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Name of the host (the owner's account name or e-mail, as the host shows it). Text only.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/appId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "account": {
+      "description": "The invited account. The guest's engine refuses an invitation for another account before calling the host.",
+      "$ref": "common.schema.json#/$defs/accountId"
+    },
+    "installation_key": {
+      "description": "Public key of the host engine's installation at the account server, as issued. The account server names it in every person proof for this host. It may change later; the guest reads the current one from GET /v1/network/host over the pinned channel.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/=_-]{16,200}$"
+    },
+    "addresses": {
+      "description": "IPv4 addresses of the host on its local networks and, after them, on its virtual private networks, at the time of the invitation; the guest tries them in order. If they change, the host's sharing screen shows the new ones and the guest corrects them (PATCH /v1/remotes/{remote}).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "ipv4"
+      }
+    },
+    "port": {
+      "description": "Port of the host's network door.",
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "fingerprint": {
+      "description": "SHA-256 of the host's network door certificate (DER), lower-case hex. The guest's engine accepts only that exact certificate.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "key": {
+      "description": "Single-use invitation key: 32 random bytes, base64url without padding.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

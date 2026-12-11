@@ -1,0 +1,8 @@
+{
+  "kind": "field-type",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "base": "serial",
+  "transport": "usb",
+  "mode": "read"
+}

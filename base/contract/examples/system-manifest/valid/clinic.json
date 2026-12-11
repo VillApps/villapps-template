@@ -1,0 +1,13 @@
+{
+  "system": "clinica",
+  "version": "1.2.0",
+  "template_version": "0.4.1",
+  "api_version": "1.0",
+  "algorithm": "sha256",
+  "files": {
+    "app/app.json": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "app/screens/pacientes/screen.json": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "dist/imágenes/logo.png": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "dist/index.html": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

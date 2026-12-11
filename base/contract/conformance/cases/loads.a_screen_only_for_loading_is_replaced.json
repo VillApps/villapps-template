@@ -1,0 +1,404 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "loads.a_screen_only_for_loading_is_replaced",
+  "title": "A screen that offers no writing is loaded without asking, and a file that would leave nothing changes nothing",
+  "description": "allows [] takes the manual writes away from everyone, not from the load. replace leaves what the file has. A file without rows, without good rows, missing or with other headings changes nothing and says why.",
+  "requires": [
+    "loads"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_ld2",
+              "title": "Conf conf_ld2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/stock/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.stock",
+              "title": "Stock",
+              "table": "stock",
+              "fields": [
+                {
+                  "name": "code",
+                  "label": "Code",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "units",
+                  "label": "Units",
+                  "type": "integer"
+                },
+                {
+                  "name": "cost",
+                  "label": "Cost",
+                  "type": "decimal"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "code"
+                ]
+              },
+              "allows": []
+            }
+          },
+          {
+            "path": "app/loads/stock_file/load.json",
+            "json": {
+              "kind": "load",
+              "id": "app.stock_file",
+              "title": "Stock file",
+              "source": {
+                "file_pattern": "stock*.csv"
+              },
+              "target": {
+                "screen": "app.stock",
+                "mode": "replace"
+              },
+              "columns": [
+                {
+                  "from": "Code",
+                  "to": "code",
+                  "required": true
+                },
+                {
+                  "from": "Units",
+                  "to": "units"
+                },
+                {
+                  "from": "Cost",
+                  "to": "cost"
+                }
+              ]
+            }
+          },
+          {
+            "path": "app/data/stock.csv",
+            "text": "Code,Units,Cost\nA1,5,\nB2,6,1.50\n"
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_ld2",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.stock",
+            "id": 1,
+            "values": {
+              "code": "OLD"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "nobody creates by hand",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld2/screens/app.stock/records",
+        "body": {
+          "values": {
+            "code": "X"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "a run would not wait",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/loads"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/loads/0/confirms",
+            "equals": false
+          },
+          {
+            "pointer": "/loads/0/key",
+            "equals": []
+          },
+          {
+            "pointer": "/loads/0/runnable",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI runs it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs"
+      },
+      "then": {
+        "status": 202,
+        "save": {
+          "run": "/id"
+        }
+      }
+    },
+    {
+      "name": "it ends done",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "done"
+          },
+          {
+            "pointer": "/counts/inserted",
+            "equals": 2
+          },
+          {
+            "pointer": "/counts/removed",
+            "equals": 1
+          },
+          {
+            "pointer": "/confirmed_by",
+            "equals": null
+          }
+        ],
+        "within_seconds": 30
+      }
+    },
+    {
+      "name": "the table is the file",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/screens/app.stock/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/cost",
+            "equals": "1.5"
+          },
+          {
+            "pointer": "/records/1/code",
+            "equals": "A1"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/records/2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a file with no good row",
+      "change": {
+        "app": "conf_ld2",
+        "path": "app/data/stock.csv",
+        "text": "Code,Units,Cost\n,1,\nC3,x,\n"
+      }
+    },
+    {
+      "name": "run it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs"
+      },
+      "then": {
+        "status": 202,
+        "save": {
+          "run": "/id"
+        }
+      }
+    },
+    {
+      "name": "it did not enter",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "failed"
+          },
+          {
+            "pointer": "/reason",
+            "equals": "load_no_rows_entered"
+          },
+          {
+            "pointer": "/counts/rejected",
+            "equals": 2
+          },
+          {
+            "pointer": "/counts/removed",
+            "equals": 0
+          }
+        ],
+        "within_seconds": 30
+      }
+    },
+    {
+      "name": "a file with other headings",
+      "change": {
+        "app": "conf_ld2",
+        "path": "app/data/stock.csv",
+        "text": "Codigo,Units,Cost\nA1,1,\n"
+      }
+    },
+    {
+      "name": "the preview says which",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/preview",
+        "body": {}
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "load_header_missing",
+        "present": [
+          {
+            "pointer": "/error/details/0/field",
+            "equals": "/columns/0/from"
+          },
+          {
+            "pointer": "/error/details/0/options",
+            "equals": [
+              "Codigo",
+              "Units",
+              "Cost"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a file with no rows",
+      "change": {
+        "app": "conf_ld2",
+        "path": "app/data/stock.csv",
+        "text": "Code,Units,Cost\n"
+      }
+    },
+    {
+      "name": "run it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs"
+      },
+      "then": {
+        "status": 202,
+        "save": {
+          "run": "/id"
+        }
+      }
+    },
+    {
+      "name": "it did not enter",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "failed"
+          },
+          {
+            "pointer": "/reason",
+            "equals": "load_file_empty"
+          }
+        ],
+        "within_seconds": 30
+      }
+    },
+    {
+      "name": "the table is as it was",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/screens/app.stock/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/code",
+            "equals": "B2"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/records/2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the runs, newest first",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld2/loads/app.stock_file/runs?limit=2"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/runs/0/reason",
+            "equals": "load_file_empty"
+          },
+          {
+            "pointer": "/runs/1/reason",
+            "equals": "load_no_rows_entered"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/runs/2"
+          }
+        ]
+      }
+    }
+  ]
+}

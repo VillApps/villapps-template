@@ -1,0 +1,7 @@
+{
+  "screen": "app.tareas",
+  "view": {
+    "field": "proyecto",
+    "values": []
+  }
+}

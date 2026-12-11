@@ -1,0 +1,157 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "server.instance_ids_and_unknown_systems",
+  "title": "An instance id fits PostgreSQL names and names no other system",
+  "description": "Instance ids are checked before the system (at most 40 bytes of [a-z0-9_], starting with a letter, so va_app_<id> and its roles fit in 63 bytes); an unknown system is not_found. Photos and their hashes are covered by engine tests with a photo folder (a case cannot carry one).",
+  "requires": [
+    "admin",
+    "systems"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_srv",
+              "title": "Conf conf_srv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "an id that starts with a digit",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "body": {
+          "instance": "1clinica"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "instance_id_invalid"
+      }
+    },
+    {
+      "name": "an id with a capital letter",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "body": {
+          "instance": "Clinica"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "instance_id_invalid"
+      }
+    },
+    {
+      "name": "an id longer than 40 bytes",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "body": {
+          "instance": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "instance_id_invalid"
+      }
+    },
+    {
+      "name": "a valid id of a system not installed",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "body": {
+          "instance": "clinica_a"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "system_not_found"
+      }
+    },
+    {
+      "name": "no systems installed",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/admin/systems"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/systems"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/systems/0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an app from a folder is no instance",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/admin/apps"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/apps/0/id",
+            "equals": "conf_srv"
+          },
+          {
+            "pointer": "/apps/0/system",
+            "equals": null
+          }
+        ]
+      }
+    }
+  ]
+}

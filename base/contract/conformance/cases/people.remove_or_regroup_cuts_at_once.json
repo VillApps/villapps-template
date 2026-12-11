@@ -1,0 +1,414 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.remove_or_regroup_cuts_at_once",
+  "title": "Moving a person to another group or removing them cuts their session at once; the owner cannot be removed",
+  "description": "The next call of a regrouped person is session_revoked and a new session already has the new group; a removed person's session is revoked; the owner is not a person of the list and cannot be removed, added or regrouped.",
+  "requires": [
+    "people",
+    "groups",
+    "test-account",
+    "test-people",
+    "audit-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p7",
+              "title": "Conf conf_p7",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p7",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              }
+            ]
+          },
+          {
+            "id": "lectura",
+            "grants": [
+              {
+                "group": "lectura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              },
+              {
+                "group": "lectura",
+                "atom": "action:app.tareas.create",
+                "effect": "deny"
+              },
+              {
+                "group": "lectura",
+                "atom": "action:app.tareas.edit",
+                "effect": "deny"
+              },
+              {
+                "group": "lectura",
+                "atom": "action:app.tareas.delete",
+                "effect": "deny"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "Ana works",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p7/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "Beto works",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p7/screens/app.tareas/records",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "move Ana to lectura",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_p7/people/900101",
+        "body": {
+          "group": "lectura"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/person/group",
+            "equals": "lectura"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana's session is cut at once",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p7/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 401,
+        "error_code": "unauthenticated",
+        "rule": "session_revoked"
+      }
+    },
+    {
+      "name": "a new session has the new group",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p7/me",
+        "as": {
+          "account": "900101",
+          "group": "lectura"
+        },
+        "fresh_session": true
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "lectura"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and its permissions",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p7/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "titulo": "Ya no"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "remove Beto",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_p7/people/900102"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/removed/account",
+            "equals": "900102"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Beto's session is cut at once",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p7/screens/app.tareas/records",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 401,
+        "error_code": "unauthenticated",
+        "rule": "session_revoked"
+      }
+    },
+    {
+      "name": "the owner cannot be removed",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_p7/people/900001"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "is_owner"
+      }
+    },
+    {
+      "name": "the owner cannot be regrouped",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_p7/people/900001",
+        "body": {
+          "group": "lectura"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "is_owner"
+      }
+    },
+    {
+      "name": "the owner cannot be added",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_p7/people",
+        "body": {
+          "account": "900001",
+          "email": "owner@example.com",
+          "group": "captura"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "is_owner"
+      }
+    },
+    {
+      "name": "the move is in the audit log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p7/audit?action=people_regrouped"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/after/@to_group",
+            "equals": "lectura"
+          },
+          {
+            "pointer": "/entries/0/after/@person",
+            "equals": "900101"
+          }
+        ]
+      }
+    }
+  ]
+}

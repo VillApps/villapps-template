@@ -1,0 +1,8 @@
+{
+  "es": { "field.boolean.yes": "Sí", "field.boolean.no": "No" },
+  "en": { "field.boolean.yes": "Yes", "field.boolean.no": "No" },
+  "zh-CN": { "field.boolean.yes": "是", "field.boolean.no": "否" },
+  "ru": { "field.boolean.yes": "Да", "field.boolean.no": "Нет" },
+  "hi": { "field.boolean.yes": "हाँ", "field.boolean.no": "नहीं" },
+  "ar": { "field.boolean.yes": "نعم", "field.boolean.no": "لا" }
+}

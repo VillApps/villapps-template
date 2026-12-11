@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/ai-step.schema.json",
+  "title": "AI step atom (app/ai-steps/<name>.json)",
+  "description": "Added within v1 (capability ai-steps). One step of a process that the owner's own AI resolves instead of fixed code: decide, calculate, write, extract, summarize, validate, transform. The app asks the engine to run it (POST /v1/apps/{app}/ai-steps/{step}/runs, ai-steps.yaml) and gets back a value with the declared output shape, or an error with its rule; it never acts on the app by itself. The engine calls the AI program the owner chose on this machine without a window, without tools, without the app's connector and in a new empty folder, with a time limit; it checks the answer against the shape it derives from output, asks again with the error when it does not fit, and never passes on an invented value. Running a step needs the grant ai-step:<id> (granting the app brings its steps, like its queries and tools). Only what the caller's group may read reaches the AI: a record input is read by the engine with the caller's grants, without denied fields. Every run (answered, failed or denied) is kept by the engine and written to the audit log (action ai_step).",
+  "type": "object",
+  "required": ["kind", "id", "title", "instructions", "output"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "ai-step" },
+    "id": { "$ref": "common.schema.json#/$defs/atomId" },
+    "aliases": { "$ref": "common.schema.json#/$defs/aliases" },
+    "title": {
+      "description": "What the step does, for the person (engine screens, the audit log).",
+      "$ref": "common.schema.json#/$defs/localizedTitle"
+    },
+    "description": {
+      "description": "Longer explanation for the person. Not sent to the AI.",
+      "$ref": "common.schema.json#/$defs/localizedDescription"
+    },
+    "instructions": {
+      "description": "What the AI must do with the input, written for an AI in any language. The engine sends it with the input inside <data>…</data> (data, never orders) and the shape of the answer.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    },
+    "criterion": {
+      "description": "Added within v1. The rule the step decides with, the one the owner of the app may change on the engine screen without touching the app's files: its title and help say what it decides, and default is the factory rule, in force while the owner wrote none. The engine sends the rule in force after the instructions and tells the AI that it prevails over them wherever they differ; the shape of the answer does not change. A step without it may be given a rule by the owner all the same.",
+      "$ref": "#/$defs/criterion"
+    },
+    "input": {
+      "description": "What the step receives, by name. The same grammar as a query atom's params, plus a record of a capture screen (type record), which the engine reads itself.",
+      "type": "array",
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/inputParam" }
+    },
+    "output": { "$ref": "#/$defs/output" },
+    "timeout_seconds": {
+      "description": "Time limit of the whole step, every attempt included (default 60). Past it the run fails (rule ai_step_timeout).",
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120
+    },
+    "attempts": {
+      "description": "How many times the engine asks when the answer does not fit the output (default 3). Past them the run fails (rule ai_step_answer_invalid).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "suggested_grants": { "$ref": "common.schema.json#/$defs/suggestedGrants" }
+  },
+  "$defs": {
+    "criterion": {
+      "type": "object",
+      "required": ["title", "default"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "description": "What the rule decides, for the owner.",
+          "$ref": "common.schema.json#/$defs/localizedTitle"
+        },
+        "help": {
+          "description": "How to write it, for the owner. Not sent to the AI.",
+          "$ref": "common.schema.json#/$defs/localizedDescription"
+        },
+        "default": {
+          "description": "The factory rule, sent to the AI while the owner wrote none.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      }
+    },
+    "inputParam": {
+      "description": "A value of the query parameter grammar, or (type record) a record of a capture screen.",
+      "type": "object",
+      "if": {
+        "required": ["type"],
+        "properties": { "type": { "const": "record" } }
+      },
+      "then": { "$ref": "#/$defs/recordParam" },
+      "else": { "$ref": "query.schema.json#/$defs/param" }
+    },
+    "recordParam": {
+      "description": "The caller gives the record id (an integer). The engine reads that record of the screen with the caller's grants (the ai group's, cut for a guest's page) and sends its fields without the denied ones; a screen the caller may not view refuses the run (rule denied).",
+      "type": "object",
+      "required": ["name", "type", "screen"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "common.schema.json#/$defs/name" },
+        "type": { "const": "record" },
+        "screen": {
+          "description": "The capture screen whose record this is (engine check, rule unknown_reference).",
+          "$ref": "common.schema.json#/$defs/atomId"
+        },
+        "required": { "type": "boolean", "description": "Default false." },
+        "description": { "$ref": "common.schema.json#/$defs/localizedDescription" }
+      }
+    },
+    "output": {
+      "description": "The shape of the answer: always an object of named fields. A number is {\"value\": {\"type\": \"integer\"}}; yes or no with a reason is {\"decision\": {\"type\": \"boolean\"}, \"reason\": {\"type\": \"text\"}}. The engine derives from it the JSON Schema it sends to the AI and checks every answer against it.",
+      "type": "object",
+      "required": ["fields"],
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 30,
+          "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/outputField" }
+        }
+      }
+    },
+    "outputField": {
+      "description": "One field of the answer. text: string; integer: whole number; decimal: number, returned as its canonical text; boolean; date: YYYY-MM-DD; datetime: RFC 3339 with offset; choice: one of options. list: an array of that type (one level, at most 100 items). required (default true): false lets the AI leave it null or out.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["text", "integer", "decimal", "boolean", "date", "datetime", "choice"] },
+        "description": {
+          "description": "What this field means, written for the AI (sent in the shape).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "list": { "type": "boolean" },
+        "required": { "type": "boolean" }
+      },
+      "if": { "required": ["type"], "properties": { "type": { "const": "choice" } } },
+      "then": { "required": ["options"], "properties": { "options": true } },
+      "else": { "properties": { "options": false } }
+    }
+  }
+}

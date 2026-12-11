@@ -1,0 +1,14 @@
+{
+  "kind": "function",
+  "id": "app.f",
+  "title": "F",
+  "triggers": {
+    "buttons": [
+      {
+        "screen": "app.pedidos",
+        "label": "Go",
+        "selection": "all"
+      }
+    ]
+  }
+}

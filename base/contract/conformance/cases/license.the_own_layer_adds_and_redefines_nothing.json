@@ -1,0 +1,665 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.the_own_layer_adds_and_redefines_nothing",
+  "title": "The own layer adds atoms and cannot redefine the system's nor carry a license",
+  "description": "An own screen is added and works; an own atom that takes a system's id, alias or table, an app.json, a license key and a custom view are refused and the rest goes on.",
+  "requires": [
+    "systems",
+    "license",
+    "test-license",
+    "test-account",
+    "own-layer"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lown_sys",
+              "title": "Conf conf_lown_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/ingresos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.ingresos",
+              "title": "Income",
+              "sql": "SELECT id, texto FROM reportes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/functions/cancelar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.cancelar",
+              "title": "Cancel an appointment",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.citas",
+                    "label": "Cancel",
+                    "selection": "one"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.citas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/cancelar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.update('app.citas', ctx.input.id, { estado: 'cancelled' });\n  return 'ok';\n}\n"
+          }
+        ],
+        "instance": {
+          "id": "conf_lown",
+          "version": "1.0.0"
+        },
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lown",
+            "effect": "grant"
+          }
+        ],
+        "own_files": [
+          {
+            "path": "own/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "own.notas",
+              "title": "Notas",
+              "table": "notas_propias",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "a plan that names no own atom",
+      "license": {
+        "app": "conf_lown",
+        "descriptor": {
+          "issued": "2040-01-01T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "plan": "basico",
+          "included": [
+            "screen:app.citas"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the own screen is there",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and works, whatever the plan",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lown/screens/own.notas/records",
+        "body": {
+          "values": {
+            "texto": "mine"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "an own screen over a system's table",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/citas_mias/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "own.citas_mias",
+          "title": "Citas_mias",
+          "table": "citas",
+          "fields": [
+            {
+              "name": "paciente",
+              "label": "Paciente",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "paciente"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, with its file and rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"layer_locked_atom\""
+          },
+          {
+            "text": "own/screens/citas_mias/screen.json"
+          }
+        ],
+        "within_seconds": 10
+      }
+    },
+    {
+      "name": "the system's screen is as it was",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:app.citas"
+          },
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file goes away",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/citas_mias/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "an own screen that names a system's one as its alias",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/citas_alias/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "own.citas_alias",
+          "title": "Citas_alias",
+          "table": "citas_alias",
+          "fields": [
+            {
+              "name": "paciente",
+              "label": "Paciente",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "paciente"
+            ]
+          },
+          "aliases": [
+            "app.citas"
+          ]
+        }
+      }
+    },
+    {
+      "name": "it is refused, with its file and rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"layer_locked_atom\""
+          },
+          {
+            "text": "own/screens/citas_alias/screen.json"
+          }
+        ],
+        "within_seconds": 10
+      }
+    },
+    {
+      "name": "the system's screen is as it was",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:app.citas"
+          },
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file goes away",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/citas_alias/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "an own screen with a system's id",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/citas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.citas",
+          "title": "Citas",
+          "table": "otra_tabla",
+          "fields": [
+            {
+              "name": "paciente",
+              "label": "Paciente",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "paciente"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, with its file and rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"layer_locked_atom\""
+          },
+          {
+            "text": "own/screens/citas/screen.json"
+          }
+        ],
+        "within_seconds": 10
+      }
+    },
+    {
+      "name": "the system's screen is as it was",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:app.citas"
+          },
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file goes away",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/citas/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "an app card",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/app.json",
+        "json": {
+          "kind": "app",
+          "id": "conf_lown",
+          "title": "Mine",
+          "language": "en",
+          "api_version": "1.0"
+        }
+      }
+    },
+    {
+      "name": "it is refused, with its file and rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"layer_app_card\""
+          },
+          {
+            "text": "own/app.json"
+          }
+        ],
+        "within_seconds": 10
+      }
+    },
+    {
+      "name": "the system's screen is as it was",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:app.citas"
+          },
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file goes away",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/app.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "a license key",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/con_licencia/screen.json",
+        "text": "{\"kind\": \"screen\", \"id\": \"own.con_licencia\", \"title\": \"Con_licencia\", \"table\": \"con_licencia\", \"fields\": [{\"name\": \"texto\", \"label\": \"Texto\", \"type\": \"text\"}], \"list\": {\"columns\": [\"texto\"]}, \"license\": {\"grace_days\": 90}}"
+      }
+    },
+    {
+      "name": "it is refused, with its file and rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"layer_license_key\""
+          },
+          {
+            "text": "own/screens/con_licencia/screen.json"
+          }
+        ],
+        "within_seconds": 10
+      }
+    },
+    {
+      "name": "the system's screen is as it was",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:app.citas"
+          },
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file goes away",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/con_licencia/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "a custom view",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/vista/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "own.vista",
+          "title": "View",
+          "view": "custom"
+        }
+      }
+    },
+    {
+      "name": "it is refused, with its file and rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"layer_custom_view\""
+          },
+          {
+            "text": "own/screens/vista/screen.json"
+          }
+        ],
+        "within_seconds": 10
+      }
+    },
+    {
+      "name": "the system's screen is as it was",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lown/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "screen:app.citas"
+          },
+          {
+            "text": "screen:own.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file goes away",
+      "change": {
+        "app": "conf_lown",
+        "path": "own/screens/vista/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "the machine clock says 2040-03-01T00:00:00Z",
+      "clock": {
+        "now": "2040-03-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "expired, the own layer is read-only too",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lown/screens/own.notas/records",
+        "body": {
+          "values": {
+            "texto": "mine"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    }
+  ]
+}

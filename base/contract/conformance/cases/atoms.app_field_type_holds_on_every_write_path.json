@@ -1,0 +1,275 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "atoms.app_field_type_holds_on_every_write_path",
+  "title": "A field built on an app field type is validated with the type's constraints on every write path, reloads live, and a broken type file keeps its last valid version",
+  "description": "A screen field names `app.codigo`, a field-type atom built on text with a pattern. The AI and the app page are rejected with the rule `pattern` and the field; a valid value is stored. Editing the type file changes what is accepted at once, without restarting the engine. A type file that stops being valid JSON keeps serving its last valid version: the constraint still holds, the status reports the file and the rule, and the atom is `using_last_valid`.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_t",
+              "title": "Conformance T",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/field-types/codigo/type.json",
+            "json": {
+              "kind": "field-type",
+              "id": "app.codigo",
+              "title": "Code",
+              "base": "text",
+              "pattern": "[A-Z]{3}-[0-9]+",
+              "max": 10
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "app.tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "clave",
+                  "label": "Code",
+                  "type": "app.codigo",
+                  "required": true
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "clave"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_t",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI is rejected for a value outside the type's pattern",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "abc-1"
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "pattern"
+      }
+    },
+    {
+      "name": "so is the app page",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "abc-1"
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "pattern"
+      }
+    },
+    {
+      "name": "a value that meets the type is stored",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "ABC-1"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/clave",
+            "equals": "ABC-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the type file is edited: two letters instead of three",
+      "change": {
+        "app": "conf_t",
+        "path": "app/field-types/codigo/type.json",
+        "json": {
+          "kind": "field-type",
+          "id": "app.codigo",
+          "title": "Code",
+          "base": "text",
+          "pattern": "[A-Z]{2}-[0-9]+",
+          "max": 10
+        }
+      }
+    },
+    {
+      "name": "the new pattern holds at once",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "AB-1"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/clave",
+            "equals": "AB-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and the old value no longer fits",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "ABC-2"
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "pattern"
+      }
+    },
+    {
+      "name": "the type file stops being valid JSON",
+      "change": {
+        "app": "conf_t",
+        "path": "app/field-types/codigo/type.json",
+        "text": "{ not json"
+      }
+    },
+    {
+      "name": "the last valid version keeps serving",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "CD-3"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/clave",
+            "equals": "CD-3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and still rejects",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_t/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "t",
+            "clave": "ABC-3"
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "pattern"
+      }
+    },
+    {
+      "name": "the status names the file and the rule",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_t/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "app/field-types/codigo/type.json"
+          },
+          {
+            "text": "invalid_json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the atom is using its last valid version",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_t/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "using_last_valid"
+          }
+        ]
+      }
+    }
+  ]
+}

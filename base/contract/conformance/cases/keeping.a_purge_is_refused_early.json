@@ -1,0 +1,352 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "keeping.a_purge_is_refused_early",
+  "title": "Nothing is purged before its time, nor what is kept forever",
+  "description": "Purging a retired policy before its time is refused with retention_running; a frozen note whose screen declares no retain, with retention_unbounded; a record that is not kept, with 404. All or nothing. The AI and the page cannot purge. Shortening the time in the file is refused with keeping_weakened. Purging one whose time is over is covered by the engine's own tests (a case cannot set the date back).",
+  "requires": [
+    "keeping"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_kp4",
+              "title": "Conf conf_kp4",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/polizas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.polizas",
+              "title": "Policies",
+              "table": "polizas",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Concepto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              },
+              "keeping": {
+                "delete": "retire",
+                "retain": {
+                  "years": 5
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "Abierta",
+                    "Cerrada"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              },
+              "keeping": {
+                "freeze": {
+                  "field": "estado",
+                  "values": [
+                    "Cerrada"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_kp4",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.polizas",
+            "id": 1,
+            "values": {
+              "concepto": "Retired"
+            }
+          },
+          {
+            "screen": "app.polizas",
+            "id": 2,
+            "values": {
+              "concepto": "Alive"
+            }
+          },
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "Closed",
+              "estado": "Cerrada"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "retire it",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp4/screens/app.polizas/records/1"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "it is kept, not overdue",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp4/keeping/records?screen=app.polizas"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/overdue",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "nothing is overdue",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp4/keeping/records?state=overdue"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "its time is not over",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp4/keeping/purge",
+        "body": {
+          "screen": "app.polizas",
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "retention_running"
+      }
+    },
+    {
+      "name": "kept forever",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp4/keeping/purge",
+        "body": {
+          "screen": "app.notas",
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "retention_unbounded"
+      }
+    },
+    {
+      "name": "not kept",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp4/keeping/purge",
+        "body": {
+          "screen": "app.polizas",
+          "records": [
+            2
+          ]
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "the AI cannot purge",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp4/keeping/purge",
+        "body": {
+          "screen": "app.polizas",
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor can the page",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp4/keeping/purge",
+        "body": {
+          "screen": "app.polizas",
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the file shortens the time",
+      "change": {
+        "app": "conf_kp4",
+        "path": "app/screens/polizas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.polizas",
+          "title": "Policies",
+          "table": "polizas",
+          "fields": [
+            {
+              "name": "concepto",
+              "label": "Concepto",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "concepto"
+            ]
+          },
+          "keeping": {
+            "delete": "retire",
+            "retain": {
+              "days": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "refused",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp4/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "keeping_weakened"
+          },
+          {
+            "text": "app/screens/polizas/screen.json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "still not over",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp4/keeping/purge",
+        "body": {
+          "screen": "app.polizas",
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "retention_running"
+      }
+    },
+    {
+      "name": "still there",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp4/keeping/records?screen=app.polizas"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/record/concepto",
+            "equals": "Retired"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "$comment": "Test vector of the engine's update channel. release.json.sig is Ed25519 over the exact bytes of release.json with the test key t1; t1 and t2 (reserve) are the public keys only an engine in test mode accepts. The update service checks its own verifier against these three files. The production keys k1 and k2 are not here.",
+  "t1": "8fd9702428951f7f3ee4d5c672c4521de768b1448c1a9e0a61c63570d79ca945",
+  "t2": "6dd876f943e0ca0173a563bf4d0e6561100ecdfcaf91fae38b0998b1e69c63e9"
+}

@@ -1,0 +1,36 @@
+{
+  "kind": "screen",
+  "id": "app.equipos",
+  "title": "Equipos",
+  "table": "equipos",
+  "fields": [
+    {
+      "name": "codigo",
+      "label": "Código",
+      "type": "code",
+      "required": true
+    },
+    {
+      "name": "nombre",
+      "label": "Nombre",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "list": {
+    "columns": [
+      "nombre"
+    ]
+  },
+  "derive": {
+    "when": "ok",
+    "screen": "app.gastos",
+    "fields": [
+      {
+        "field": "monto",
+        "from": "monto",
+        "value": 3
+      }
+    ]
+  }
+}

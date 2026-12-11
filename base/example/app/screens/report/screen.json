@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../schemas/screen.schema.json",
+  "kind": "screen",
+  "id": "app.report",
+  "title": { "en": "Report", "es": "Reporte" },
+  "description": { "en": "Indicators and charts over a query, declared in report.ts.", "es": "Indicadores y gráficas sobre una consulta, declarados en report.ts." },
+  "view": "custom",
+  "exports": ["app.notes_for_report"]
+}

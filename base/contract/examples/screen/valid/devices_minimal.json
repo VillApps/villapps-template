@@ -1,0 +1,59 @@
+{
+  "kind": "screen",
+  "id": "app.mediciones",
+  "title": "Example",
+  "table": "mediciones",
+  "fields": [
+    {
+      "name": "nombre",
+      "label": "Nombre",
+      "type": "text"
+    },
+    {
+      "name": "codigo",
+      "label": "Código",
+      "type": "code"
+    },
+    {
+      "name": "uuid_corto",
+      "label": "Pulso",
+      "type": "bluetooth",
+      "service": "0000180D",
+      "characteristic": "2A37",
+      "mode": "read",
+      "format": "hex"
+    },
+    {
+      "name": "linea",
+      "label": "Línea",
+      "type": "serial",
+      "transport": "usb",
+      "mode": "read",
+      "format": "text",
+      "prefix": "W"
+    },
+    {
+      "name": "foto",
+      "label": "Foto",
+      "type": "photo"
+    },
+    {
+      "name": "a_mano",
+      "label": "Distancia",
+      "type": "reading",
+      "measure": "distance",
+      "required": true
+    },
+    {
+      "name": "propio",
+      "label": "Etiqueta",
+      "type": "app.etiqueta",
+      "default": "4006381333931"
+    }
+  ],
+  "list": {
+    "columns": [
+      "nombre"
+    ]
+  }
+}

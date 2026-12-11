@@ -1,0 +1,13 @@
+{
+  "license": "eyJ2IjoxLCJzeXN0ZW0iOiJjbGluaWNhX2RlbW8iLCJ2ZXJzaW9uIjoiMS4wLjAiLCJtYW5pZmVzdCI6IjNiMWYwYzlhNWQyZTRmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZTgiLCJidXNpbmVzcyI6NDEsImJ1c2luZXNzX25hbWUiOiJDb25zdWx0b3JpbyBkZSBwcnVlYmEiLCJob3N0IjoiZDc1YTk4MDE4MmIxMGFiN2Q1NGJmZWQzYzk2NDA3M2EwZWUxNzJmM2RhYTYyMzI1YWYwMjFhNjhmNzA3NTExYSIsImFwcCI6ImNsaW5pY2FfY2VudHJvIiwicGxhbiI6ImJhc2ljbyIsImluY2x1ZGVkIjpbInNjcmVlbjphcHAucGFjaWVudGVzIiwic2NyZWVuOmFwcC5jaXRhcyIsInF1ZXJ5OmFwcC5hZ2VuZGFfZGVsX2RpYSIsImZ1bmN0aW9uOmFwcC5jYW5jZWxhcl9jaXRhIl0sImFsbG93ZWRfd2hlbl9leHBpcmVkIjpbImFjdGlvbjphcHAuY2l0YXMuZWRpdCIsImZ1bmN0aW9uOmFwcC5jYW5jZWxhcl9jaXRhIl0sInNlYXRzIjoyLCJob2xkZXJzIjpbMTIwMywxMjEwXSwicGFpZF91bnRpbCI6IjIwMjYtMTItMzFUMDA6MDA6MDBaIiwicmVmcmVzaF9ieSI6IjIwMjctMDEtMDJUMTg6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6NywiaXNzdWVkIjoiMjAyNi0xMS0yOFQxODowMDowMFoiLCJyZWFzb24iOiJwYWlkIiwicGF5X3VybCI6Imh0dHBzOi8vdmlsbGFwcHMuY29tL25lZ29jaW8vNDEifQ==",
+  "signatures": [
+    {
+      "key": "tl1",
+      "sig": "2D/9g3Nj3MX9qmkJeC5KUsFcXMX9Lck76L+6Pac+eW0s+DuElx1/9fWxXuew4ClErZ/oeqyzWtnFdsecynjNDA=="
+    },
+    {
+      "key": "tl2",
+      "sig": "1U6C9PZo0suDkoqRPbRpFoWhx4kqYtU9D6Xok3TAIhGcTu16Q2A+c5mz4CtskPk0BpRopFOc3e3T4OC+KLxnCA=="
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "kind": "screen",
+  "id": "app.notas",
+  "title": "Notas",
+  "table": "notas",
+  "fields": [
+    {
+      "name": "texto",
+      "label": "Texto",
+      "type": "text"
+    }
+  ],
+  "list": {
+    "columns": [
+      "texto"
+    ]
+  },
+  "exports": [
+    "app.erp_pedidos"
+  ]
+}

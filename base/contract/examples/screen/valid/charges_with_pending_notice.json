@@ -1,0 +1,14 @@
+{
+  "kind": "screen",
+  "id": "app.cobros",
+  "title": "Cobros",
+  "table": "cobros",
+  "fields": [
+    { "name": "cliente", "label": "Cliente", "type": "text", "required": true },
+    { "name": "estado", "label": "Estado", "type": "choice", "options": ["Pendiente", "Pagado"] },
+    { "name": "encargado", "label": "Encargado", "type": "text" }
+  ],
+  "list": { "columns": ["cliente", "estado"] },
+  "pending": { "field": "estado", "equals": "Pendiente" },
+  "notices": { "pending": true, "to": "encargado" }
+}

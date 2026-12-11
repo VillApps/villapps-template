@@ -1,0 +1,6 @@
+{
+  "kind": "tool",
+  "id": "app.project_summary",
+  "title": "Resumen",
+  "description": "Returns the open tasks."
+}

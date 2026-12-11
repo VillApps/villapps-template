@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.location",
+  "title": { "es": "Ubicación", "en": "Location" },
+  "description": { "es": "Latitud y longitud, de este equipo o escritas a mano.", "en": "Latitude and longitude, from this device or typed by hand." },
+  "base": "location"
+}

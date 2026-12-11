@@ -1,0 +1,485 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "files.read_only_with_screen_record_and_field",
+  "title": "A file is read only by who sees its screen, its record and its field; the AI never writes one",
+  "description": "Row rules and denied fields hide the bytes as they hide the record; an upload belongs to who started it.",
+  "requires": [
+    "files",
+    "people",
+    "groups",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_f3",
+              "title": "Conf conf_f3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/gastos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.gastos",
+              "title": "Gastos",
+              "table": "gastos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "open",
+                    "done"
+                  ]
+                },
+                {
+                  "name": "recibo",
+                  "label": "Receipt",
+                  "type": "file"
+                },
+                {
+                  "name": "foto",
+                  "label": "Photo",
+                  "type": "photo"
+                },
+                {
+                  "name": "privado",
+                  "label": "Private",
+                  "type": "file"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_f3",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.gastos.privado",
+            "effect": "deny"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.gastos",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "field:app.gastos.privado",
+                "effect": "deny"
+              }
+            ],
+            "row_rules": [
+              {
+                "screen": "app.gastos",
+                "view": {
+                  "field": "estado",
+                  "values": [
+                    "open"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "a": "/id"
+        }
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f3/uploads/{{a}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "close",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads/{{a}}/close"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "privado",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "p": "/id"
+        }
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f3/uploads/{{p}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "close",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads/{{p}}/close"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "h": "/id"
+        }
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f3/uploads/{{h}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "close",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads/{{h}}/close"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "an open record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/full/screens/app.gastos/records",
+        "body": {
+          "values": {
+            "estado": "open",
+            "recibo": [
+              {
+                "upload": "{{a}}"
+              }
+            ],
+            "privado": [
+              {
+                "upload": "{{p}}"
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "rec": "/record/id"
+        }
+      }
+    },
+    {
+      "name": "a record hidden from the group",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/full/screens/app.gastos/records",
+        "body": {
+          "values": {
+            "estado": "done",
+            "recibo": [
+              {
+                "upload": "{{h}}"
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "Ana reads what she sees",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_f3/files/{{a}}",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "%PDF-1.4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "not the denied field",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_f3/files/{{p}}",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "file_not_found"
+      }
+    },
+    {
+      "name": "not the hidden record",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_f3/files/{{h}}",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "file_not_found"
+      }
+    },
+    {
+      "name": "the owner's page acts with the AI's grants",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_f3/files/{{p}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "file_not_found"
+      }
+    },
+    {
+      "name": "the owner reads it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f3/files/{{p}}"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the AI does not see the denied field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_f3/screens/app.gastos/records/{{rec}}/fields/privado/image"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "the AI does not write a file field",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_f3/screens/app.gastos/records/{{rec}}",
+        "body": {
+          "values": {
+            "recibo": []
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "attachment_person_only"
+      }
+    },
+    {
+      "name": "the owner starts one",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "o": "/id"
+        }
+      }
+    },
+    {
+      "name": "it is not Ana's",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f3/uploads/{{o}}/parts/1",
+        "as": {
+          "account": "900101"
+        },
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "upload_not_found"
+      }
+    },
+    {
+      "name": "Ana cannot start one in a denied field",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_f3/uploads",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "screen": "app.gastos",
+          "field": "privado",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    }
+  ]
+}

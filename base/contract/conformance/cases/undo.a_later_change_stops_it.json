@@ -1,0 +1,223 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "undo.a_later_change_stops_it",
+  "title": "A record changed later stops the whole undo",
+  "description": "The AI creates two records in one batch; the person changes one of them; neither the plan nor the owner can undo the call, the reason is named, and the other record stays too.",
+  "requires": [
+    "undo"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_undo2",
+              "title": "Conf conf_undo2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_undo2",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI creates two in one call",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_undo2/batch",
+        "body": {
+          "operations": [
+            {
+              "op": "create",
+              "screen": "app.notas",
+              "values": {
+                "texto": "uno"
+              }
+            },
+            {
+              "op": "create",
+              "screen": "app.notas",
+              "values": {
+                "texto": "dos"
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "they are one call",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_undo2/ai-calls"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/calls/0/records",
+            "equals": 2
+          }
+        ],
+        "save": {
+          "call": "/calls/0/call",
+          "rec": "/calls/0/entries/0/record",
+          "other": "/calls/0/entries/1/record"
+        }
+      }
+    },
+    {
+      "name": "the owner's plan",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_undo2/ai-calls/{{call}}/undo"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/can_undo",
+            "equals": true
+          }
+        ],
+        "save": {
+          "seal": "/seal"
+        }
+      }
+    },
+    {
+      "name": "the person changes one",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_undo2/screens/app.notas/records/{{rec}}",
+        "body": {
+          "values": {
+            "texto": "uno, corregido"
+          }
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the plan says why not",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_undo2/ai-calls/{{call}}/undo"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/can_undo",
+            "equals": false
+          },
+          {
+            "pointer": "/problems/0/reason",
+            "equals": "undo_changed_later"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner cannot undo it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_undo2/ai-calls/{{call}}/undo",
+        "body": {
+          "seal": "{{seal}}"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "undo_changed_later"
+      }
+    },
+    {
+      "name": "nor the AI ask for it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_undo2/undo-requests",
+        "body": {
+          "call": "{{call}}",
+          "seal": "{{seal}}"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "undo_changed_later"
+      }
+    },
+    {
+      "name": "the other one stays",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_undo2/screens/app.notas/records/{{other}}"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "an unknown call",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_undo2/ai-calls/00000000-0000-4000-8000-000000000000/undo"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "undo_call_unknown"
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "kind": "screen",
+  "id": "app.equipos",
+  "title": "Equipos",
+  "table": "equipos",
+  "fields": [
+    {
+      "name": "codigo",
+      "label": "Código",
+      "type": "code",
+      "required": true
+    },
+    {
+      "name": "nombre",
+      "label": "Nombre",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "list": {
+    "columns": [
+      "nombre"
+    ]
+  },
+  "details": [
+    {
+      "screen": "app.h0",
+      "by": "equipo"
+    },
+    {
+      "screen": "app.h1",
+      "by": "equipo"
+    },
+    {
+      "screen": "app.h2",
+      "by": "equipo"
+    },
+    {
+      "screen": "app.h3",
+      "by": "equipo"
+    }
+  ]
+}

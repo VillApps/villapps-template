@@ -1,0 +1,17 @@
+{
+  "kind": "tool",
+  "id": "app.project_summary",
+  "title": "Resumen del plan",
+  "description": {
+    "es": "Devuelve las tareas abiertas con su fase actual. Úsala antes de proponer qué sigue.",
+    "en": "Returns the open tasks with their current phase. Use it before suggesting what comes next."
+  },
+  "query": "app.project_phases",
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "tool:app.project_summary",
+      "effect": "grant"
+    }
+  ]
+}

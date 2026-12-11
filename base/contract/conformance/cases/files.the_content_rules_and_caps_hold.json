@@ -1,0 +1,395 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "files.the_content_rules_and_caps_hold",
+  "title": "The type comes from the content and every cap is held",
+  "description": "An executable named as a photo is refused and dropped; the size is checked before any byte; a cancelled upload is gone.",
+  "requires": [
+    "files"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_f2",
+              "title": "Conf conf_f2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/gastos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.gastos",
+              "title": "Gastos",
+              "table": "gastos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "open",
+                    "done"
+                  ]
+                },
+                {
+                  "name": "recibo",
+                  "label": "Receipt",
+                  "type": "file"
+                },
+                {
+                  "name": "foto",
+                  "label": "Photo",
+                  "type": "photo"
+                },
+                {
+                  "name": "privado",
+                  "label": "Private",
+                  "type": "file"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_f2",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "foto",
+          "name": "photo.jpg",
+          "size": 12
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "e": "/id"
+        }
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f2/uploads/{{e}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "MZ not a pic"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "not a photo",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads/{{e}}/close"
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "file_type_mismatch"
+      }
+    },
+    {
+      "name": "it was dropped",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads/{{e}}/close"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "upload_not_found"
+      }
+    },
+    {
+      "name": "over the cap",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 10485761
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "file_too_large"
+      }
+    },
+    {
+      "name": "not a file field",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "titulo",
+          "name": "a.pdf",
+          "size": 1
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "attachment_not_file_field"
+      }
+    },
+    {
+      "name": "a bad name",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a/b",
+          "size": 5
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "invalid_file"
+      }
+    },
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "a": "/id"
+        }
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f2/uploads/{{a}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "not closed yet",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/full/screens/app.gastos/records",
+        "body": {
+          "values": {
+            "recibo": [
+              {
+                "upload": "{{a}}"
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "upload_incomplete"
+      }
+    },
+    {
+      "name": "close",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads/{{a}}/close"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "b": "/id"
+        }
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f2/uploads/{{b}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "close",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/uploads/{{b}}/close"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "one file per field by default",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/full/screens/app.gastos/records",
+        "body": {
+          "values": {
+            "recibo": [
+              {
+                "upload": "{{a}}"
+              },
+              {
+                "upload": "{{b}}"
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "too_many_files"
+      }
+    },
+    {
+      "name": "an upload of another field",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f2/full/screens/app.gastos/records",
+        "body": {
+          "values": {
+            "privado": [
+              {
+                "upload": "{{a}}"
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "invalid_attachment"
+      }
+    },
+    {
+      "name": "cancel",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_f2/uploads/{{b}}"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "cancel again",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_f2/uploads/{{b}}"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "it is gone",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f2/uploads/{{b}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "upload_not_found"
+      }
+    }
+  ]
+}

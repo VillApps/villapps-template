@@ -1,0 +1,18 @@
+{
+  "kind": "screen",
+  "id": "app.tareas",
+  "title": "Tareas",
+  "table": "tareas",
+  "fields": [
+    {
+      "name": "estado",
+      "label": "Estado",
+      "type": "choice"
+    }
+  ],
+  "list": {
+    "columns": [
+      "estado"
+    ]
+  }
+}

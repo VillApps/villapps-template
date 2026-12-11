@@ -1,0 +1,826 @@
+# VillApps engine contract v1: the blueprint of an app (what the person calls «Tu proyecto»): the memory of the project
+# that any AI reads to pick it up where it was left, and that the owner sees drawn and corrects.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './blueprint.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `blueprint`); nothing earlier was renamed, removed or narrowed.
+#
+# The model is the one of the earlier VillApps app (its «Seguimiento»): a root with the goal, areas with their people,
+# processes in an area, parts (what the person asked for) in a process, the owner's corrections and, in later steps, what
+# the person said, the diagram of a process and where the owner placed its figures. Each item is one JSON document whose
+# keys and ids are the ones the earlier app wrote (`schemas/blueprint/*.json`): ids `ar-`, `pr-`, `pa-`, `co-`, `di-`,
+# `fi-`, `li-` and eight lowercase letters or digits. The documents keep their keys as they were (Spanish), so that what
+# the earlier app wrote comes in unchanged; the envelope of every operation is English.
+#
+# - Every app has it, with nothing declared: it lives in the engine's tables of the app's database, which no group role,
+#   query or route other than these reads. It is the same in works and in production: noting the project does not
+#   change the app.
+# - The state of a process and its count `n of m` are never stored: the engine derives them from its parts and
+#   subprocesses on every read, with the rule of the earlier app, and sends them.
+# - Only the engine writes. The AI writes in batches (`writeBlueprint`): all the changes or none, in one transaction;
+#   `new` labels name what the batch creates and other changes of the same batch cite them. The owner corrects on an
+#   engine screen (`correctBlueprint`): each correction is kept as the owner's and stays "not attended" until a batch of
+#   the AI names it in `attends`. The AI has no way to write a correction or a position of the owner, and undoing its calls
+#   (undo.yaml) never reaches the blueprint.
+# - The diagram of a process (added in step 3): the AI draws it in a batch with `figura` and `linea` changes and never
+#   places anything; the screen lays out what the owner did not place. The owner places figures (`placeBlueprint`), which
+#   is not a correction and leaves nothing for the AI, and adds, joins, labels, renames and removes figures and lines
+#   (`correctBlueprint`, `tipo: diagrama`), which the AI reads as one line per diagram until it attends them.
+# - Progress (added in step 4): since when each process is in its state (`getBlueprintSince`) comes from replaying the
+#   kept changes with the rule in force; it is never stored.
+# - A part moved to `funcionando` (working) takes the person's yes: the first call applies nothing and returns which
+#   parts ask for it and a `confirm` seal; the same call with `confirm` applies it. The seal is stateless, like the one
+#   of `capture` (mcp-tools.json `limits.seal`): SHA-256 over the canonical JSON of the request, of the versions of
+#   the items it touches and of the project's version (the id of its latest batch, so that a batch that only creates
+#   cannot be replayed with an old yes once anything was written in between). If the seal does not match, because
+#   something was written in between, the request is another one or the seal is not one this call yields, nothing is
+#   applied and the answer is the one of the first call (`written: false`, `needs_yes`, the fresh `confirm` and `how`)
+#   with `seal_mismatch: true`.
+# - Every accepted write is a batch with its date, its author (`origin`: `batch` for the AI, `owner` for a correction,
+#   `moved` for what came from the earlier app) and its message, and keeps every item it changed, before and after.
+#   The history of a part comes from there.
+# - Who: the owner, on the engine screens of their own machine, sees and corrects; the AI notes and reads. The app page
+#   and a phone have none of these operations (`403 audience_denied`, rule `owner_only`), and neither does a person on
+#   the network door: the four of the AI are `403 audience_denied`, rule `owner_only`, there, and the five of the owner
+#   `403 permission_denied`, rule `not_admin_device`, like every operation of the admin device.
+#   The owner of an engine they administer from another computer (a server, server.yaml) sees and corrects the project
+#   of an app of that engine from their own computer (added within v1): their engine forwards the five operations
+#   of the owner (`forwardServerApp*`), and the administered engine admits them only from the admin session of its
+#   linked account (`admin_device`). The four of the AI are never forwarded nor served on the network door.
+# - Travel: a backup carries everything. A `.villa` carries the documents in both modes, and the batches and their
+#   changes only with data.
+# - Every answer to the AI fits in the connector's cap (16 384 B), cutting lists by whole entries.
+# - License (license.yaml): reading stays open; writing and correcting are writes.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them):
+# - 422 validation_failed: blueprint_batch (a change, a field or the message of a batch does not hold; `field` is its
+#   path, `changes[2].titulo`, `index` the change, `guide` the section of the guide that explains it; at most 20 details,
+#   the first ones), blueprint_correction (a correction of the owner does not hold).
+# - 404 not_found: blueprint_unknown (a process or a part that is not there).
+# - 400 bad_request: blueprint_cursor (a cursor or a `since` that cannot be read).
+# - 422 validation_failed, `field` `changes` or `attends`: blueprint_batch also when `changes` has more than 500 items or
+#   `attends` more than 100.
+# - 403 audience_denied: a caller that is not the AI (the owner's engine screen included) called an operation of the AI.
+#   Over HTTP the door refuses it before the operation runs, with no rule; a call that reaches the operation inside the
+#   engine carries the rule blueprint_ai_only (never `owner_only`, since the caller may be the owner).
+# - 409 conflict: blueprint_stale (the owner corrected over a version that is no longer the latest, or placed a figure
+#   that is no longer in its diagram; read again).
+paths:
+  /v1/apps/{app}/blueprint/summary:
+    get:
+      tags: [blueprint]
+      operationId: getBlueprintSummary
+      summary: What the AI needs to pick the project up
+      description: |
+        The goal, the processes by state, the parts in progress, what waits for the person's yes, the open doubts, the
+        owner's corrections not attended yet, the app pieces that no part names and how many parts are not placed. An
+        empty blueprint answers `empty: true` with what to do. Read it at the start of every conversation.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BlueprintSummary'
+              example:
+                meta: Take orders by phone without losing any
+                procesos:
+                  construyendo: [{ id: pr-3k9d0a1b, nombre: Orders, van: 1/3 }]
+                en_curso: [{ id: pa-77aa01cd, titulo: Order form, proceso: pr-3k9d0a1b, estado: construyendo }]
+                espera_al_usuario: []
+                dudas: []
+                correcciones: [{ id: co-0q1w2e3r, fecha: '2026-12-09T15:00:00.000Z', sobre: { que: parte, id: pa-77aa01cd }, tipo: nota, texto: Add the phone }]
+                piezas_sin_parte: { pantallas: [], ingestas: [], modulos: [] }
+                sin_acomodar: 0
+                como: Attend the owner's corrections first, naming them in attends.
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/blueprint/view:
+    get:
+      tags: [blueprint]
+      operationId: viewBlueprint
+      summary: The map, or one process with its parts
+      description: |
+        Without `process`: the root, the areas and the processes with their derived state and count, and how many parts
+        are not placed. With `process` (a `pr-` id, or `sin_acomodar` for the parts of no process): that process with its
+        parts and subprocesses. Cut by whole entries with `next_cursor`.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/Cursor'
+        - name: process
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^(pr-[0-9a-z]{8}|sin_acomodar)$'
+      responses:
+        '200':
+          description: A page of the map or of the process.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BlueprintPage'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/blueprint/batches:
+    post:
+      tags: [blueprint]
+      operationId: writeBlueprint
+      summary: Note a batch of changes
+      description: |
+        All the changes or none. Each change names its `kind` and exactly one of `id` (an item that exists) or `new` (a
+        label that other changes of the same batch may cite where an id goes); the other keys are the item's own, as
+        `schemas/blueprint/*.json` names them. `remove: true` takes away an area without processes. `attends` lists the
+        owner's corrections this batch resolves, and `message` (1 to 120 characters, one line) is the batch's message and
+        the answer each of them gets. An empty `changes` is allowed only with `attends`. Parts that the batch moves to
+        `funcionando` take the person's yes: see the header. More than 500 `changes` or more than 100 `attends` is a
+        `422 validation_failed`, rule `blueprint_batch`, with `field` `changes` or `attends`. A rejection is `422 validation_failed`, rule
+        `blueprint_batch`, with the path of each problem and the section of the guide; nothing is written.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/BlueprintBatch'
+            example:
+              message: First map of orders
+              changes:
+                - { kind: area, new: sales, nombre: Sales, gente: [Ana] }
+                - { kind: proceso, new: orders, nombre: Orders, area: sales }
+                - { kind: parte, new: form, titulo: Order form, proceso: orders }
+      responses:
+        '200':
+          description: Written, or waiting for the person's yes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BlueprintWritten'
+              examples:
+                written:
+                  value:
+                    written: true
+                    batch: 12
+                    ids: { sales: ar-4m2k9q0z, orders: pr-3k9d0a1b, form: pa-77aa01cd }
+                    attended: []
+                needs_yes:
+                  value:
+                    written: false
+                    needs_yes: [{ id: pa-77aa01cd, titulo: Order form }]
+                    confirm: 'funcionando 1 · 3fa9c2'
+                    how: Tell the person what works now and ask for their yes; then repeat the same call with confirm.
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/blueprint/history:
+    get:
+      tags: [blueprint]
+      operationId: listBlueprintHistory
+      summary: What changed, when and by whom
+      description: |
+        The batches, newest first: date, author (`ai`, `owner` or `moved`), its name and message. Without `part`, each
+        entry lists `items`, the items it touched as `kind:id` (the first 8, the rest counted in `more_items`); a batch
+        that only moved positions of the map is left out. With `part`, only the batches that changed that part, and
+        each entry lists `fields`, the keys of the part it changed, and no `items`. With `since`, only the batches
+        strictly after that date (compared in seconds); a `moved` batch, which came from the earlier app, has no date
+        to give and is never listed. By pages with `next_cursor`.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/Cursor'
+        - name: part
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^pa-[0-9a-z]{8}$'
+        - name: since
+          in: query
+          required: false
+          description: A date (`2026-12-01`) or a date and time with its zone.
+          schema:
+            type: string
+            maxLength: 40
+      responses:
+        '200':
+          description: A page of the history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BlueprintHistory'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/blueprint:
+    get:
+      tags: [blueprint]
+      operationId: getBlueprint
+      summary: The whole blueprint, to draw it
+      description: |
+        Every item, with the derived state and count of each process, what the person said (`dichos`, by `orden`), and
+        `version`, the last batch (0 when there is none). The answer carries `ETag`; asked with it in `If-None-Match`, `304` with no body while nothing changed: the
+        screen asks every few seconds and draws again only when the AI wrote. Only the owner, on an engine screen.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: see
+        through: viewBlueprint
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag of a previous answer.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: The blueprint.
+          headers:
+            ETag:
+              description: The version, quoted.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Blueprint'
+        '304':
+          description: Nothing changed since the ETag sent; no body.
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/blueprint/corrections:
+    post:
+      tags: [blueprint]
+      operationId: correctBlueprint
+      summary: The owner corrects what the AI understood
+      description: |
+        Renames a process or a part, moves a process to another area, leaves a note on one, or moves or places a part in
+        a process. It changes the item and keeps the correction as the owner's, not attended, for the AI to read. `base`
+        is the `version` the screen drew; if the AI wrote after it, `409 conflict`, rule `blueprint_stale`, and nothing
+        changes. Only the owner, on an engine screen.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: none
+        reason: 'The owner''s own correction of what the AI understood, on an engine screen; the AI writes the blueprint with writeBlueprint.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/BlueprintCorrection'
+            example:
+              base: 12
+              correction: { tipo: renombrar, sobre: { que: parte, id: pa-77aa01cd }, nombre: Phone order form }
+      responses:
+        '200':
+          description: Corrected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, correction]
+                properties:
+                  version:
+                    type: integer
+                  correction:
+                    type: string
+                    pattern: '^co-[0-9a-z]{8}$'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/blueprint/positions:
+    post:
+      tags: [blueprint]
+      operationId: placeBlueprint
+      summary: The owner places figures of a diagram
+      description: |
+        Keeps where the owner left figures of the diagram of a process (`lugares`, merged figure by figure with what was
+        placed before; a figure is a fi-id or the pr-id of a process it triggers). Placing is not a correction: it
+        leaves nothing for the AI and is not part of the story of any part. It takes no `base`: if a figure is no
+        longer in that diagram, `409 conflict`, rule `blueprint_stale`, and nothing changes (the screen reads again).
+        The same places as before write nothing (`written: false`). Only the owner, on an engine screen.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: none
+        reason: 'Where the owner left the figures of a diagram: the engine screen''s own plumbing, it leaves nothing for the AI.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/BlueprintPlace'
+            example:
+              proceso: pr-3k9d0a2b
+              lugares: [{ figura: fi-7c1m4x9q, x: 320, y: 96 }]
+      responses:
+        '200':
+          description: Placed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, written]
+                properties:
+                  version:
+                    description: The latest batch, the new one if it wrote.
+                    type: integer
+                  written:
+                    type: boolean
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/blueprint/story:
+    get:
+      tags: [blueprint]
+      operationId: getBlueprintStory
+      summary: The story of a part, drawn
+      description: |
+        What happened to a part (`part`), or to a subprocess and its parts (`process`), newest first, as the screen
+        draws it: what the person asked for, what the AI asked, each change of state with the AI's words, what was put
+        aside or taken back, and what the owner renamed or moved. It comes from the batches kept, comparing each item
+        before and after; nothing drawn on the diagram enters it. Each page holds whole batches until it gathers at least
+        50 entries, so a page can bring more than 50; `before` is the `next` of the previous page. Only the owner, on an engine screen.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: see
+        through: listBlueprintHistory
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: part
+          in: query
+          required: false
+          description: The part; exactly one of `part` and `process`.
+          schema:
+            type: string
+            pattern: '^pa-[0-9a-z]{8}$'
+        - name: process
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^pr-[0-9a-z]{8}$'
+        - name: before
+          in: query
+          required: false
+          description: Only what is older than this batch (the `next` of the previous page).
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: A page of the story.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BlueprintStory'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/blueprint/since:
+    get:
+      tags: [blueprint]
+      operationId: getBlueprintSince
+      summary: Since when each process is in its state
+      description: |
+        For the «Progress» screen (added in step 4): for each process, the state the kept batches bring it to and since
+        when (`desde`, the date of the batch that put it in that state). The engine replays the kept changes with the
+        rule of state in force; nothing is stored. What was already there before the kept history starts (a `.villa`
+        without data, what came from the earlier app) has no date, and neither has a state reached by a batch `moved`.
+        A process whose state here differs from the one of `getBlueprint` (something written in between) is drawn with
+        no date. `version` is the last batch, as in `getBlueprint`; the answer carries `ETag` and, asked with it in
+        `If-None-Match`, `304` with no body while nothing changed. Only the owner, on an engine screen.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: blueprint
+      x-villapps-ai:
+        path: see
+        through: viewBlueprint
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag of a previous answer.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: Since when each process is in its state.
+          headers:
+            ETag:
+              description: The version, quoted.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BlueprintSince'
+        '304':
+          description: Nothing changed since the ETag sent; no body.
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+schemas:
+  BlueprintChange:
+    type: object
+    required: [kind]
+    description: |
+      One change of a batch. `kind` and exactly one of `id` or `new`; `proyecto` takes neither. The other keys are the
+      item's, with the types of its schema; where an id goes, a `new` label of the same batch also goes. `estado` and
+      `razon` put a process or a part out of the way (`suspendido`, `rechazado`, with its reason) or, for a part, along its
+      path (`analisis`, `acordado`, `construyendo`, `probando`, `funcionando`); `piezas` names the app atoms that make a
+      part (`pantalla` a screen, `ingesta` a load, `modulo` any other atom), and only atoms the app has may be added.
+      A `dicho` is what the person said, whole and as said (`texto`, 1 to 4 000 characters, line breaks allowed; it takes
+      no `remove`); a part names the `dicho` it came from (its id or a `new` label of the batch; `null` unlinks it), and
+      then its `dijo` is the literal piece of that text, letter by letter. A batch whose pieces are not literal, with a new
+      `dicho` that no idea comes from, or with more than 40 ideas in one `dicho`, is rejected whole. `dicho` is a key of the change, not of the
+      part: the engine keeps it in `ideas` of the `dicho`.
+      A `figura` is a figure of the diagram of a process (`proceso`, `clase` one of `persona`, `paso`, `decision`,
+      `fuente`, and `nombre`, up to 40 characters; `detalle`, what a `fuente` is; `parte`, a part of that process, or
+      `subproceso`, a direct subprocess, binds a `paso` or a `decision` to it, and the figure shows its state). A `linea`
+      joins two figures of the same diagram (`de`, `a`), or a figure with a process this one triggers (`a` its pr-id);
+      its class comes from what it joins: between steps and decisions an arrow (`rotulo`, up to 30 characters, only on
+      arrows), a person with the step or decision they do a plain line, a step or decision with the data source it uses
+      a dotted line; no other pair joins. `proceso` and `clase` of a figure, and `de` and `a` of a line, only when it is
+      created. Removing a figure removes its lines and where the owner placed it. At most 60 figures and 120 lines per
+      diagram. There are no positions: the AI never places a figure.
+    properties:
+      kind:
+        enum: [proyecto, area, proceso, parte, dicho, figura, linea]
+      id:
+        type: string
+        pattern: '^(ar|pr|pa|di|fi|li)-[0-9a-z]{8}$'
+      new:
+        type: string
+        minLength: 1
+        maxLength: 40
+      remove:
+        const: true
+    additionalProperties: true
+  BlueprintBatch:
+    type: object
+    required: [message]
+    additionalProperties: false
+    properties:
+      message:
+        type: string
+        minLength: 1
+        maxLength: 120
+      changes:
+        type: array
+        maxItems: 500
+        items:
+          $ref: '#/schemas/BlueprintChange'
+      attends:
+        type: array
+        maxItems: 100
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^co-[0-9a-z]{8}$'
+      confirm:
+        type: string
+        maxLength: 200
+        description: Second call of a batch that moves parts to `funcionando`, after the person's yes.
+  BlueprintWritten:
+    type: object
+    required: [written]
+    properties:
+      written:
+        type: boolean
+      batch:
+        description: The batch written; also the new `version`.
+        type: integer
+      ids:
+        description: Each `new` label and the id it got.
+        type: object
+        additionalProperties:
+          type: string
+      attended:
+        type: array
+        items:
+          type: string
+      needs_yes:
+        description: Not written yet; the parts that would start working.
+        type: array
+        items:
+          type: object
+          required: [id, titulo]
+          properties:
+            id:
+              type: string
+            titulo:
+              type: string
+      confirm:
+        type: string
+      seal_mismatch:
+        type: boolean
+      how:
+        type: string
+  BlueprintSummary:
+    type: object
+    description: |
+      The summary of the earlier app (`empty: true` with `como` when there is nothing yet). Keys: `meta`, `procesos`
+      (by state: id, nombre and `van`, the count as `n/m`), `en_curso`, `espera_al_usuario`, `dudas`, `correcciones` (not
+      attended, newest first), `piezas_sin_parte`, `sin_acomodar`, `sin_diagrama` (how many processes on the path have
+      no figures yet; only when there is any), `mas` (what did not fit, by list) and `como`.
+    properties:
+      empty:
+        type: boolean
+      como:
+        type: string
+    additionalProperties: true
+  BlueprintPage:
+    type: object
+    description: |
+      A page of the map (`proyecto` with its `meta`, `areas`, `sin_acomodar` and the list `procesos`, each with its
+      `estado`, `cuenta`, `partes` by state and `figuras`) or of a process (`proceso`, `subprocesos`, `diagrama` with
+      the totals `figuras` and `lineas`, and the lists `partes`, `figuras` and `lineas`), with `next_cursor` while more
+      remain. The header (everything but the lists) comes only in the first page; the lists are cut by whole entries.
+    properties:
+      next_cursor:
+        type: string
+    additionalProperties: true
+  BlueprintHistory:
+    type: object
+    required: [entries]
+    properties:
+      entries:
+        type: array
+        items:
+          type: object
+          required: [at, by, message]
+          properties:
+            at:
+              type: string
+              format: date-time
+            by:
+              enum: [ai, owner, moved]
+            name:
+              description: Who, as the engine knows them.
+              type: [string, 'null']
+            message:
+              type: string
+            fields:
+              description: The keys of the part this batch changed (with `part`).
+              type: array
+              items:
+                type: string
+            items:
+              description: The items it touched, `kind:id`, the first 8.
+              type: array
+              items:
+                type: string
+            more_items:
+              type: integer
+      next_cursor:
+        type: string
+  Blueprint:
+    type: object
+    required: [version, raiz, areas, procesos, partes, correcciones]
+    properties:
+      version:
+        type: integer
+        minimum: 0
+      raiz:
+        $ref: './schemas/blueprint/root.json'
+      areas:
+        type: array
+        items:
+          $ref: './schemas/blueprint/area.json'
+      procesos:
+        description: Each with `estado` and `cuenta` ({n, m}) derived.
+        type: array
+        items:
+          type: object
+      partes:
+        type: array
+        items:
+          $ref: './schemas/blueprint/part.json'
+      correcciones:
+        type: array
+        items:
+          $ref: './schemas/blueprint/correction.json'
+      dichos:
+        description: What the person said, by `orden` and id; each `ideas` lists the parts that came from it.
+        type: array
+        items:
+          $ref: './schemas/blueprint/said.json'
+      diagramas:
+        description: The diagram of each process that has one, by process (step 3).
+        type: array
+        items:
+          $ref: './schemas/blueprint/diagram.json'
+      posiciones:
+        description: Where the owner placed figures of each diagram, by process (step 3); the rest the screen lays out.
+        type: array
+        items:
+          $ref: './schemas/blueprint/positions.json'
+  BlueprintCorrection:
+    type: object
+    required: [base, correction]
+    additionalProperties: false
+    properties:
+      base:
+        type: integer
+        minimum: 0
+      correction:
+        description: |
+          One of `{tipo: renombrar, sobre: {que: proceso|parte, id}, nombre}`, `{tipo: mover_area, proceso, area}`,
+          `{tipo: nota, sobre, texto}`, `{tipo: mover_proceso|acomodar, parte, proceso}` and, on the diagram of a
+          process, `{tipo: diagrama, proceso, gesto}` with `gesto` one of `{que: agregar, clase, nombre, detalle?, x, y}`
+          (the new figure is born unbound, placed at x, y), `{que: unir, de, a, rotulo?}`, `{que: renombrar, figura,
+          nombre, detalle?}`, `{que: rotular, linea, rotulo}` (`null` removes it), `{que: quitar, figura}` and
+          `{que: separar, linea}`. A pair that does not join is rejected saying which pairs do.
+        type: object
+        required: [tipo]
+        properties:
+          tipo:
+            enum: [renombrar, mover_area, nota, mover_proceso, acomodar, diagrama]
+  BlueprintPlace:
+    type: object
+    required: [proceso, lugares]
+    additionalProperties: false
+    properties:
+      proceso:
+        type: string
+        pattern: '^pr-[0-9a-z]{8}$'
+      lugares:
+        type: array
+        minItems: 1
+        maxItems: 1000
+        items:
+          type: object
+          required: [figura, x, y]
+          additionalProperties: false
+          properties:
+            figura:
+              type: string
+              pattern: '^(fi|pr)-[0-9a-z]{8}$'
+            x:
+              description: From the edge where reading starts.
+              type: integer
+              minimum: 0
+              maximum: 16000
+              multipleOf: 8
+            y:
+              type: integer
+              minimum: 0
+              maximum: 16000
+              multipleOf: 8
+  BlueprintStory:
+    type: object
+    required: [entries]
+    properties:
+      entries:
+        type: array
+        items:
+          type: object
+          required: [batch, at, de, clase]
+          description: |
+            One entry: `pediste` (`texto`, what the person said), `anotada`, `pregunta` (`texto`), `estado` (`a`, a state
+            of the path, and `frase`, the AI's message or null), `fuera` (`a`, suspendido or rechazado, and `razon`),
+            `retomada`, `renombrada` (`antes`) and `movida` (`antes` and `despues`, ids of process or area; null is not
+            placed). `de` says whose it is (a part, or the subprocess itself).
+          properties:
+            batch:
+              type: integer
+            at:
+              type: string
+              format: date-time
+            de:
+              type: object
+              required: [que, id]
+              properties:
+                que:
+                  enum: [parte, proceso]
+                id:
+                  type: string
+            clase:
+              enum: [pediste, anotada, pregunta, estado, fuera, retomada, renombrada, movida]
+          additionalProperties: true
+      next:
+        description: Present while older entries remain; send it as `before`.
+        type: integer
+  BlueprintSince:
+    type: object
+    required: [version, procesos]
+    properties:
+      version:
+        type: integer
+        minimum: 0
+      procesos:
+        description: |
+          By process id. A process the replay cannot tell (a kept document it cannot read) is left out.
+        type: object
+        additionalProperties:
+          type: object
+          required: [estado, desde]
+          properties:
+            estado:
+              enum: [analisis, acordado, construyendo, probando, funcionando, suspendido, rechazado]
+            desde:
+              description: The date of the batch that put the process in `estado`; null when the kept history does not hold it.
+              type: [string, 'null']
+              format: date-time
+          additionalProperties: false

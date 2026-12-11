@@ -1,0 +1,8 @@
+{
+  "kind": "ai-step",
+  "id": "app.resumir",
+  "title": "Resumir",
+  "instructions": "Summarize the record.",
+  "input": [{ "name": "registro", "type": "record" }],
+  "output": { "fields": { "resumen": { "type": "text" } } }
+}

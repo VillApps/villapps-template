@@ -1,0 +1,10 @@
+{
+  "system": "clinica",
+  "version": "1.2.0",
+  "template_version": "0.4.1",
+  "api_version": "1.0",
+  "algorithm": "sha256",
+  "files": {
+    "dist/index.html": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

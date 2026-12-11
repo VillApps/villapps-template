@@ -1,0 +1,679 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "tracking.an_impossible_declaration_is_refused",
+  "title": "An impossible tracking is refused naming its field; a possible one seals the screen",
+  "description": "A field of another type or that is not there, a slot that ends before it starts, two that overlap, a screen that allows create, and keeping that retires are each an error diagnostic with its pointer and rule, and the screen keeps its last valid version. A possible declaration is mounted, and from then on neither the app page nor the AI adds or edits a record.",
+  "requires": [
+    "tracking"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_tk1",
+              "title": "Conf conf_tk1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/puntos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.puntos",
+              "title": "Points",
+              "table": "puntos",
+              "fields": [
+                {
+                  "name": "donde",
+                  "label": "Where",
+                  "type": "location"
+                },
+                {
+                  "name": "quien",
+                  "label": "Who",
+                  "type": "text"
+                },
+                {
+                  "name": "cuando",
+                  "label": "When",
+                  "type": "datetime"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "quien"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_tk1",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.puntos",
+            "id": 1,
+            "values": {
+              "quien": "before"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the point is not a location",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "quien",
+            "person": "quien",
+            "time": "cuando"
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, naming the field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/puntos/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "tracking_field_type"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/tracking/point"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the time is not a field",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "donde",
+            "person": "quien",
+            "time": "hora"
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, naming the field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/puntos/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "unknown_reference"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/tracking/time"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the slot ends before it starts",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "donde",
+            "person": "quien",
+            "time": "cuando",
+            "schedule": [
+              {
+                "days": [
+                  "mon"
+                ],
+                "from": "18:00",
+                "to": "08:00"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, naming the field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/puntos/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "tracking_schedule"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/tracking/schedule/0"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "two slots overlap on a day",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "donde",
+            "person": "quien",
+            "time": "cuando",
+            "schedule": [
+              {
+                "days": [
+                  "mon",
+                  "tue"
+                ],
+                "from": "08:00",
+                "to": "14:00"
+              },
+              {
+                "days": [
+                  "tue"
+                ],
+                "from": "13:00",
+                "to": "18:00"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, naming the field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/puntos/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "tracking_schedule"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/tracking/schedule/1"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "it allows create",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "create",
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "donde",
+            "person": "quien",
+            "time": "cuando"
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, naming the field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/puntos/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "tracking_allows"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/allows"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "it retires its records",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "donde",
+            "person": "quien",
+            "time": "cuando"
+          },
+          "keeping": {
+            "delete": "retire"
+          }
+        }
+      }
+    },
+    {
+      "name": "it is refused, naming the field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/puntos/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "tracking_keeping"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/keeping/delete"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a possible one",
+      "change": {
+        "app": "conf_tk1",
+        "path": "app/screens/puntos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.puntos",
+          "title": "Points",
+          "table": "puntos",
+          "allows": [
+            "delete"
+          ],
+          "fields": [
+            {
+              "name": "donde",
+              "label": "Where",
+              "type": "location"
+            },
+            {
+              "name": "quien",
+              "label": "Who",
+              "type": "text"
+            },
+            {
+              "name": "cuando",
+              "label": "When",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "quien"
+            ]
+          },
+          "tracking": {
+            "point": "donde",
+            "person": "quien",
+            "time": "cuando",
+            "schedule": [
+              {
+                "days": [
+                  "mon",
+                  "tue"
+                ],
+                "from": "08:00",
+                "to": "14:00"
+              },
+              {
+                "days": [
+                  "tue"
+                ],
+                "from": "14:00",
+                "to": "24:00"
+              }
+            ],
+            "delete_after_days": 30
+          }
+        }
+      }
+    },
+    {
+      "name": "it is mounted",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk1/status"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "pointer": "/diagnostics/0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person does not add a point",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_tk1/screens/app.puntos/records",
+        "body": {
+          "values": {
+            "quien": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403
+      }
+    },
+    {
+      "name": "person does not edit one",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_tk1/screens/app.puntos/records/1",
+        "body": {
+          "values": {
+            "quien": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403
+      }
+    },
+    {
+      "name": "ai does not add a point",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_tk1/screens/app.puntos/records",
+        "body": {
+          "values": {
+            "quien": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403
+      }
+    },
+    {
+      "name": "ai does not edit one",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_tk1/screens/app.puntos/records/1",
+        "body": {
+          "values": {
+            "quien": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403
+      }
+    }
+  ]
+}

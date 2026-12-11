@@ -1,0 +1,7 @@
+{
+  "kind": "query",
+  "id": "app.events_after",
+  "title": "Eventos nuevos",
+  "sql": "select 1",
+  "sql_file": "events_after.sql"
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../schemas/ai-step.schema.json",
+  "kind": "ai-step",
+  "id": "app.clasificar_queja",
+  "title": "Clasificar",
+  "instructions": "Classify.",
+  "criterion": {
+    "title": "Cuándo es urgente"
+  },
+  "output": {
+    "fields": {
+      "nivel": {
+        "type": "choice",
+        "options": [
+          "urgente",
+          "normal"
+        ]
+      },
+      "motivo": {
+        "type": "text",
+        "description": "One sentence."
+      }
+    }
+  }
+}

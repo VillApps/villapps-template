@@ -1,0 +1,18 @@
+{
+  "kind": "screen",
+  "id": "app.tareas",
+  "title": "Tareas",
+  "table": "tareas",
+  "fields": [
+    {
+      "name": "created_at",
+      "label": "Creado",
+      "type": "date"
+    }
+  ],
+  "list": {
+    "columns": [
+      "id"
+    ]
+  }
+}

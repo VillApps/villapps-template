@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.choice",
+  "title": { "es": "Catálogo", "en": "Choice" },
+  "description": { "es": "Un valor de una lista de opciones que declara cada campo.", "en": "One value from a list of options that each field declares." },
+  "base": "choice"
+}

@@ -1,0 +1,18 @@
+{
+  "kind": "query",
+  "id": "app.events_after",
+  "title": "Eventos nuevos",
+  "sql_file": "events_after.sql",
+  "params": [
+    {
+      "name": "after_id",
+      "type": "integer",
+      "required": true
+    },
+    {
+      "name": "limit_rows",
+      "type": "integer",
+      "default": 500
+    }
+  ]
+}

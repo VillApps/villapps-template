@@ -1,0 +1,12 @@
+{
+  "kind": "app",
+  "id": "mi_app",
+  "title": "Mi app",
+  "language": "ar",
+  "api_version": "1.0",
+  "brand": {
+    "company": "Panadería Lucero",
+    "color": "#e2001a",
+    "logo": "logo.svg"
+  }
+}

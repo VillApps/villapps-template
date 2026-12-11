@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../schemas/screen.schema.json",
+  "kind": "screen",
+  "id": "app.overview",
+  "title": { "en": "Overview", "es": "Resumen" },
+  "description": { "en": "Notes by status, read through a query that keeps itself up to date.", "es": "Las notas por estado, leídas con una consulta que se mantiene al día sola." },
+  "view": "custom",
+  "exports": ["app.notes_by_status"]
+}

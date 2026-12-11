@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "version": "0.2.0",
+  "postgres_major": 17,
+  "min_from": "0.1.0",
+  "min_rollback": "0.1.0",
+  "one_way": false,
+  "targets": {
+    "riscv64-unknown-linux-gnu": {
+      "file": "villapps-engine-0.2.0-riscv64-unknown-linux-gnu.tar.gz",
+      "bytes": 48213004,
+      "sha256": "3f1a0c9d2b7e4f5a6b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c"
+    }
+  }
+}

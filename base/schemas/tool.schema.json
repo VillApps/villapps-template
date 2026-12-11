@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/tool.schema.json",
+  "title": "Tool atom (app/tools/<name>.json)",
+  "description": "A tool for the AI. In v1.0 a tool runs one query atom; added within v1 (capability functions), it may run an action with code instead (function, exactly one of query and function): the engine publishes it as an MCP tool named \"<origin>_<name>\" (for app.project_summary: app_project_summary), with the description below and an input schema derived from the query parameters (rule in mcp-tools.json). It is listed only to a caller that is granted both the tool and its query (or its function, and only while the owner has that function approved).",
+  "type": "object",
+  "required": ["kind", "id", "title", "description"],
+  "if": { "properties": { "function": true }, "required": ["function"] },
+  "then": { "properties": { "query": false } },
+  "else": { "properties": { "query": true }, "required": ["query"] },
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "tool" },
+    "id": { "$ref": "common.schema.json#/$defs/atomId" },
+    "aliases": { "$ref": "common.schema.json#/$defs/aliases" },
+    "title": { "$ref": "common.schema.json#/$defs/localizedTitle" },
+    "description": {
+      "description": "What the tool does and when to use it, written for an AI. Sent as the MCP tool description in the app language.",
+      "$ref": "common.schema.json#/$defs/localizedDescription"
+    },
+    "query": {
+      "description": "The query atom this tool runs.",
+      "$ref": "common.schema.json#/$defs/atomId"
+    },
+    "function": {
+      "description": "Added within v1: the action with code (function atom) this tool runs, by id, instead of a query. Its input schema is the function's input.",
+      "$ref": "common.schema.json#/$defs/atomId"
+    },
+    "suggested_grants": { "$ref": "common.schema.json#/$defs/suggestedGrants" }
+  }
+}

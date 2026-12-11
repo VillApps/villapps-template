@@ -1,0 +1,7 @@
+{
+  "kind": "app",
+  "id": "inventario",
+  "title": "Inventory",
+  "language": "en",
+  "api_version": "1.3"
+}

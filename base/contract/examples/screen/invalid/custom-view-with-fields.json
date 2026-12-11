@@ -1,0 +1,13 @@
+{
+  "kind": "screen",
+  "id": "app.project_plan",
+  "view": "custom",
+  "title": "Plan del proyecto",
+  "fields": [
+    {
+      "name": "titulo",
+      "label": "Título",
+      "type": "text"
+    }
+  ]
+}

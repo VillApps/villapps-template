@@ -1,0 +1,538 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "exports.only_who_has_export",
+  "title": "Exporting is a right apart from viewing, and the AI never has it",
+  "description": "Two groups see the same list; only one is granted action:<screen>.export. The owner's page and a person of admins always export what their page sees. The AI and the engine screens are refused by audience even when the ai group is granted the app.",
+  "requires": [
+    "exports",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_x1",
+              "title": "Conf conf_x1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": {
+                    "en": "Item",
+                    "es": "Concepto"
+                  },
+                  "type": "text"
+                },
+                {
+                  "name": "monto",
+                  "label": {
+                    "en": "Amount",
+                    "es": "Monto"
+                  },
+                  "type": "decimal"
+                },
+                {
+                  "name": "urgente",
+                  "label": {
+                    "en": "Urgent",
+                    "es": "Urgente"
+                  },
+                  "type": "boolean"
+                },
+                {
+                  "name": "costo",
+                  "label": {
+                    "en": "Cost",
+                    "es": "Costo"
+                  },
+                  "type": "decimal"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto",
+                  "monto",
+                  "urgente",
+                  "costo"
+                ],
+                "search": [
+                  "concepto"
+                ],
+                "order": {
+                  "column": "concepto"
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/reporte/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reporte",
+              "title": "Report",
+              "view": "custom",
+              "exports": [
+                "app.montos"
+              ]
+            }
+          },
+          {
+            "path": "app/queries/montos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.montos",
+              "title": "Amounts",
+              "max_rows": 1,
+              "sql": "SELECT concepto, monto FROM pedidos WHERE monto >= $1 ORDER BY id",
+              "params": [
+                {
+                  "name": "desde",
+                  "type": "decimal",
+                  "default": 0
+                }
+              ]
+            }
+          },
+          {
+            "path": "app/queries/suelta.json",
+            "json": {
+              "kind": "query",
+              "id": "app.suelta",
+              "title": "Loose",
+              "sql": "SELECT concepto FROM pedidos ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_x1",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "concepto": "=1+1",
+              "monto": "-10.5",
+              "urgente": true,
+              "costo": "7771"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 2,
+            "values": {
+              "concepto": "Beta",
+              "monto": "20",
+              "urgente": false,
+              "costo": "7772"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 3,
+            "values": {
+              "concepto": "Gamma",
+              "monto": "30",
+              "urgente": false,
+              "costo": "7773"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "ventas",
+            "label": "Sales",
+            "grants": [
+              {
+                "group": "ventas",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "field:app.pedidos.costo",
+                "effect": "deny"
+              },
+              {
+                "group": "ventas",
+                "atom": "screen:app.reporte",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "query:app.montos",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "action:app.pedidos.export",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "action:app.reporte.export",
+                "effect": "grant"
+              }
+            ]
+          },
+          {
+            "id": "mirones",
+            "label": "Viewers",
+            "grants": [
+              {
+                "group": "mirones",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              },
+              {
+                "group": "mirones",
+                "atom": "field:app.pedidos.costo",
+                "effect": "deny"
+              },
+              {
+                "group": "mirones",
+                "atom": "screen:app.reporte",
+                "effect": "grant"
+              },
+              {
+                "group": "mirones",
+                "atom": "query:app.montos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "101",
+            "email": "ana@example.com",
+            "name": "Ana",
+            "group": "ventas"
+          },
+          {
+            "account": "102",
+            "email": "beto@example.com",
+            "name": "Beto",
+            "group": "mirones"
+          },
+          {
+            "account": "103",
+            "email": "ada@example.com",
+            "name": "Ada",
+            "group": "admins"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the owner's page may export",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": true
+          },
+          {
+            "pointer": "/formats",
+            "equals": [
+              "csv",
+              "xlsx"
+            ]
+          },
+          {
+            "pointer": "/queries",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the group with the action may",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the group that only sees may not",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "as": {
+          "account": "102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "an administrator may",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "as": {
+          "account": "103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the viewer sees the list",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/records",
+        "as": {
+          "account": "102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "and exporting it names the action",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "as": {
+          "account": "102"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "text": "action:app.pedidos.export"
+          }
+        ]
+      }
+    },
+    {
+      "name": "printing asks the same question",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.reporte/export",
+        "as": {
+          "account": "102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": false
+          },
+          {
+            "pointer": "/queries",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "its report is refused too",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x1/queries/app.montos/export",
+        "as": {
+          "account": "102"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "screen": "app.reporte"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "text": "action:app.reporte.export"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the administrator's file has every column",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "as": {
+          "account": "103"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Item,Amount,Urgent,Cost"
+          },
+          {
+            "text": "7773"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI asks",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI exports a list",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI exports a query",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_x1/queries/app.montos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "screen": "app.reporte"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen exports",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_x1/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a screen that does not exist",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x1/screens/app.nada/export"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "records.creation_with_a_key_happens_once",
+  "title": "A creation with an Idempotency-Key happens once and can be asked about",
+  "description": "Retrying a creation with the same key creates nothing and names the record; getCreation answers only for the caller's own keys; captured_at goes only with a key.",
+  "requires": [
+    "creations"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_c1",
+              "title": "Conf conf_c1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_c1",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "captured_at without a key is refused",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_c1/screens/app.notas/records",
+        "body": {
+          "values": {
+            "texto": "sin clave"
+          },
+          "captured_at": "2026-11-25T10:00:00Z"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "captured_at_without_key"
+      }
+    },
+    {
+      "name": "the AI creates with a key",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_c1/screens/app.notas/records",
+        "headers": {
+          "Idempotency-Key": "6b1f0c52-8d8e-4c4b-9a1e-2f7a3c9d1e01"
+        },
+        "body": {
+          "values": {
+            "texto": "una vez"
+          },
+          "captured_at": "2026-11-25T10:00:00Z"
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "record": "/record/id"
+        }
+      }
+    },
+    {
+      "name": "the same key again creates nothing",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_c1/screens/app.notas/records",
+        "headers": {
+          "Idempotency-Key": "6b1f0c52-8d8e-4c4b-9a1e-2f7a3c9d1e01"
+        },
+        "body": {
+          "values": {
+            "texto": "una vez"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "already_created"
+      }
+    },
+    {
+      "name": "the caller asks what its key created",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_c1/creations/6b1f0c52-8d8e-4c4b-9a1e-2f7a3c9d1e01"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/exists",
+            "equals": true
+          },
+          {
+            "pointer": "/screen",
+            "equals": "app.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "another caller learns nothing about it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_c1/creations/6b1f0c52-8d8e-4c4b-9a1e-2f7a3c9d1e01"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "creation_unknown"
+      }
+    },
+    {
+      "name": "an unknown key is unknown",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_c1/creations/6b1f0c52-8d8e-4c4b-9a1e-2f7a3c9d1e02"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "creation_unknown"
+      }
+    }
+  ]
+}

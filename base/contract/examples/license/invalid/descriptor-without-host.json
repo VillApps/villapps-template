@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "system": "clinica_demo",
+  "version": "1.0.0",
+  "manifest": "3b1f0c9a5d2e4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+  "business": 41,
+  "business_name": "Consultorio de prueba",
+  "app": "clinica_centro",
+  "plan": "basico",
+  "included": [
+    "screen:app.pacientes",
+    "screen:app.citas",
+    "query:app.agenda_del_dia",
+    "function:app.cancelar_cita"
+  ],
+  "allowed_when_expired": [
+    "action:app.citas.edit",
+    "function:app.cancelar_cita"
+  ],
+  "seats": 2,
+  "holders": [
+    1203,
+    1210
+  ],
+  "paid_until": "2026-12-31T00:00:00Z",
+  "refresh_by": "2027-01-02T18:00:00Z",
+  "grace_days": 7,
+  "issued": "2026-11-28T18:00:00Z",
+  "reason": "paid",
+  "pay_url": "https://villapps.com/negocio/41"
+}

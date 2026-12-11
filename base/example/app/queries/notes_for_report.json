@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../schemas/query.schema.json",
+  "kind": "query",
+  "id": "app.notes_for_report",
+  "title": { "en": "Notes for the report", "es": "Notas para el reporte" },
+  "description": { "en": "Notes summed up by status, priority and month due: one row per group.", "es": "Las notas resumidas por estado, prioridad y mes de entrega: una fila por grupo." },
+  "sql_file": "notes_for_report.sql",
+  "params": [
+    { "name": "since", "type": "date", "description": { "en": "Only notes due from this day on.", "es": "Solo las notas para este día en adelante." } },
+    { "name": "until", "type": "date", "description": { "en": "Only notes due up to this day.", "es": "Solo las notas para este día o antes." } },
+    { "name": "status", "type": "text", "description": { "en": "Only the notes with this status.", "es": "Solo las notas con este estado." } }
+  ]
+}

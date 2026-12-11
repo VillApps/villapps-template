@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.code",
+  "title": { "es": "Código", "en": "Code" },
+  "description": { "es": "Código de barras, QR o matriz: de un lector conectado o tecleado, con su dígito verificador comprobado.", "en": "Barcode, QR or matrix code: from a connected reader or typed, with its check digit verified." },
+  "base": "code"
+}

@@ -1,0 +1,860 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "network.door_denies_by_default_app_operations",
+  "title": "Through the network door a person of a group with nothing granted gets nothing of the app and administers nothing",
+  "description": "Every app operation as a person of a group with nothing granted, through the page (person) and the engine screens (person-trusted): data operations refuse with permission_denied, administration with admins_only, and what is allowed (who am I, atoms, status, history) shows nothing of the data.",
+  "requires": [
+    "people",
+    "groups",
+    "row-rules",
+    "sharing",
+    "test-account",
+    "test-people",
+    "audit-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_pa",
+              "title": "Conf conf_pa",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_pa",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "nada",
+            "label": "No grants"
+          }
+        ],
+        "people": [
+          {
+            "account": "900103",
+            "email": "p900103@example.com",
+            "name": "Ciro",
+            "group": "nada"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "allowed: who am I",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/me",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "nada"
+          },
+          {
+            "pointer": "/via",
+            "equals": "engine_screen"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allowed: the atoms, none granted",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/atoms?kind=screen",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/atoms/0/granted",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "allowed: the status",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/status",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "allowed: an empty history",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/audit",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "SECRET-DESC"
+          },
+          {
+            "text": "COSTO-SECRETO"
+          }
+        ]
+      }
+    },
+    {
+      "name": "records",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/screens/app.tareas/records",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "a record",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/screens/app.tareas/records/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "create",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/screens/app.tareas/records",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "values": {
+            "titulo": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "edit",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_pa/screens/app.tareas/records/1",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "values": {
+            "titulo": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "delete",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_pa/screens/app.tareas/records/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "batch",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/batch",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "operations": [
+            {
+              "op": "create",
+              "screen": "app.tareas",
+              "values": {
+                "titulo": "x"
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "a query",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/queries/app.tareas_titulos/run",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "a snapshot",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/read",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "queries": [
+            {
+              "id": "app.tareas_titulos"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "full records",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/full/screens/app.tareas/records",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "a full record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/full/screens/app.tareas/records/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "create a full record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/full/screens/app.tareas/records",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "values": {
+            "titulo": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "edit a full record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_pa/full/screens/app.tareas/records/1",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "values": {
+            "titulo": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "delete a full record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_pa/full/screens/app.tareas/records/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "the ai group's grants",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/grants",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "a group's grants",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/grants?group=nada",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "replace grants",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_pa/grants?group=nada",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "grants": [
+            {
+              "group": "nada",
+              "atom": "app:conf_pa",
+              "effect": "grant"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "groups",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/groups",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "create a group",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/groups",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "id": "todo"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "change a group",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_pa/groups/nada",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "label": "x"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "delete a group",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_pa/groups/nada",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "people",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/people",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "add a person",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/people",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "contact_code": "VILLA-ABCD-EFGH",
+          "group": "nada"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "regroup oneself",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_pa/people/900103",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "group": "admins"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "remove a person",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_pa/people/900103",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "an invitation",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/people/900103/invitation",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "an invitation from the page",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/people/900103/invitation",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "invitation_person_only"
+      }
+    },
+    {
+      "name": "proposals",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/invitation-proposals",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "approve a proposal",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/invitation-proposals/1/approve",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "reject a proposal",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/invitation-proposals/1/reject",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "sharing state",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/sharing",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "sessions",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/sessions",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "close a session",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_pa/sessions/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "devices",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/devices",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "close a device",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_pa/devices/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "the refusals are in the owner's audit log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/audit?action=denied&person=900103"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/person/account",
+            "equals": "900103"
+          }
+        ]
+      }
+    }
+  ]
+}

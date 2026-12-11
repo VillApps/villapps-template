@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/source.schema.json",
+  "title": "Source atom, an external database read live (app/sources/<name>/source.json)",
+  "description": "Added within v1 (capability sources). A PostgreSQL database that is not the app's, read live and only read: there is no key to ask for anything else. This file only declares where it is; the owner connects it on an engine screen (types the password, chooses the client certificate or accepts the entry without a password) and the engine tests it before saving. The connection is bound to host:port:database:user and to auth: changing any of them sends it back to pending connection. No secret is ever written in this file, neither in its own key nor inside a text (engine check, rule source_secret_in_file; its message never repeats the value; best effort, not proof that a text has none). A query atom names it in its source. Reference source:<id>.",
+  "type": "object",
+  "required": ["kind", "id", "title", "type", "host", "database", "user", "auth"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "source" },
+    "id": { "$ref": "common.schema.json#/$defs/atomId" },
+    "aliases": {
+      "description": "Former ids. Grants follow the rename like any atom's.",
+      "$ref": "common.schema.json#/$defs/aliases"
+    },
+    "title": { "$ref": "common.schema.json#/$defs/localizedTitle" },
+    "description": { "$ref": "common.schema.json#/$defs/localizedDescription" },
+    "type": { "const": "postgres" },
+    "host": {
+      "description": "Name or IPv4 address of the server, nothing else (no scheme, user or port). localhost and 127.0.0.0/8 are local; anything else is remote and always TLS with the server verified. The engine's own cluster is refused when connecting.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]*$"
+    },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Default 5432." },
+    "database": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,62}$"
+    },
+    "user": {
+      "description": "The account of the database, read-only there. Free text for cloud accounts (groups with spaces, #EXT#), never with a colon, a slash or an equals sign.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[^\\u0000-\\u001f\\u007f:/\\\\=;?&]+$"
+    },
+    "auth": {
+      "description": "How it enters; what it enters with is never here. password: the owner types it (or accepts the entry without one). client_certificate: the owner chooses the certificate and its key on the engine screen (a password is optional). cloud_token: a token that the cloud's own tool, already installed and signed in on the owner's machine, gives the engine each time; it lives only in memory. client_certificate and cloud_token need a remote host (engine check, rule source_auth_needs_remote).",
+      "type": "object",
+      "required": ["method"],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "enum": ["password", "client_certificate", "cloud_token"] },
+        "provider": { "enum": ["aws", "google", "azure"] },
+        "region": {
+          "description": "aws only. Default: the one in an *.<region>.rds.amazonaws.com host.",
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$"
+        },
+        "profile": {
+          "description": "aws only: the profile of the aws tool. Default: its default one.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "const": "cloud_token" } }, "required": ["method"] },
+          "then": { "properties": { "provider": true }, "required": ["provider"] },
+          "else": { "properties": { "provider": false, "region": false, "profile": false } }
+        },
+        {
+          "if": { "properties": { "provider": { "const": "aws" } }, "required": ["provider"] },
+          "else": { "properties": { "region": false, "profile": false } }
+        }
+      ]
+    },
+    "suggested_grants": { "$ref": "common.schema.json#/$defs/suggestedGrants" }
+  },
+  "if": {
+    "properties": { "auth": { "type": "object", "properties": { "provider": { "const": "aws" } }, "required": ["provider"] } },
+    "required": ["auth"]
+  },
+  "then": {
+    "properties": {
+      "user": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,62}$" }
+    }
+  }
+}

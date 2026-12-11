@@ -1,0 +1,373 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "records.the_full_list_by_id",
+  "title": "The full record list by id brings only what the caller may see",
+  "description": "Same rights as the list: what does not exist or the row rules hide does not come and nothing says which.",
+  "requires": [
+    "full-record-ids",
+    "groups",
+    "people",
+    "row-rules",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_full_ids",
+              "title": "Conf",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/sitios/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.sitios",
+              "title": "Sites",
+              "table": "sitios",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text"
+                },
+                {
+                  "name": "lugar",
+                  "label": "Place",
+                  "type": "location"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                },
+                {
+                  "name": "region",
+                  "label": "Region",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ],
+                "search": [
+                  "nombre"
+                ],
+                "order": {
+                  "column": "nombre"
+                }
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_full_ids",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.sitios.lugar",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.sitios",
+            "id": 1,
+            "values": {
+              "nombre": "N1",
+              "lugar": "19.4326,-99.1332",
+              "secreto": "S1",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.sitios",
+            "id": 2,
+            "values": {
+              "nombre": "N2",
+              "secreto": "S2",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.sitios",
+            "id": 3,
+            "values": {
+              "nombre": "N3",
+              "lugar": "19.4416,-99.1332",
+              "secreto": "S3",
+              "region": "Y"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.sitios",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "field:app.sitios.secreto",
+                "effect": "deny"
+              }
+            ],
+            "row_rules": [
+              {
+                "screen": "app.sitios",
+                "view": {
+                  "field": "region",
+                  "values": [
+                    "X"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the owner: the ones named, in the order of the list",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=3,1,999"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/1/id",
+            "equals": 3
+          },
+          {
+            "pointer": "/records/0/secreto",
+            "equals": "S1"
+          },
+          {
+            "pointer": "/next_cursor",
+            "equals": null
+          }
+        ],
+        "absent": [
+          {
+            "text": "S2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "combined with the filter",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=3,1&filter=%5B%7B%22field%22%3A%22nombre%22%2C%22op%22%3A%22ne%22%2C%22value%22%3A%22N1%22%7D%5D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "combined with the search",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=3,1&search=N1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a person of a group: only their rows and fields",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=1,2,3,999",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/1/id",
+            "equals": 2
+          },
+          {
+            "pointer": "/denied_fields/0",
+            "equals": "secreto"
+          }
+        ],
+        "absent": [
+          {
+            "text": "S1"
+          },
+          {
+            "text": "N3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "none to see",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=3",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ],
+        "absent": [
+          {
+            "text": "N3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "not integers",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=1,x"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "ids_invalid"
+      }
+    },
+    {
+      "name": "not from 1",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=0"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "ids_invalid"
+      }
+    },
+    {
+      "name": "none named",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids="
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "ids_invalid"
+      }
+    },
+    {
+      "name": "one twice",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/full/screens/app.sitios/records?ids=1,1"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "ids_repeated"
+      }
+    },
+    {
+      "name": "the list of the page does not take it",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_full_ids/screens/app.sitios/records?ids=1"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    }
+  ]
+}

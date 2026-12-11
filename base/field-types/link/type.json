@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.link",
+  "title": { "es": "Liga", "en": "Link" },
+  "description": { "es": "Dirección de internet que empieza con https://.", "en": "Web address that starts with https://." },
+  "base": "link"
+}

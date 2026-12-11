@@ -1,0 +1,18 @@
+{
+  "name": "@villapps/base",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The VillApps base: shell, generic capture, engine client and field types. It arrives through git; it is not edited.",
+  "type": "module",
+  "exports": {
+    ".": "./public/index.ts",
+    "./testing": "./public/testing.ts"
+  },
+  "dependencies": {
+    "maplibre-gl": "6.20.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.186.1"
+  }
+}

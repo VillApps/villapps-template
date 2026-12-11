@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0",
+  "algorithm": "sha256",
+  "files": {
+    "README.md": "688d81408484abaf90aecc2137f76d08aafc8451eb26ac80df7c5b292ab05f56",
+    "ui/src/App.tsx": "7105f073579fe6cd1902fafd1bf79f24f9153e73b866ce184b1b04220a515d8c"
+  }
+}

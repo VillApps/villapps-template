@@ -1,0 +1,237 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "entries.the_ai_is_refused",
+  "title": "The owner's AI makes, lists and revokes no links",
+  "description": "The owner's AI through an admin session (control_channel) is refused by every operation of the entries. The local AI door answers the same and is covered by the engine's tests: a test engine's control channel is the harness (audience test).",
+  "requires": [
+    "entries",
+    "account",
+    "test-account",
+    "test-admin"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_entry",
+              "title": "Conf conf_entry",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Visits",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/entries/preconsulta.json",
+            "json": {
+              "kind": "entry",
+              "id": "app.preconsulta",
+              "title": "Before your visit",
+              "mode": "form",
+              "screen": "app.citas",
+              "fields": [
+                "nombre"
+              ]
+            }
+          },
+          {
+            "path": "app/entries/cobro.json",
+            "json": {
+              "kind": "entry",
+              "id": "app.cobro",
+              "title": "Payment notice",
+              "mode": "hook",
+              "screen": "app.citas",
+              "values": {
+                "nombre": "/data/id"
+              },
+              "signature": {
+                "scheme": "stripe"
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_entry",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "it does not list the entries",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "it does not list the available ones",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries/available",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "it makes no link",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "body": {},
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "it lists no links",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "it revokes no link",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_entry/entry-links/aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "it types no secret",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_entry/entries/app.cobro/secret",
+        "body": {
+          "value": "whsec_ai"
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "it removes no secret",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_entry/entries/app.cobro/secret",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nothing was typed",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/secret_captured",
+            "equals": false
+          },
+          {
+            "pointer": "/entries/1/links",
+            "equals": []
+          }
+        ]
+      }
+    }
+  ]
+}

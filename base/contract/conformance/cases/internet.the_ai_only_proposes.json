@@ -1,0 +1,215 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "internet.the_ai_only_proposes",
+  "title": "Only the owner turns internet sharing on; the AI proposes, once at a time",
+  "description": "The AI and the app page cannot turn internet sharing on or off, nor approve; the AI proposes with a note, a second proposal gets the pending one, the engine screen sees it in the sharing state and rejects it. Turning it on needs the account server and the internet transport and is covered by the runtime probe.",
+  "requires": [
+    "internet",
+    "sharing"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_i1",
+              "title": "Conf conf_i1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_i1",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI cannot turn it on",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_i1/sharing/internet",
+        "body": {
+          "on": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot turn it on",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_i1/sharing/internet",
+        "body": {
+          "on": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot propose",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_i1/sharing/internet/proposals",
+        "body": {
+          "note": "please"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI proposes",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_i1/sharing/internet/proposals",
+        "body": {
+          "note": "For the branch office"
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/proposal/state",
+            "equals": "pending"
+          },
+          {
+            "pointer": "/proposal/note",
+            "equals": "For the branch office"
+          }
+        ],
+        "save": {
+          "proposal": "/proposal/id"
+        }
+      }
+    },
+    {
+      "name": "a second proposal gets the pending one",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_i1/sharing/internet/proposals",
+        "body": {}
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposal/state",
+            "equals": "pending"
+          },
+          {
+            "pointer": "/proposal/note",
+            "equals": "For the branch office"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI cannot approve",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_i1/sharing/internet/proposals/{{proposal}}/approve"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the engine screen sees it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_i1/sharing"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/internet/on",
+            "equals": false
+          },
+          {
+            "pointer": "/internet/proposal/state",
+            "equals": "pending"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the engine screen rejects it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_i1/sharing/internet/proposals/{{proposal}}/reject"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposal/state",
+            "equals": "rejected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a decided proposal stays decided",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_i1/sharing/internet/proposals/{{proposal}}/reject"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "proposal_decided"
+      }
+    }
+  ]
+}

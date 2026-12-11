@@ -1,0 +1,33 @@
+{
+  "kind": "screen",
+  "id": "app.puntos",
+  "title": "Puntos",
+  "tracking": {
+    "point": "donde",
+    "person": "quien",
+    "time": "cuando",
+    "job": "visita",
+    "schedule": [
+      {
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "from": "08:00",
+        "to": "18:00"
+      },
+      {
+        "days": [
+          "sat"
+        ],
+        "from": "20:00",
+        "to": "24:00"
+      }
+    ],
+    "delete_after_days": 90
+  },
+  "view": "custom"
+}

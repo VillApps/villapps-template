@@ -1,0 +1,3245 @@
+# VillApps engine contract v1: server mode, linking by code, system photos and instances, remote administration.
+#
+# Part of the same OpenAPI document as openapi.yaml and people.yaml, which reference every path, parameter and schema
+# below with `$ref: './server.yaml#/...'`. It is not a second contract: Redocly lints and bundles the three files as
+# one, and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added
+# within v1; nothing earlier was renamed, removed or narrowed.
+#
+# Each operation names in `x-villapps-capability` the capability `GET /v1` announces once the engine serves it:
+# `link-code` (linking by a one-time code), `admin` (the /v1/admin routes, their network door entry and, on the
+# owner's engine, "My servers"), `systems` (system photos and instances), `ai-door` (the local AI door, server mode only),
+# `update` (the engine's own updates), `phones` (added within v1: the phone routes
+# of /v1/admin, for a server with no screen of its own) and, in test mode only, `test-admin`.
+# `server-mode` names no operation: an engine announces it when it reports `mode`, `unavailable` and `halted` in
+# `GET /v1` and refuses windows in server mode (rule `server_mode_no_window`). An engine that does not announce a
+# capability answers its routes 404 not_found (or 501 with rule not_implemented while it is being built).
+#
+# Authority `admin_device` (added within v1 with this file): the account linked to this engine, through the network
+# door, with an admin session (`POST /v1/network/admin-sessions`) of a device enrolled as administrator
+# (`POST /v1/network/admin-enrollments`, open only to the installation that approved the link code). The network door
+# serves an operation whose authority lists `admin_device` as it serves those listing `admins`, `group` or `anyone`.
+# With an admin session `VillApps-Via: engine_screen` is the `person-trusted` audience (the owner's screens) and
+# `VillApps-Via: control_channel` (admin sessions only) is the `ai` audience (the owner's AI through the connector of
+# the owner's own engine). Refusals, in this order: a session that is not an admin session, or an admin session of a
+# device that is no longer an administrator (`403 permission_denied`, rule `not_admin_device`); an engine with no
+# account linked (`409 conflict`, rule `account_required`); a session of another account than the linked one
+# (`403 permission_denied`, rule `admin_wrong_account`); an installation the account server says is no longer in its
+# account (`401 unauthenticated`, rule `device_removed`); then the audience: an operation that
+# does not list `ai` (confirming or rejecting a system's pending changes, …) refuses `control_channel` with
+# `403 audience_denied`, rule `owner_only`. `owner` on these operations is the
+# local owner of the machine: the control channel (on a server, the service's own system identity and the system
+# administrator) and, on a desktop engine, its engine screens.
+#
+# People of a server's apps (added within v1): the admin session also reaches, as
+# the owner of the app, every people.yaml and grants operation listing `admins`; and `proposeInvitation` lists
+# `admin_device` too, so the owner's AI proposes an invitation through "My servers" (`forwardServerAppPost`) and the
+# owner approves it on an engine screen.
+#
+# An approved act towards a server (added within v1, approvals.yaml). When the owner approves an act the
+# AI prepared for a linked server, the owner's engine forwards it as the owner's admin device and adds the header
+# `VillApps-Approval`: base64url (no padding) of the JSON `{"approval": AuditApproval, "proposed_by": ClientRef}`
+# (approvals.yaml, people.yaml), at most 2048 bytes. The server writes both into its audit entry (`actor.approval`,
+# `actor.proposed_by`); it never gives more authority than the admin session already has. Only the owner's engine sets
+# it: the forwarding routes of "My servers" drop one that a caller sent.
+#
+# The local AI door (added within v1; capability `ai-door`). An engine in server mode can also serve this same `/v1` over HTTP/1.1 on
+# `127.0.0.1:54679`, for programs of the same machine that are neither the service account nor the system
+# administrator. The owner turns it on and off through the control channel (`PUT /v1/ai-door`, `villapps-engine --system
+# ai-door on|off`); it stays as set across restarts, and a desktop engine never opens it. On every request, in this
+# order: a `Host` other than exactly `127.0.0.1:<port>` closes the connection without an answer (the DNS rebinding
+# defence MCP asks for); any `Origin` is `403 origin_rejected`, rule `origin_present` (no web page talks to this door);
+# no `VillApps-Client-Token` is `401 unauthenticated`, rule `client_token_required`; a credential that is unknown or of a
+# removed client is `403 audience_denied`, rule `client_token_invalid`. Through the door the caller is always the `ai`
+# audience (never `test`, even on an engine in test mode, so the test routes do not exist there) and never has the
+# `owner` authority: an operation whose `x-villapps-authority` does not list `ai` answers `403 audience_denied`, rule
+# `owner_only`. That covers `getLink` and `register/list/removeAiClient` too: on a server those accept the `ai`
+# audience only through the control channel. Writes are signed `ai:<registered name>`. Every client shares what the
+# `ai` group was granted; the credential names an AI, it is not a barrier between them.
+paths:
+  /v1/ai-door:
+    get:
+      tags: [ai-door]
+      operationId: getAiDoor
+      summary: Whether the local AI door is on, open and where
+      description: |
+        Server mode only. A desktop engine does not announce `ai-door` and answers `404 not_found`, rule
+        `ai_door_server_only`.
+      x-villapps-audience: [ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-door
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The door's state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiDoorState'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    put:
+      tags: [ai-door]
+      operationId: setAiDoor
+      summary: Turn the local AI door on or off
+      description: |
+        Through the control channel (on a server, the service's own identity and the system administrator). Turning it
+        on opens the door at once and keeps it on across restarts; if another program holds the port the answer is
+        `409 conflict`, rule `ai_door_port_taken`, and it stays off. Turning it off closes it and its connections (a
+        request in progress finishes). Server mode only: a desktop engine answers `404 not_found`, rule
+        `ai_door_server_only`.
+      x-villapps-audience: [ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-door
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              additionalProperties: false
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: The door's state after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiDoorState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/link:
+    get:
+      tags: [link]
+      operationId: getLink
+      summary: State of linking this engine by a one-time code
+      description: |
+        What `villapps-engine service status` and the engine log show while the engine waits for the owner to approve
+        its code: the code (8 letters without ambiguous ones, shown as `XXXX-XXXX`), when it expires, and the result.
+        Never a key, a session or the account e-mail.
+
+        Whoever reads the code can link this machine to their own account, so the AI never gets it (`secret_out`: the
+        engine removes `code` from its answer, which is why `code` may be absent) and reads only the state. The local AI
+        door is `403 audience_denied`, rule `owner_only`.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: link-code
+      x-villapps-ai:
+        path: see
+        secret_out: [/code]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Linking state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LinkState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [link]
+      operationId: startLink
+      summary: Ask the account server for a one-time code to link this engine (RFC 8628 device flow)
+      description: |
+        Linking without typing a password on this machine. The engine creates its
+        installation key pair and network identity if it has none, asks the account server for a code (signed with
+        its installation key; it carries `name`, the network door certificate fingerprint, its private IPv4 addresses
+        and its port) and writes the code to its log. Then it asks the account server every 5 s until the owner
+        approves the code from another computer (`POST /v1/account/link-codes/approve` on the owner's engine), the code
+        expires (10 minutes) or linking is cancelled. Once approved the engine is linked like after
+        `POST /v1/account/login` and keeps the installation that approved as its first admin device. A new call while
+        a code is waiting replaces it. Already linked: `409 conflict` (rule `account_already_linked`). No account
+        server: `500 internal_error` (rule `service_unreachable`). Too many codes from this address: `403
+        permission_denied` (rule `too_many_attempts`, with Retry-After). Served in both modes, so two desktop engines
+        can link the same way in tests; on a desktop engine outside test mode the ai audience is refused as in
+        `getLink` (`403 audience_denied`, rule `owner_only`), since the control channel there is also the owner's AI.
+      x-villapps-audience: [ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: link-code
+      x-villapps-ai:
+        path: do
+        secret_out: [/code]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                  description: The name this computer will have in the account. Default, the machine type (`Mac`, `PC` or `Linux`, the same in every language), never the machine's host name, which often carries the person's name.
+      responses:
+        '202':
+          description: Waiting for the owner's approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LinkState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    delete:
+      tags: [link]
+      operationId: cancelLink
+      summary: Stop waiting for the code
+      description: The code is forgotten here and stops being asked about; an approval that arrives later is ignored and the code expires at the account server. Idempotent.
+      x-villapps-audience: [ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: link-code
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Linking state (idle).
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LinkState'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/account/link-codes/preview:
+    post:
+      tags: [account]
+      operationId: previewLinkCode
+      summary: See which computer a code would link, before approving it (first of two steps)
+      description: |
+        Added within v1 (RFC 8628 §5.4). The owner's engine, "Account" screen: before
+        approving the code another computer shows, the owner sees what would be linked — that computer's name, its
+        network door certificate fingerprint, its addresses and port, and when the code expires — and only then
+        confirms (`approveLinkCode`). Needs the account password typed at that moment (`password`; it passes through to
+        the account server and is never stored): the engine signs in with it, asks the account server
+        (`POST /v1/ligar/ver`, signed by this engine's installation) and keeps that sign-in in memory only to confirm
+        this code, for 10 minutes at most and never past the code's expiry; seeing another code, signing out or the
+        time running out closes it. Nothing changes at the account server. Refusals, the same as approving and counted
+        in the same attempts: an unknown code (`422 validation_failed`, rule `link_code_invalid`), an expired one (rule
+        `link_code_expired`), one already used (rule `link_code_used`), too many failed attempts (`403
+        permission_denied`, rule `link_code_attempts`, with Retry-After when the account server sends one), a missing
+        or empty password (`422`, rule `pattern`), a wrong one (`422`, rule `invalid_credentials`), no account or the
+        test account (`409 conflict`, rule `account_required`), no account server (`500 internal_error`, rule
+        `service_unreachable`), and for 24 hours after the account password was changed with an e-mailed code, from a
+        computer linked after it (`403 permission_denied`, rule `recovery_wait`, with `until`). The sign-in is signed
+        too, so wrong tries made elsewhere do not shut the owner out. Engine account screen only: the AI and the app's
+        page cannot see or approve a code.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: link-code
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [code, password]
+        title:
+          es: 'Ver qué servidor ligaría un código'
+          en: 'See which server a code would link'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, password]
+              additionalProperties: false
+              properties:
+                code:
+                  $ref: '#/schemas/LinkCode'
+                password:
+                  $ref: './people.yaml#/schemas/Password'
+      responses:
+        '200':
+          description: What would be linked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview]
+                properties:
+                  preview:
+                    $ref: '#/schemas/LinkCodePreview'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    delete:
+      tags: [account]
+      operationId: cancelLinkCodePreview
+      summary: Not this one — close the sign-in kept from seeing a code, without approving it
+      description: |
+        Added within v1. The owner's engine, "Account" screen, "Not this one" after
+        `previewLinkCode`: the sign-in kept in memory to confirm that code is closed at once (at the account server
+        too), instead of waiting for its 10 minutes or the code's expiry. Approving that code afterwards is `409
+        conflict`, rule `link_code_not_previewed`. Nothing changes at the account server otherwise. With nothing seen,
+        it does nothing and answers the same. Engine account screen only.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: link-code
+      x-villapps-ai:
+        path: none
+        reason: 'The window''s own plumbing: closes the sign-in the "Account" screen kept after seeing a code; the person does it there.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Nothing is kept to confirm.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview]
+                properties:
+                  preview:
+                    type: 'null'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/account/link-codes/approve:
+    post:
+      tags: [account]
+      operationId: approveLinkCode
+      summary: Approve the code just seen, linking that computer to this account as a server administered from here
+      description: |
+        The owner's engine, "Account" screen, second step: confirms the code the owner just saw with
+        `previewLinkCode`, with the sign-in kept from that step (the password is not asked again and is not accepted
+        here). A code not seen first on this engine, another code, or one seen more
+        than 10 minutes ago or past its expiry: `409 conflict`, rule `link_code_not_previewed`, and nothing reaches the
+        account server. The account server links the computer that asked for the code to this account and records
+        this engine's installation as the one that approved; the kept sign-in is closed whatever the answer. This
+        engine then adds the
+        server to "My servers" (`GET /v1/servers`) and enrolls at the server's network door as its admin device
+        (`POST /v1/network/admin-enrollments`, pinning the certificate fingerprint that came with the code). The server
+        learns it was linked on its next poll (5 s at most); until the enrollment succeeds the server is `linking`
+        and this engine retries by itself. Refusals: an unknown code (`422 validation_failed`, rule
+        `link_code_invalid`), an expired one (rule `link_code_expired`), one already used (rule `link_code_used`), too
+        many failed attempts (`403 permission_denied`, rule `link_code_attempts`, with Retry-After when the account
+        server sends one), a code of another shape (`422`, rule `pattern`), no account or the test account (`409
+        conflict`, rule `account_required`), no account server (`500 internal_error`, rule `service_unreachable`), and
+        for 24 hours after the account password was changed with an e-mailed code, from a computer linked after it (`403
+        permission_denied`, rule `recovery_wait`, with `until`).
+        Audited in no app (it belongs to the machine); the engine log records it without the code. Engine account
+        screen only: the AI and the app's page cannot approve.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: link-code
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [code]
+        title:
+          es: 'Ligar un servidor'
+          en: 'Link a server'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code:
+                  $ref: '#/schemas/LinkCode'
+      responses:
+        '201':
+          description: Approved; the server is in "My servers".
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server]
+                properties:
+                  server:
+                    $ref: '#/schemas/Server'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers:
+    get:
+      tags: [servers]
+      operationId: listServers
+      summary: My servers (owner side)
+      description: |
+        On the owner's engine: every engine of the account this engine administers (it approved its link code and is
+        its admin device), with its address and state, like `GET /v1/remotes` lists the apps of other people. The
+        AI reaches it through the connector (`mcp-tools.json`, `servers`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Servers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [servers]
+                properties:
+                  servers:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Server'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/servers/{server}:
+    patch:
+      tags: [servers]
+      operationId: updateServer
+      summary: Rename a server or correct its address or port (owner side)
+      description: When the server's address changed, or to call it by another name here (`name`, kept only on this engine; the account keeps its own). The certificate fingerprint still authenticates it and cannot be changed here.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: 'Corregir el nombre o la dirección de un servidor'
+          en: 'Rename a server or correct its address'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                  description: Added within v1 with "My servers". The name shown here; text only.
+                addresses:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: ipv4
+                port:
+                  type: integer
+                  minimum: 1024
+                  maximum: 65535
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server]
+                properties:
+                  server:
+                    $ref: '#/schemas/Server'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    delete:
+      tags: [servers]
+      operationId: removeServer
+      summary: Stop administering a server from here (owner side)
+      description: Closes the admin session at the server (best effort) and deletes this engine's admin credential and the server's entry. The server stays linked to the account with its apps and data; it is removed from the account with `DELETE /v1/account/machines/{machine}`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: 'Dejar de administrar un servidor desde aquí'
+          en: 'Stop administering a server from here'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    $ref: '#/schemas/Server'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/servers/{server}/admin/{path}:
+    get:
+      tags: [servers]
+      operationId: forwardServerAdminGet
+      summary: Read from a server's /v1/admin (owner side, forwarded)
+      description: |
+        The owner's engine forwards the call to `GET /v1/admin/{path}` on that server (query string included), over
+        the network door pinned by the server's certificate fingerprint or (added within v1) through
+        the internet door to the server's installation key, on the machine scope of the handshake, which the server
+        only admits for the account linked to it. It tries first the transport of the last connection that worked
+        (`Server.transport`), then the other one when a path does not connect (nothing was sent) or its internet
+        handshake is refused; over the internet the account must be paid up (`409 conflict`, rule
+        `internet_needs_subscription`), on the local or virtual private network it is not asked. Enrolling and admin sessions go the same
+        way. It uses its admin session (opened and renewed by
+        itself with `POST /v1/network/admin-sessions`) and `VillApps-Via: engine_screen` for an engine screen or
+        `control_channel` for the AI. The server's answer comes back as it is, with the server's status and rule; the
+        forwarding itself fails with `500 internal_error` (rules `host_unreachable`, `host_identity_mismatch`,
+        `host_request_failed`, `host_unreachable` also when no path answers; `403 permission_denied`, rule
+        `host_refused`, when the server refuses the internet handshake) or `404 not_found` (rule `unknown_connection`,
+        no such server here), like the mirror of a remote app. Before opening an admin session or enrolling, the installation key the server claims
+        (`GET /v1/network/host`) must be the one the account server gave when the code was approved (`Server`
+        `installation_key`); another one is `500 internal_error`, rule `host_identity_mismatch`: nothing is sent and the
+        saved key does not change. A query string longer than 2048 bytes (and, on the app routes, an `If-Match` longer
+        than 256) is refused with `400 bad_request`, rule `max_length`, before anything is sent: it is never cut.
+        Removing a server or signing out closes its admin session on the server (`DELETE /v1/network/sessions/current`
+        with the admin session); signing out of the account, or this computer being removed from it, also forgets every
+        server here with its admin device credential (they belonged to that account).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: '#/parameters/AdminPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The server's answer.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    post:
+      tags: [servers]
+      operationId: forwardServerAdminPost
+      summary: Act on a server's /v1/admin (owner side, forwarded)
+      description: |
+        As `forwardServerAdminGet`, for `POST /v1/admin/{path}`. Installing a photo from this machine: send
+        `{"folder": "<photo folder on this machine>"}` to `systems`; this engine checks the folder against its
+        `manifest.json`, packs it (`application/gzip`) and forwards the archive. Confirming or rejecting changes that
+        lose data (`systems/{system}/pending/confirm` and `.../reject`), and installing an engine version or returning
+        to the previous one (`update/install`, `update/rollback`, added within v1), are the owner's acts
+        on an engine screen: the AI asking them gets `403 audience_denied` (rule `owner_only`) here, before anything
+        is sent. An engine screen may
+        also send the photo itself to `systems` as `application/gzip` (a file the owner picked); it is forwarded as
+        it is. A server still `linking`, or `failed`, has no admin session yet: `409 conflict`, rule
+        `server_not_ready`.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: '#/parameters/AdminPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+          application/gzip:
+            schema:
+              type: string
+              contentMediaType: application/gzip
+      responses:
+        '200':
+          description: The server's answer (the server's own 2xx status is kept).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    put:
+      tags: [servers]
+      operationId: forwardServerAdminPut
+      summary: Write to a server's /v1/admin (owner side, forwarded)
+      description: |
+        Added within v1. As `forwardServerAdminPost`, for `PUT /v1/admin/{path}`: the
+        backup plan (`backups/plan`) and the backup passphrase (`backups/passphrase`) of a server, set by the owner
+        from "My servers". The AI asking either gets `403 audience_denied` (rule `owner_only`) here, before anything is
+        sent: the passphrase never goes through the AI.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: '#/parameters/AdminPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The server's answer.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/apps/{app}/{path}:
+    get:
+      tags: [servers]
+      operationId: forwardServerAppGet
+      summary: Read the people of a server's app (owner side, forwarded)
+      description: |
+        Added within v1: the people of a server's apps and instances, administered from "My servers"
+        as on this machine. The owner's engine forwards the call to `/v1/apps/{app}/{path}` on that server,
+        like `forwardServerAdminGet` (same door, pinned fingerprint, admin session, `VillApps-Via`, errors and answer
+        as it comes, `ETag` included), but only for the operations of a person who administers the app: `listGroups`,
+        `createGroup`, `updateGroup`, `deleteGroup`, `listPeople`, `addPerson`, `updatePerson`, `removePerson`,
+        `issueInvitation`, `listInvitationProposals`, `proposeInvitation`, `approveInvitationProposal`,
+        `rejectInvitationProposal`, `getSharing`, `listNetworkSessions`, `closeNetworkSession`, `listDevices`,
+        `closeDevice`, `getGrants` and `replaceGrants` (a group's grants and row rules); added within v1 `getGroupAccess`
+        and `setGroupAccess` (a group's access rule); added within v1
+        `setInternetSharing`, `proposeInternetSharing`, `approveInternetProposal` and `rejectInternetProposal` (sharing
+        the app on the internet: only the owner turns it on, the AI proposes it directly and prepares `setInternetSharing` in the approvals); added within v1 (functions.yaml) `listFunctions`, `approveFunction`, `revokeFunction`, `setFunctionSecret` and
+        `deleteFunctionSecret` (the actions with code of a server's app: the owner sees them, approves or revokes them
+        and types their keys from his computer; the AI reads the list and prepares the rest in the approvals); added within v1 (license.yaml)
+        `getLicense`, `activateLicense`, `refreshLicense` and `setLicenseSeats` (the AI reads it and prepares the rest in the approvals); added within v1 (app-state.yaml) `getProduction`, `closeWorks`, `openWorks`, `requestWorks`, `confirmWorks` and `rejectWorks`
+        (the mode of a server's app: the owner closes the works and goes back to them; the AI closes and only asks to go
+        back); added within v1
+        `listSources`, `connectSource`, `trustSource`, `testSource` and `disconnectSource` (sources.yaml: the owner
+        connects a server's sources from his computer; the AI reads the list and prepares the rest in the approvals), and `listLoads`, `listLoadRuns`,
+        `getLoadRun`, `listLoadRejects`, `confirmLoadRun` and `cancelLoadRun` (loads.yaml: the owner sees, confirms
+        and cancels the loads of a server's app; the AI reads, with the `ai` group's grants of the server, and prepares confirming and cancelling in the approvals); added within v1 (map.yaml)
+        `getMapSettings`, `setMapSettings` and `checkMap` (the map background of a server's app, the owner's: the AI reads the settings, never the key, and prepares `setMapSettings` and `checkMap` in the approvals); added within v1 (trash.yaml)
+        `listTrash` and `restoreTrash` (the trash of a server's app: the owner sees it and restores; the AI reads the list and prepares the restore in the approvals); added within v1 (tracking.yaml) `getTracking` and `setTrackingRetention` (the route tracking of a server's app and the deletion
+        period, the owner's: the AI reads `getTracking` and prepares `setTrackingRetention` in the approvals); added within v1 (switches.yaml)
+        `getSwitches` and `setSwitches` (the device switches of a server's app, the owner's: the AI reads `getSwitches` and prepares `setSwitches` in the approvals); added within v1
+        (ai-steps.yaml) `listAiSteps` and `setAiStepCriterion` (the AI steps of a server's app and the owner's rule
+        of each one, his: the AI reads `listAiSteps` and prepares `setAiStepCriterion` in the approvals); added within v1 (entries.yaml) `listEntries`,
+        `createEntryLink`, `listEntryLinks`, `revokeEntryLink`, `setEntrySecret` and `deleteEntrySecret` (the entries
+        from the internet of a server's app, the owner's: the AI reads `listEntries` and `listEntryLinks` and prepares the rest in the approvals); added within v1
+        `restoreAppBackup` (villa.yaml: the owner puts a server's app back at one of its backups, the ones `listBackups`
+        lists there; the AI prepares it in the approvals) and `getBrand`, `setBrand`, `resetBrand`, `getBrandLogo` and `setBrandLogo`
+        (app-state.yaml: the brand of a server's app; the AI reads it, without the logo, and prepares the changes in the approvals); added within v1
+        `listAtoms` and `getMe` (what the grants screen of a server's app reads: the server answers the admin session as
+        the owner, `admins`) and `setSharing` (sharing a server's app on the local network: only the owner turns it on
+        or off, with the admin device's authority; the AI prepares it in the approvals); added within v1 (blueprint.yaml)
+        `getBlueprint`, `correctBlueprint`, `placeBlueprint`, `getBlueprintStory` and `getBlueprintSince` (the project of
+        a server's app, «Tu proyecto»: the owner sees it and corrects it from his computer, with the admin device's
+        authority; not the AI through "My servers", whose four operations are not forwarded; `If-None-Match` is not
+        forwarded, so `getBlueprint` and `getBlueprintSince` always answer `200` with their `ETag`). Any other method and path is
+        `404 not_found` (rule `not_forwarded`), before anything is sent. Each forwarded operation keeps its own
+        audience, checked here before sending: an engine screen calls what lists `person-trusted`; the AI only what
+        lists `ai` (`getSharing`, `proposeInvitation`, `proposeInternetSharing`, and within v1 `listTrash`, `listFunctions`,
+        `getProduction`, `closeWorks`, `requestWorks` and `getBrand`), never an invitation text (`403 audience_denied`, rule
+        `invitation_person_only`), and anything else is `403 audience_denied` (rule `owner_only`); what the AI may not call it prepares in the approvals (`prepareAct`). The server admits
+        the admin session as the owner of the app (`admins`), `proposeInvitation` and `proposeInternetSharing` as the
+        owner's AI, the other three internet ones and the actions with code as the owner (`admin_device`, people.yaml
+        and functions.yaml), like the entries, restoring a backup and writing the brand; those of production as the owner, and as the owner's AI when `VillApps-Via` says
+        `control_channel`.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/AppPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: |
+            The server's answer (the server's own 2xx status is kept). An image only for `getBrandLogo`: its type is told
+            here by its content, with the rules of `setBrandLogo`; what is not such a logo does not come back (`500`,
+            rule `host_request_failed`).
+          headers:
+            ETag:
+              description: The server's ETag, when it sent one (the grants of a group, for If-Match).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+            image/svg+xml: {}
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    post:
+      tags: [servers]
+      operationId: forwardServerAppPost
+      summary: Act on the people of a server's app (owner side, forwarded)
+      description: |
+        As `forwardServerAppGet`, for `POST /v1/apps/{app}/{path}`. An invitation the server issues (`issueInvitation`, `approveInvitationProposal`) comes back once, to an engine screen only.
+        Added within v1: `VillApps-Villa-Passphrase` is read for `restoreAppBackup` only, and goes to the server as it came.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/AppPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './villa.yaml#/parameters/VillaPassphrase'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The server's answer (the server's own 2xx status is kept).
+          headers:
+            ETag:
+              description: The server's ETag, when it sent one (the grants of a group, for If-Match).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    patch:
+      tags: [servers]
+      operationId: forwardServerAppPatch
+      summary: Change a person or a group of a server's app (owner side, forwarded)
+      description: As `forwardServerAppGet`, for `PATCH /v1/apps/{app}/{path}`.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/AppPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The server's answer (the server's own 2xx status is kept).
+          headers:
+            ETag:
+              description: The server's ETag, when it sent one (the grants of a group, for If-Match).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    put:
+      tags: [servers]
+      operationId: forwardServerAppPut
+      summary: Replace a group's grants on a server's app (owner side, forwarded)
+      description: |
+        As `forwardServerAppGet`, for `PUT /v1/apps/{app}/{path}`. `If-Match` goes to the server as it came.
+        Added within v1: the body of `setBrandLogo`, and of no other operation, is the image (up to 2097152 bytes), sent as it came.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/AppPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: If-Match
+          in: header
+          required: false
+          description: Passed to the server as it came (replacing a group's grants needs it).
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The server's answer (the server's own 2xx status is kept).
+          headers:
+            ETag:
+              description: The server's ETag, when it sent one (the grants of a group, for If-Match).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    delete:
+      tags: [servers]
+      operationId: forwardServerAppDelete
+      summary: Remove a person or a group, or close a session or a device, of a server's app (owner side, forwarded)
+      description: As `forwardServerAppGet`, for `DELETE /v1/apps/{app}/{path}`.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/AppPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The server's answer (the server's own 2xx status is kept).
+          headers:
+            ETag:
+              description: The server's ETag, when it sent one (the grants of a group, for If-Match).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/villa/openings:
+    get:
+      tags: [servers]
+      operationId: forwardServerVillaOpenings
+      summary: The .villa files kept ready on a server, waiting for the owner (owner side, forwarded)
+      description: |
+        Added within v1. The owner's engine forwards the call to `GET /v1/villa/openings`
+        (`listVillaOpenings` of villa.yaml) on that server with its admin session, as `forwardServerAdminGet` does
+        (`VillApps-Via: engine_screen`), so the owner sees on "My servers" what an AI or a program left ready there
+        (for example by the AI door). Only the owner's engine screens call it: the `ai` audience gets
+        `403 audience_denied`, and the server's answer comes back as it is.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The server's answer (`listVillaOpenings`).
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/villa/open/confirm:
+    post:
+      tags: [servers]
+      operationId: forwardServerVillaConfirm
+      summary: Confirm a .villa kept ready on a server (owner side, forwarded)
+      description: |
+        Added within v1. As `forwardServerVillaOpenings`, for `POST /v1/villa/open/confirm`
+        (`confirmVilla` of villa.yaml, with its body as it is): the server acts with the owner's admin device
+        authority (`admin_device`). Confirming is the owner's act on an engine screen: the `ai` audience gets
+        `403 audience_denied` (rule `owner_only`) before anything is sent.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: decide
+        family: villa
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The server's answer (the server's own 2xx status is kept).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/villa/open/cancel:
+    post:
+      tags: [servers]
+      operationId: forwardServerVillaCancel
+      summary: Discard a .villa kept ready on a server (owner side, forwarded)
+      description: |
+        Added within v1. As `forwardServerVillaConfirm`, for `POST /v1/villa/open/cancel`
+        (`cancelVilla` of villa.yaml).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: decide
+        family: villa
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The server's answer.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/open/{app}:
+    post:
+      tags: [servers]
+      operationId: openServerApp
+      summary: Open the page of a server's app as its owner, from this computer (owner side)
+      description: |
+        Added within v1. The owner opens, from "My servers", the page of an app of a server this engine
+        administers, acting as himself. The engine reads the app's title from the server (`listAdminApps`, forwarded
+        with the admin session; an app the server does not have is `404 not_found`), asks for a person proof for the
+        server and enters it with `enrollBusinessOwner` (people.yaml), as `openBusinessSystem` does (business.yaml):
+        through the server's local network door that "My servers" pinned and otherwise through the internet door with
+        the server's installation key. On a server, an app whose stored license has no `control` has as its business
+        owner the account the server is linked to now, so the owner enters as `admins` and what the page writes carries
+        `created_by = person:<account>`; an app with a license keeps the owner its `control.owner` names. The connection
+        is kept as a remote (`/v1/remotes`, people.yaml) and answered here; the screen then opens its window with
+        `openRemoteWindow`. If a remote of that server and app is already kept, it is answered without entering again.
+        Only the owner on an engine screen: the `ai` audience gets `403 audience_denied`, rule `owner_only`, and nothing
+        reaches the server.
+        Refusals: those of "My servers" (`unknown_connection`, `server_not_ready`) and the server's own refusals as for
+        a remote: `not_business_owner` (the account linked here is not the one the server is linked to, or a license
+        names another owner), `sharing_off` (the app is not shared on the local network and the server is not reached
+        through the internet), `internet_sharing_off`, `host_unreachable`, ...
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: none
+        reason: 'Opens the app''s page in the owner''s own browser on this computer: the person''s window, not an act the AI prepares.'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The remote of that app, entered or already kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remote]
+                properties:
+                  remote:
+                    $ref: './people.yaml#/schemas/Remote'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/network/admin-enrollments:
+    post:
+      tags: [network]
+      operationId: enrollAdminDevice
+      summary: The owner's engine enrolls as admin device of this server (network door, no session)
+      description: |
+        Served only by the network door, per address or installation key (also through the internet door on the
+        machine scope, added within v1: the proof's `inst` must be the stream's key, rule
+        `tunnel_key_mismatch`), with the entry routes' attempt limits. The owner's engine sends a person
+        proof for this host, issued by the account server with `inst` (the installation that asked for it), and the
+        device it runs on. The server checks: an account linked here (`409 conflict`, rule `account_required`), the
+        proof (`401 unauthenticated`, rules `proof_invalid`, `proof_expired`, `proof_wrong_host`; another account than
+        the linked one, `proof_wrong_account`) and that `inst` is the installation that approved this engine's link
+        code (`403 permission_denied`, rule `not_admin_device`). It returns a device credential (kept only as a
+        fingerprint, with `inst`) and a first admin session; enrolling again from the same installation replaces its
+        credential. Written to the engine log.
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: none
+        reason: 'Network entry route: the owner''s engine calls it without a session to enroll as admin device; not an act of a person.'
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proof, device]
+              additionalProperties: false
+              properties:
+                proof:
+                  $ref: './people.yaml#/schemas/PersonProof'
+                device:
+                  $ref: './people.yaml#/schemas/DeviceDeclaration'
+      responses:
+        '201':
+          description: Enrolled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_credential, session]
+                properties:
+                  device_credential:
+                    $ref: './people.yaml#/schemas/Secret'
+                  session:
+                    $ref: '#/schemas/AdminSession'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/network/admin-sessions:
+    post:
+      tags: [network]
+      operationId: createAdminSession
+      summary: Enter again as admin device with its credential and a person proof (network door, no session)
+      description: |
+        Served only by the network door, per address or installation key (also through the internet door, as
+        `enrollAdminDevice`). Same checks as `enrollAdminDevice`, with the device credential in place of
+        the link (`401 unauthenticated`: rule `device_revoked` when the server no longer knows the credential, rule
+        `device_removed` when the account server said its installation is no longer in the account; the proof's
+        `inst` must be the credential's). The session is bound to the account and the device, not to an app, and
+        lasts until the proof expires (24 hours at most); the owner's engine renews it by itself.
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: none
+        reason: 'Network entry route: an admin device calls it without a session to enter again; not an act of a person.'
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_credential, proof]
+              additionalProperties: false
+              properties:
+                device_credential:
+                  $ref: './people.yaml#/schemas/Secret'
+                proof:
+                  $ref: './people.yaml#/schemas/PersonProof'
+      responses:
+        '201':
+          description: Admin session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminSession'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/status:
+    get:
+      tags: [admin]
+      operationId: getAdminStatus
+      summary: State of this engine, seen from afar
+      description: Version, mode, whether it is halted by the crash cap or stopped by the owner, the linked account, every app and instance with its state, and the linking state. What `villapps-engine service status` prints.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+        secret_out: [/link/code]
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Engine state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminStatus'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/log:
+    get:
+      tags: [admin]
+      operationId: getAdminLog
+      summary: The last lines of the engine log
+      description: |
+        A bounded tail of the engine's own log (start, stop, crashes, the crash cap, linking, photos, updates, refused
+        entries), newest last: at most `lines` lines (default 200, at most 1000) and 256 KiB. Never a key, credential,
+        proof, session, password, link code or record value: each line keeps only an allowlist of fields known to
+        carry none, and only the first line of a message or error, without a PostgreSQL `DETAIL`, `HINT` or `WHERE`
+        (which may carry a record value). `app` keeps only the lines of that app. On an engine in server mode the link
+        code itself goes only to the service's own `engine.log` (in the service folder only the service and the
+        system administrator read) and `villapps-engine service status`, never to the system journal.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - name: lines
+          in: query
+          required: false
+          description: How many lines, newest last (default 200).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+        - name: app
+          in: query
+          required: false
+          description: Only the lines of this app or instance.
+          schema:
+            $ref: './schemas/common.schema.json#/$defs/appId'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Log lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminLog'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/apps:
+    get:
+      tags: [admin]
+      operationId: listAdminApps
+      summary: Every app and instance of this engine, with its system and state
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Apps and instances.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apps]
+                properties:
+                  apps:
+                    type: array
+                    items:
+                      $ref: '#/schemas/AdminApp'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/apps/{app}/stop:
+    post:
+      tags: [admin]
+      operationId: stopAdminApp
+      summary: Stop one app or instance
+      description: Closes its network sessions and change streams and stops serving it (its routes answer `409 conflict`, rule `app_stopped`) until it is restarted; it stays stopped across engine restarts. Its data and people stay.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Stopped.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app]
+                properties:
+                  app:
+                    $ref: '#/schemas/AdminApp'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/apps/{app}/restart:
+    post:
+      tags: [admin]
+      operationId: restartAdminApp
+      summary: Start or restart one app or instance
+      description: Closes its sessions and streams, rereads it and serves it again; a stopped app starts. While it is being restored over, `409 conflict`, rule `app_restoring`.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Running again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app]
+                properties:
+                  app:
+                    $ref: '#/schemas/AdminApp'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/engine/stop:
+    post:
+      tags: [admin]
+      operationId: stopAdminEngine
+      summary: Stop every app, keeping the network door and administration
+      description: |
+        The process keeps running, so the system's supervisor has nothing to relaunch: every app stops as with
+        `stopAdminApp` and only the network door's entry routes and `/v1/admin` keep answering, until
+        `restartAdminEngine`. It stays so across restarts of the machine. To end the process itself, the system's own
+        service manager (`villapps-engine service uninstall`, or `POST /v1/stop` on the control channel).
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '202':
+          description: Stopping the apps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminStatus'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/engine/restart:
+    post:
+      tags: [admin]
+      operationId: restartAdminEngine
+      summary: Restart the engine (also out of the crash cap or a stop)
+      description: |
+        The engine stops cleanly (as `POST /v1/stop`) and the system's supervisor starts it again; a desktop engine
+        started by a client starts again the same way. It clears `halted` (the crash cap) and a stop by the owner. People keep their network sessions (they live in the engine's
+        database). The answer comes before the stop; the caller waits for `GET /v1/admin/status` to answer again.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '202':
+          description: Restarting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [restarting]
+                properties:
+                  restarting:
+                    const: true
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/phones/pairing:
+    post:
+      tags: [admin]
+      operationId: adminStartPhonePairing
+      summary: Open a one-time QR to register a phone on this server (from "My servers")
+      description: |
+        Added within v1. `startPhonePairing` for an engine with no screen of its own: the owner does it
+        from "My servers" of their engine (`forwardServerAdminPost`), which shows the QR. Same answer and rules. The AI
+        never gets the token: the owner's engine does not forward this to its AI (`403 audience_denied`, rule
+        `owner_only`) and this operation does not list the `ai` audience.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: prepare
+        phone: false
+        secret_out: [/qr]
+        title:
+          es: 'Registrar un teléfono en este servidor'
+          en: 'Register a phone on this server'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: The QR, once.
+          content:
+            application/json:
+              schema:
+                $ref: './people.yaml#/schemas/PhonePairing'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/admin/phones/pairing/cancel:
+    post:
+      tags: [admin]
+      operationId: adminCancelPhonePairing
+      summary: Close the open QR of this server (from "My servers")
+      description: Added within v1. `cancelPhonePairing` for an engine with no screen of its own, as a `POST` ("My servers" forwards GET, POST and PUT to /v1/admin, never DELETE). Same answer and rules.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: prepare
+        phone: false
+        title:
+          es: 'Cerrar el QR abierto para registrar un teléfono'
+          en: 'Close the open QR to register a phone'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema:
+                $ref: './people.yaml#/schemas/PhonePairing'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/admin/phones:
+    get:
+      tags: [admin]
+      operationId: adminListPhones
+      summary: The phones registered on this server (from "My servers")
+      description: Added within v1. `listPhones` for an engine with no screen of its own. Same answer.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Phones.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phones]
+                properties:
+                  phones:
+                    type: array
+                    items:
+                      $ref: './people.yaml#/schemas/Phone'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/admin/phones/{phone}/remove:
+    post:
+      tags: [admin]
+      operationId: adminRemovePhone
+      summary: Remove a phone registered on this server (from "My servers")
+      description: Added within v1. `removePhone` for an engine with no screen of its own, as a `POST`. Same answer and rules.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: 'Quitar un teléfono de este servidor'
+          en: 'Remove a phone from this server'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './people.yaml#/parameters/Phone'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    $ref: './people.yaml#/schemas/Phone'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/admin/backups/plan:
+    get:
+      tags: [admin]
+      operationId: getBackupPlan
+      summary: The backup plan of this engine and how it is going
+      description: |
+        Added within v1. `state` is `undecided` (nobody chose yet: the
+        home screen asks for the passphrase and the folder once there is an app), `skipped` (no daily backup, and the
+        home screen says so), `needs_passphrase`, `folder_missing` (the folder is not there: never created by the
+        cycle) or `on`. `passphrase` says whether one is saved (never the passphrase itself) and `passphrase_store`
+        where (`keychain` on a desktop with a system keychain, `file` in the engine user's folder on a server, a Linux
+        desktop whose session has no keychain, or test mode). On a Linux desktop, asking does not prompt the person to
+        unlock the keychain. A saved passphrase that the keychain cannot answer for is never "no passphrase":
+        `passphrase` is true and so is `passphrase_unreadable`, and the person can set it again. A locked keychain that
+        can still be unlocked by asking the person is not reported there (asking is left to the operation that needs the
+        passphrase). Every backup that cannot read it fails with rule `backup_passphrase_unreadable` and writes nothing.
+        The daily backup runs every 24 h over the last attempt, keeps per app the first backup of each of the 7 newest days plus the newest of all, and 7 whole-engine backups; `notice_days` is set after 7 days without a backup that went through. There is no pause.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The plan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BackupStatus'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    put:
+      tags: [admin]
+      operationId: setBackupPlan
+      summary: Set the backup folder and plan, or skip the daily backup
+      description: |
+        Added within v1. `folder` is an absolute path on the engine's machine; it is created here (the person chose
+        it), never by the cycle. `apps` (default true) backs up each app daily in `<folder>/<app>/`; `engine` (default
+        true on a server, false on a desktop) writes the whole-engine backup `<folder>/motor-YYYYMMDD-HHMMSSZ/` with one
+        .villa per app and `motor.json` (schemas/engine-backup.schema.json). `skipped: true` (no folder, nothing to
+        back up) skips the daily backup. The passphrase never goes here: an unknown key is `400 bad_request`. On a
+        server the owner sets it from "My servers" (`forwardServerAdminPut`); the AI does not call it (`owner_only`) but prepares it in the approvals (`prepareAct`) and the owner approves it. Rules:
+        backup_plan_skipped, backup_folder_required, backup_folder_absolute, backup_plan_empty, backup_folder_unusable
+        (`422 validation_failed`).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: prepare
+        replaces: getBackupPlan
+        title:
+          es: 'Cambiar el plan de respaldos'
+          en: 'Change the backup plan'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                folder:
+                  type: [string, 'null']
+                skipped:
+                  type: boolean
+                apps:
+                  type: boolean
+                engine:
+                  type: boolean
+      responses:
+        '200':
+          description: The plan as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/BackupStatus'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/admin/backups/passphrase:
+    put:
+      tags: [admin]
+      operationId: setBackupPassphrase
+      summary: Set the backup passphrase
+      description: |
+        Added within v1. The passphrase that encrypts the daily backups
+        and the ones before a change and, on a server, what the local AI door exports with data (villa.yaml): at least 12
+        characters (`422`, rule `backup_passphrase_short`), at most 1024
+        bytes. Kept in the system keychain on a desktop and, on a server, in a file of the service user only it reads
+        (also on a Linux desktop whose session has no keychain, until it has one). A keychain that is there and does not
+        keep it, or the person does not unlock, is `500`, rule `backup_passphrase_unsaved`, and the previous passphrase
+        stays.
+        Never in the plan, never in the audit log or the engine log, never returned; only a person sets it (the AI is
+        `403 audience_denied`, rule `owner_only`, also when forwarded from "My servers", before anything is sent).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [passphrase]
+        title:
+          es: 'Poner la frase de los respaldos'
+          en: 'Set the backup passphrase'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [passphrase]
+              additionalProperties: false
+              properties:
+                passphrase:
+                  type: string
+                  minLength: 12
+                  maxLength: 1024
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passphrase, passphrase_store]
+                properties:
+                  passphrase:
+                    const: true
+                  passphrase_store:
+                    type: string
+                    enum: [keychain, file, memory]
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/admin/backups:
+    get:
+      tags: [admin]
+      operationId: listBackups
+      summary: Every backup of this engine
+      description: |
+        Added within v1. `engine`: the whole-engine backups of the folder, newest first, each with its
+        `motor.json`; `apps`: for each app, what `listAppBackups` gives.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The backups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [engine, apps]
+                properties:
+                  engine:
+                    type: array
+                    items:
+                      type: object
+                      required: [backup, at, index]
+                      properties:
+                        backup:
+                          type: string
+                        at:
+                          type: string
+                          format: date-time
+                        index:
+                          oneOf:
+                            - $ref: './schemas/engine-backup.schema.json'
+                            - type: 'null'
+                  apps:
+                    type: array
+                    items:
+                      type: object
+                      required: [app, backups]
+                      properties:
+                        app:
+                          type: string
+                        backups:
+                          type: array
+                          items:
+                            $ref: './villa.yaml#/schemas/AppBackup'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [admin]
+      operationId: runBackups
+      summary: Run the backup plan now
+      description: |
+        Added within v1. Runs what the plan says now (each app, the whole engine, the pruning) without waiting for
+        the 24 h; it counts as the day's attempt. No body. Rules as in `createAppBackup` (`409 conflict`:
+        backup_not_set_up, backup_no_passphrase, backup_folder_missing, villa_no_space; `500`:
+        backup_passphrase_unreadable, nothing written). An app that failed is in
+        `apps` with `error` and `rule`, and `ok` is false. An instance of a system is backed up like any app (its
+        photo is that of its version in the systems store).
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: What the run left.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [at, apps, engine, pruned, ok]
+                properties:
+                  at:
+                    type: string
+                    format: date-time
+                  apps:
+                    type: array
+                    items:
+                      type: object
+                  engine:
+                    type: [object, 'null']
+                  pruned:
+                    type: array
+                    items:
+                      type: string
+                  ok:
+                    type: boolean
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          description: The saved passphrase could not be read (internal_error, rule backup_passphrase_unreadable). Nothing was written; the attempt is noted.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
+  /v1/admin/ai-steps/settings:
+    get:
+      tags: [admin]
+      operationId: getAdminAiStepSettings
+      summary: Which AI resolves the steps on this engine, seen from afar
+      description: |
+        Added within v1 with AI steps: `getAiStepSettings` (ai-steps.yaml) for whoever administers the engine,
+        so a server engine (which has no engine screens) can be set from afar: the owner of the machine, or the linked
+        account's admin session from an administering device through "My servers" with `VillApps-Via: engine_screen`.
+        The owner's AI (`control_channel`) is `403 audience_denied`, rule `owner_only`: choosing the AI is the owner's.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: './ai-steps.yaml#/schemas/AiStepSettings'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [admin]
+      operationId: setAdminAiStepSettings
+      summary: Choose the AI that resolves the steps, from afar
+      description: |
+        Added within v1 with AI steps: `setAiStepSettings` (ai-steps.yaml), same body, answer and rules, for
+        whoever administers the engine (see `getAdminAiStepSettings`). `POST` because "My servers" forwards `GET` and
+        `POST` only.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        replaces: getAdminAiStepSettings
+        title:
+          es: 'Elegir la IA que resuelve los pasos'
+          en: 'Choose the AI that resolves the steps'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client]
+              additionalProperties: false
+              properties:
+                client:
+                  oneOf:
+                    - $ref: './ai-steps.yaml#/schemas/AiClientId'
+                    - type: 'null'
+      responses:
+        '200':
+          description: The setting, with the chosen AI as it was found.
+          content:
+            application/json:
+              schema:
+                $ref: './ai-steps.yaml#/schemas/AiStepSettings'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/admin/ai-steps/clients:
+    get:
+      tags: [admin]
+      operationId: listAdminAiStepClients
+      summary: The AIs that can resolve steps on this engine, seen from afar
+      description: Added within v1 with AI steps — `listAiStepClients` (ai-steps.yaml), same answer, for whoever administers the engine (see `getAdminAiStepSettings`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The AIs.
+          content:
+            application/json:
+              schema:
+                $ref: './ai-steps.yaml#/schemas/AiStepClients'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/admin/apps/{app}/ai-steps/settings:
+    get:
+      tags: [admin]
+      operationId: getAdminAppAiStepSettings
+      summary: The limits of an app's AI steps, seen from afar
+      description: Added within v1 with AI steps — `getAppAiStepSettings` (ai-steps.yaml), same answer, for whoever administers the engine (see `getAdminAiStepSettings`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The limits.
+          content:
+            application/json:
+              schema:
+                $ref: './ai-steps.yaml#/schemas/AppAiStepSettings'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [admin]
+      operationId: setAdminAppAiStepSettings
+      summary: Change the limits of an app's AI steps, from afar
+      description: Added within v1 with AI steps — `setAppAiStepSettings` (ai-steps.yaml), same body, answer and rules, for whoever administers the engine (see `getAdminAiStepSettings`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        replaces: getAdminAppAiStepSettings
+        title:
+          es: 'Cambiar los límites de los pasos de IA de una app'
+          en: 'Change the limits of an app''s AI steps'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                daily_limit:
+                  $ref: './ai-steps.yaml#/schemas/DailyLimit'
+                concurrency:
+                  $ref: './ai-steps.yaml#/schemas/Concurrency'
+      responses:
+        '200':
+          description: The limits now.
+          content:
+            application/json:
+              schema:
+                $ref: './ai-steps.yaml#/schemas/AppAiStepSettings'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/admin/systems:
+    get:
+      tags: [systems]
+      operationId: listSystems
+      summary: Systems installed on this engine, their versions and their instances
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Installed systems.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [systems]
+                properties:
+                  systems:
+                    type: array
+                    items:
+                      $ref: '#/schemas/System'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    post:
+      tags: [systems]
+      operationId: installSystemPhoto
+      summary: Install the photo of a system (one version)
+      description: |
+        A photo is the app's folder (`app/`, `base/`) with its built page (`dist/`) and a
+        `manifest.json` (`schemas/system-manifest.schema.json`) at its root. It travels as a gzip-compressed tar
+        archive (`application/gzip`, at most 100 MiB and 5000 files); on the control channel it may also be named by
+        a folder of this machine (`{"folder": ...}`). The engine checks the manifest (`422 validation_failed`, rule
+        `system_photo_invalid`: missing or invalid, an `api_version` this engine does not serve, a path outside
+        `app/`, `base/` and `dist/`, a link), the SHA-256 of every file against it (rule
+        `system_photo_hash_mismatch`, naming the file; a file present and not listed, the same rule) and the app
+        files as atoms (their rules), and installs it read-only at `<home>/data/systems/<system>/<version>/`. It
+        creates no instance and changes none: instances move to a version with `updateSystem`. The same version
+        with the same files again: `200`, nothing changes; with other files: `409 conflict` (rule
+        `system_version_exists`).
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              contentMediaType: application/gzip
+          application/json:
+            schema:
+              type: object
+              required: [folder]
+              additionalProperties: false
+              properties:
+                folder:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  description: Absolute path of a photo folder on this machine. Control channel only (and, on the owner's engine, the forwarding route, which packs it).
+      responses:
+        '200':
+          description: That version was already installed with the same files.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [system]
+                properties:
+                  system:
+                    $ref: '#/schemas/System'
+        '201':
+          description: Installed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [system]
+                properties:
+                  system:
+                    $ref: '#/schemas/System'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          description: The archive is larger than 100 MiB or has more than 5000 files (payload_too_large).
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/admin/systems/{system}/instances:
+    post:
+      tags: [systems]
+      operationId: createInstance
+      summary: Create an instance of an installed system
+      description: |
+        An instance is an app of this engine: `instance` is its app id, with its own
+        database `va_app_<instance>`, roles, audit log, people, groups and published page, pointing at a version of
+        the system instead of a folder. `/v1/apps/{app}` serves it like any app; nothing crosses from one instance
+        to another. It is created approved by this act of the owner, with the photo's `dist/` as its published page,
+        no dev origin, and the `ai` group's grants given in `ai_grants` and, with `ai_grants_from_photo`, those the photo
+        suggests (none by default; files only suggest). On an
+        engine in server mode it is shared from creation (the network door is its only way in); on a desktop engine
+        sharing is turned on as for any app. Its owner is the account linked to the engine. Refusals, the id
+        checked before the system: an id that is not `[a-z0-9_]`, starts with no letter or is longer than 40 bytes (`422 validation_failed`, rule
+        `instance_id_invalid`), an app or instance with that id (`409 conflict`, rule `instance_exists`), an engine that already has the most apps and instances its database
+        connections allow (`409 conflict`, rule `instance_limit_reached`; 16, counting every app), an unknown
+        system or version (`404 not_found`, rules `system_not_found`, `system_version_not_found`). Audited in the new
+        instance (`instance_created`).
+
+        Grants for the ai group are the owner's alone: `ai_grants` with any grant or
+        `ai_grants_from_photo: true` is refused before anything else with `403 audience_denied`, rule `owner_only`
+        (field: the one asked), unless the caller is a person-trusted screen of the owner — an engine screen, or an
+        admin session forwarded from the owner's engine with `VillApps-Via: engine_screen`. The ai audience (the
+        control channel, or an admin session with `VillApps-Via: control_channel`) creates instances without grants
+        (an empty `ai_grants` grants nothing and is accepted); the owner then approves the ai grants on their screen.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: '#/parameters/System'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instance]
+              additionalProperties: false
+              properties:
+                instance:
+                  $ref: '#/schemas/InstanceId'
+                version:
+                  allOf:
+                    - $ref: './schemas/common.schema.json#/$defs/systemVersion'
+                  description: An installed version. Default, the newest installed one, without counting one that only the offer of a license installed and no instance runs (license.yaml).
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  description: The instance's title. Default, the system's title.
+                ai_grants:
+                  type: array
+                  maxItems: 200
+                  description: First grants of the ai group, as approving an app sets them.
+                  items:
+                    $ref: './openapi.yaml#/components/schemas/Grant'
+                ai_grants_from_photo:
+                  type: boolean
+                  default: false
+                  description: |
+                    Added within v1. True approves too, by this act of the owner, what
+                    the photo's files suggest to the ai group (`suggested_grants` of group `ai`; one on the system's
+                    app is on the instance), with `ai_grants` winning on the same atom; the whole list follows the
+                    rules of `ai_grants` (at most 200). People working through the app page act with their group's
+                    grants cut by the ai group's, so an instance with no ai grants serves nothing on its page. Default
+                    false: nothing but `ai_grants`.
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/AppEnvelope'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/admin/systems/{system}/update:
+    post:
+      tags: [systems]
+      operationId: updateSystem
+      summary: Move every instance of a system to an installed version
+      description: |
+        Each instance is reread against the new version with the engine's
+        reload, one transaction per instance. A copy of the instance (a backup before a change) is written only when
+        the new version leaves a removal of a field or screen that holds data waiting, before anyone is asked; a
+        version that only adds or widens writes no copy. If that copy cannot be written, nothing of that instance
+        changes and it is `failed`. Its result is `updated`; `failed` (it stays on its
+        version, with the rule and message, and the others go on); or `pending_confirmation` (what adds or widens
+        applied; each removal of a field or screen that holds data waits, with its counts, and the instance serves
+        the new version meanwhile with those fields and screens kept). Changes waiting are confirmed or rejected for
+        every instance at once (`.../pending/confirm`, `.../pending/reject`). A version no instance uses any more is
+        deleted. Another update of the same system running: `409 conflict` (rule `system_update_running`). Audited in
+        every instance (`system_updated`, `system_update_failed`).
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: '#/parameters/System'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version:
+                  $ref: './schemas/common.schema.json#/$defs/systemVersion'
+      responses:
+        '200':
+          description: The result of each instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SystemUpdate'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/systems/{system}/pending:
+    get:
+      tags: [systems]
+      operationId: listSystemPending
+      summary: Changes that lose data, waiting in the instances of a system
+      description: Every pending change of every instance of the system, with the values each one would lose (recounted on every read), and the fingerprint of the whole set, which confirm and reject must send. An instance the engine has not loaded is listed with loaded false and pending null (it is not in the fingerprint).
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: '#/parameters/System'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Pending changes by instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SystemPending'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/systems/{system}/pending/confirm:
+    post:
+      tags: [systems]
+      operationId: confirmSystemPending
+      summary: Confirm, in every instance at once, the changes that lose data
+      description: |
+        The owner's act from an engine screen: never the AI. The copy of each instance is refreshed, then
+        each instance applies its changes in its own transaction; one that fails keeps its data and says so in its
+        result. `fingerprint` must be the one `listSystemPending` returned; if the set changed, `409 conflict` (rule
+        `pending_change_stale`) and nothing is applied. Audited in every instance (`pending_confirmed`).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: decide
+        family: system_pending
+        class: [irreversible]
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: '#/parameters/System'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SystemPendingDecision'
+      responses:
+        '200':
+          description: The result of each instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SystemUpdate'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/systems/{system}/pending/reject:
+    post:
+      tags: [systems]
+      operationId: rejectSystemPending
+      summary: Reject, in every instance at once, the changes that lose data
+      description: The fields and screens and their data stay in every instance, which keeps serving them; the pending changes are marked rejected (as `rejectPendingChange`). Same fingerprint rule as confirm. The owner's act from an engine screen, never the AI. Audited in every instance (`pending_rejected`).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: systems
+      x-villapps-ai:
+        path: decide
+        family: system_pending
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: '#/parameters/System'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SystemPendingDecision'
+      responses:
+        '200':
+          description: The result of each instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SystemUpdate'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/update:
+    get:
+      tags: [admin]
+      operationId: getAdminUpdate
+      summary: The engine's own updates, seen from afar
+      description: |
+        Added within v1. Only an engine running from
+        the installed layout (`<root>/versions/<version>/bin`) updates itself (else `state: unmanaged`); without the
+        production public keys compiled in it never asks the channel (`state: no_keys`, fail closed). At most once per
+        UTC day it asks the channel with only its version and target, verifies the signed `release.json`
+        (`schemas/release.schema.json`) and, when the version is newer, allowed from this one (`min_from`), has not
+        failed here and fits on disk with the pre-install backups, downloads and checks the package and says
+        `available`; it installs nothing without `installAdminUpdate`. The same object is `AdminStatus.update`.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: update
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Update state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminUpdate'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/update/install:
+    post:
+      tags: [admin]
+      operationId: installAdminUpdate
+      summary: Install the version that is ready (the owner's yes)
+      description: |
+        Added within v1. `version` must be the one `getAdminUpdate` reports `available` (else
+        `409 conflict`, rule `update_stale`). Each app is backed up first; while the engine cannot back up an app it
+        installs nothing and answers `409 conflict`, rule `update_backup_unavailable`. The privileged helper copies the
+        package, verifies its signature and hash again with its own compiled key, unpacks it, switches `current` and
+        starts a 180-second trial; the answer (`state: restarting`) comes before the engine stops, and the system's
+        supervisor (a desktop engine, itself) starts the new version, which confirms once PostgreSQL and every app
+        open. A version that does not confirm in time, or crashes three times, returns by itself to the previous one
+        and is not offered again. Never from the owner's AI: the audience does not list `ai` (rule `owner_only`).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: update
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: 'Instalar la versión nueva del motor'
+          en: 'Install the new engine version'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+      responses:
+        '202':
+          description: Installed; the engine restarts with it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminUpdate'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/update/rollback:
+    post:
+      tags: [admin]
+      operationId: rollbackAdminUpdate
+      summary: Return to the previous version
+      description: |
+        Added within v1. Returns to the version that ran before the last update, if there is one,
+        no trial is running, and the running version's signed manifest allows it (not `one_way`, previous version at
+        least `min_rollback`); else `409 conflict`. The returned-from version is marked failed (`owner_returned`) and
+        not offered again. The engine restarts as with `installAdminUpdate`. Never from the owner's AI.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: update
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: 'Volver a la versión anterior del motor'
+          en: 'Return to the previous engine version'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '202':
+          description: Returned; the engine restarts with the previous version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminUpdate'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/test/admin-sessions:
+    post:
+      tags: [test]
+      operationId: createTestAdminSession
+      summary: A session that acts as an admin session through the network door (test mode only)
+      description: |
+        Exists only on an engine started with `--test-mode` (else `404 not_found`). Returns a session for the window
+        door that acts exactly as an admin session of `account` from a device that is (`admin_device: true`) or is
+        not an admin device of this engine, with `VillApps-Via` from `via`, without the network door, the account
+        server or a second machine. It checks neither the account nor the device: the `/v1/admin` routes do, so a
+        conformance case can see each refusal (`not_admin_device`, `admin_wrong_account`, `account_required`). With
+        `removed: true` (added within v1) the session acts as one of a device whose
+        installation left its account, as the 5-minute check finds it: every route answers `401 unauthenticated`,
+        rule `device_removed`.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: test-admin
+      x-villapps-ai:
+        path: none
+        reason: 'Test route: exists only in test mode and never through the AI door.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account, admin_device, via]
+              additionalProperties: false
+              properties:
+                account:
+                  $ref: './schemas/common.schema.json#/$defs/accountId'
+                admin_device:
+                  type: boolean
+                via:
+                  enum: [engine_screen, control_channel]
+                removed:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, door, origin, expires_at]
+                properties:
+                  token:
+                    type: string
+                    description: 'Send as `Authorization: Bearer <token>`.'
+                  door:
+                    type: string
+                  origin:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  Server:
+    name: server
+    in: path
+    required: true
+    description: Server id on this (the owner's) engine.
+    schema:
+      type: integer
+      minimum: 1
+  AdminPath:
+    name: path
+    in: path
+    required: true
+    description: The rest of the path after /v1/admin/ on the server; may contain "/".
+    schema:
+      type: string
+      minLength: 1
+      maxLength: 512
+  AppPath:
+    name: path
+    in: path
+    required: true
+    description: The rest of the path after /v1/apps/{app}/ on the server; may contain "/".
+    schema:
+      type: string
+      minLength: 1
+      maxLength: 512
+  System:
+    name: system
+    in: path
+    required: true
+    description: System id (the app id in the photo's app/app.json, also `manifest.json` `system`).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/systemId'
+schemas:
+  AiDoorState:
+    type: object
+    description: The local AI door of a server engine (added within v1, capability `ai-door`).
+    required: [enabled, open, address]
+    additionalProperties: false
+    properties:
+      enabled:
+        type: boolean
+        description: The owner turned it on (kept across restarts).
+      open:
+        type: boolean
+        description: It listens now. Enabled and not open means it could not open when the engine started (the engine log says why).
+      address:
+        type: ['string', 'null']
+        description: Where it listens (`127.0.0.1:<port>`) while open; null otherwise.
+  BackupStatus:
+    type: object
+    required: [state, plan, passphrase, passphrase_store, default_folder, every_hours, keep, keep_before_change_days,
+               decided_at, last_attempt, last_success, last_error, notice_days, next_due]
+    properties:
+      state:
+        type: string
+        enum: [undecided, skipped, needs_passphrase, folder_missing, 'on']
+      plan:
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [folder, skipped, apps, engine]
+            properties:
+              folder:
+                type: [string, 'null']
+              skipped:
+                type: boolean
+              apps:
+                type: boolean
+              engine:
+                type: boolean
+      passphrase:
+        type: boolean
+      passphrase_unreadable:
+        type: boolean
+        description: "Added within v1. True when there is a saved passphrase and the place that keeps it did not answer for it now (no keychain in the session, a broken one, or the item is not in it); absent otherwise, also with a locked keychain that can still be unlocked by asking the person."
+      passphrase_store:
+        type: string
+        enum: [keychain, file, memory]
+      default_folder:
+        type: string
+      every_hours:
+        const: 24
+      keep:
+        const: 7
+      keep_before_change_days:
+        const: 30
+      decided_at:
+        type: [string, 'null']
+      last_attempt:
+        type: [string, 'null']
+      last_success:
+        type: [string, 'null']
+      last_error:
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [at, cause]
+            properties:
+              at:
+                type: string
+              cause:
+                type: string
+                enum: [folder_missing, no_passphrase, no_space, failed]
+              app:
+                type: string
+              detail:
+                type: string
+      notice_days:
+        type: [integer, 'null']
+        description: Days without a backup that went through, once they pass 7.
+      next_due:
+        type: boolean
+      log_tampered:
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/appId'
+        description: "Added within v1 (keeping.yaml). Loaded apps whose audit log is `tampered`: their backups are made, and opening them needs `accept_tampered`."
+  Halted:
+    description: Set while the engine started stopped by the crash cap (3 starts without a clean end in 10 minutes); only the network door's entry routes and /v1/admin answer, the apps do not (rule `crash_limit_halted`), until the owner restarts it (`POST /v1/admin/engine/restart`). Null otherwise.
+    oneOf:
+      - type: 'null'
+      - type: object
+        required: [reason, since, crashes]
+        properties:
+          reason:
+            const: crash_limit
+          since:
+            type: string
+            format: date-time
+          crashes:
+            type: integer
+            minimum: 1
+            description: Starts without a clean end counted in the window.
+  LinkCode:
+    type: string
+    description: The 8-letter code a computer being linked shows (letters BCDFGHJKLMNPQRSTVWXZ, no vowels or look-alikes), as typed; case, one dash or one space in the middle are ignored.
+    pattern: '^[A-Za-z]{4}[- ]?[A-Za-z]{4}$'
+  LinkCodePreview:
+    type: object
+    description: What a link code would link, as the account server says (added within v1). Nothing secret.
+    required: [code, name, fingerprint, addresses, port, expires_at]
+    additionalProperties: false
+    properties:
+      code:
+        type: string
+        description: The code, formatted XXXX-XXXX.
+      name:
+        type: string
+        description: The name that computer gave itself when it asked for the code.
+      fingerprint:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+        description: SHA-256 of that computer's network door certificate; it is pinned when linking.
+      addresses:
+        type: array
+        items:
+          type: string
+        description: Its private IPv4 addresses.
+      port:
+        type: integer
+        minimum: 1
+        maximum: 65535
+      expires_at:
+        type: string
+        format: date-time
+        description: When the code expires.
+  LinkState:
+    type: object
+    required: [state, expires_at, account, rule]
+    properties:
+      state:
+        enum: [idle, waiting, linked, expired, failed]
+        description: idle (no code asked for), waiting (a code waits for the owner), linked (approved; the engine is linked), expired (the code expired unapproved; ask again), failed (the account server refused; see rule).
+      code:
+        description: The code to approve, formatted XXXX-XXXX, while waiting; null otherwise.
+        oneOf:
+          - type: string
+            pattern: '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$'
+          - type: 'null'
+      expires_at:
+        type: [string, 'null']
+        format: date-time
+      interval_s:
+        type: integer
+        description: How often the engine asks the account server (5).
+      account:
+        description: The linked account, once linked.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/accountId'
+          - type: 'null'
+      rule:
+        type: [string, 'null']
+        description: Why it failed (service_rejected, service_unreachable, too_many_attempts), when failed.
+  Server:
+    type: object
+    description: A server this (the owner's) engine administers.
+    required: [id, name, installation_key, addresses, port, fingerprint, state, added_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      name:
+        type: string
+        description: The server's name in the account. Text only.
+      installation_key:
+        type: string
+        description: The server's installation public key (hex).
+        pattern: '^[0-9a-f]{64}$'
+      addresses:
+        type: array
+        items:
+          type: string
+          format: ipv4
+      port:
+        type: integer
+      fingerprint:
+        type: string
+        description: SHA-256 of the server's network door certificate, pinned.
+        pattern: '^[0-9a-f]{64}$'
+      transport:
+        description: Added within v1. The transport of the last connection to the server that worked (lan, the network door; tunnel, the internet door); null if it never connected.
+        enum: [lan, tunnel, null]
+      state:
+        enum: [linking, ready, connected, unreachable, signed_out, revoked, failed]
+        description: linking (approved; enrolling as admin device, retried by itself), failed (added within v1 with "My servers"; approved but the server never linked - its code was cancelled or expired, or it linked another way - and this engine stopped trying; remove it and approve a new code), ready (enrolled, no session now), connected (a live admin session), unreachable (the server does not answer), signed_out (no proof can be had now), revoked (the server refused the admin credential; approving a new link code is the way back).
+      last_rule:
+        type: [string, 'null']
+        description: The rule of the last refusal, when there was one.
+      added_at:
+        type: string
+        format: date-time
+  AdminSession:
+    type: object
+    required: [token, expires_at, account, device]
+    properties:
+      token:
+        allOf:
+          - $ref: './people.yaml#/schemas/Secret'
+        description: 'Send as `Authorization: Bearer <token>` on the network door to /v1/admin. The server keeps only its SHA-256.'
+      expires_at:
+        type: string
+        format: date-time
+      account:
+        $ref: './schemas/common.schema.json#/$defs/accountId'
+      device:
+        type: object
+        required: [id]
+        properties:
+          id:
+            type: integer
+            minimum: 1
+  InstanceId:
+    type: string
+    description: The id of an instance, which is its app id - at most 40 bytes of [a-z0-9_], starting with a letter, so that va_app_<id> and its roles fit in PostgreSQL's 63 bytes.
+    pattern: '^[a-z][a-z0-9_]{0,39}$'
+  AdminApp:
+    type: object
+    required: [id, title, state, system, system_version]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      title:
+        type: string
+      state:
+        enum: [running, stopped, halted, pending_approval, unavailable]
+        description: running; stopped (by the owner, or every app when the engine is stopped); halted (the engine is halted by the crash cap); pending_approval and unavailable as in App.status.
+      system:
+        description: The system it is an instance of; null for an app from a folder.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/systemId'
+          - type: 'null'
+      system_version:
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/systemVersion'
+          - type: 'null'
+      pending_changes:
+        type: integer
+        minimum: 0
+        description: Changes that lose data waiting in it.
+      sessions:
+        type: integer
+        minimum: 0
+        description: Live network sessions.
+  AdminStatus:
+    type: object
+    required: [engine, mode, halted, stopped, account, apps]
+    properties:
+      engine:
+        type: object
+        required: [version, started_at]
+        properties:
+          version:
+            type: string
+          started_at:
+            type: string
+            format: date-time
+      mode:
+        enum: [desktop, server]
+      halted:
+        $ref: '#/schemas/Halted'
+      stopped:
+        type: boolean
+        description: Every app stopped by the owner (stopAdminEngine).
+      account:
+        description: The linked account; null when none.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/accountId'
+          - type: 'null'
+      apps:
+        type: array
+        items:
+          $ref: '#/schemas/AdminApp'
+      link:
+        $ref: '#/schemas/LinkState'
+      update:
+        $ref: '#/schemas/AdminUpdate'
+  AdminUpdate:
+    description: The engine's own updates (added within v1; getAdminUpdate).
+    type: object
+    required: [state, installed, available, missing_bytes, last_check, previous, trial, failed, rule, message]
+    properties:
+      state:
+        description: |
+          `unmanaged`: not running from the installed layout, never updates itself. `no_keys`: the production public
+          keys are not compiled in, nothing is offered. `up_to_date`, `checking`, `downloading`. `available`: a newer
+          version is downloaded and checked and waits for the owner's yes. `not_enough_disk`: a newer version exists
+          and `missing_bytes` more are needed for it and the pre-install backups. `installing`, `restarting`.
+          `error`: the last check failed (`message`, and `rule` when there is one). If a connection to the channel was
+          opened, or the engine cannot tell, the channel is not asked again until the next UTC day, whether it answered
+          or not; if it knows no connection was opened (no network, the name did not resolve, the connection was
+          refused) or the failure came before asking, the next hourly round tries again, unless the day could not be
+          unmarked. When today's check did not reach the channel, got no usable answer or did not finish, a version
+          already downloaded and verified is still reported as `available`, not `error`.
+        enum: [unmanaged, no_keys, up_to_date, checking, downloading, available, not_enough_disk, installing, restarting, error]
+      installed:
+        type: string
+        description: The running version.
+      available:
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [version, bytes]
+            properties:
+              version:
+                type: string
+              bytes:
+                type: integer
+                minimum: 1
+      missing_bytes:
+        type: [integer, 'null']
+        minimum: 0
+      last_check:
+        type: [string, 'null']
+        format: date
+        description: |
+          The last UTC day on which the engine knows a connection to the channel was opened, whether it answered or
+          not; an attempt that opened no connection does not change it, and it can be older than the last attempt
+          when the engine stopped before recording it.
+      previous:
+        type: [string, 'null']
+        description: The version `rollbackAdminUpdate` returns to.
+      trial:
+        description: The trial of a just-installed version, until it confirms or returns.
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [version, started_at]
+            properties:
+              version:
+                type: string
+              started_at:
+                type: string
+                format: date-time
+      failed:
+        type: array
+        description: Versions that failed here or the owner returned from; never offered again.
+        items:
+          type: object
+          required: [version, reason, at]
+          properties:
+            version:
+              type: string
+            reason:
+              enum: [trial_timeout, crashes, owner_returned]
+            at:
+              type: string
+              format: date-time
+      rule:
+        type: [string, 'null']
+      message:
+        type: [string, 'null']
+        description: In the request's language (Accept-Language); what the system or the helper said goes as it came.
+  AdminLog:
+    type: object
+    required: [lines, truncated]
+    properties:
+      lines:
+        type: array
+        items:
+          type: object
+          required: [at, level, message]
+          properties:
+            at:
+              type: string
+              format: date-time
+            level:
+              enum: [error, warning, info]
+            app:
+              $ref: './schemas/common.schema.json#/$defs/appId'
+            message:
+              type: string
+      truncated:
+        type: boolean
+        description: Older lines exist that did not fit.
+  System:
+    type: object
+    required: [id, title, versions]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/systemId'
+      title:
+        type: string
+      versions:
+        type: array
+        description: Installed versions, oldest first.
+        items:
+          type: object
+          required: [version, template_version, api_version, installed_at, instances]
+          properties:
+            version:
+              $ref: './schemas/common.schema.json#/$defs/systemVersion'
+            template_version:
+              type: string
+            api_version:
+              type: string
+            installed_at:
+              type: string
+              format: date-time
+            instances:
+              type: array
+              description: Instances on this version.
+              items:
+                $ref: './schemas/common.schema.json#/$defs/appId'
+  SystemUpdate:
+    type: object
+    required: [system, version, instances]
+    properties:
+      system:
+        $ref: './schemas/common.schema.json#/$defs/systemId'
+      version:
+        $ref: './schemas/common.schema.json#/$defs/systemVersion'
+      instances:
+        type: array
+        items:
+          $ref: '#/schemas/InstanceUpdate'
+  InstanceUpdate:
+    type: object
+    required: [app, result, version]
+    properties:
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      result:
+        enum: [updated, failed, pending_confirmation, confirmed, rejected]
+        description: updated, failed (it stays on `version`, the previous one; see rule and message) and pending_confirmation (see pending) from an update; confirmed, rejected and failed from confirm and reject.
+      version:
+        description: The version the instance is on after this call.
+        $ref: './schemas/common.schema.json#/$defs/systemVersion'
+      rule:
+        type: string
+        description: Why it failed (the reload's rule, e.g. type_change_narrows, table_busy).
+      message:
+        type: string
+      copy:
+        type: object
+        description: The copy taken before touching the instance.
+        required: [name, taken_at]
+        properties:
+          name:
+            type: string
+          taken_at:
+            type: string
+            format: date-time
+      pending:
+        type: array
+        description: Changes that lose data waiting in this instance, with their counts.
+        items:
+          $ref: './openapi.yaml#/components/schemas/PendingChange'
+  SystemPending:
+    type: object
+    required: [system, fingerprint, instances]
+    properties:
+      system:
+        $ref: './schemas/common.schema.json#/$defs/systemId'
+      fingerprint:
+        type: string
+        maxLength: 128
+        description: Identifies the whole set of pending changes as it is now.
+      instances:
+        type: array
+        items:
+          type: object
+          required: [app, version, loaded, pending]
+          properties:
+            app:
+              $ref: './schemas/common.schema.json#/$defs/appId'
+            version:
+              $ref: './schemas/common.schema.json#/$defs/systemVersion'
+            loaded:
+              type: boolean
+              description: |
+                false when the engine has not loaded the instance (it could not, or it was unloaded): what it waits for
+                cannot be known, so `pending` is null. Such an instance is not part of `fingerprint` and confirm and
+                reject do not touch it; they name it in their result as `failed`, rule `app_unavailable`.
+            pending:
+              type: [array, 'null']
+              description: Null when `loaded` is false.
+              items:
+                $ref: './openapi.yaml#/components/schemas/PendingChange'
+  SystemPendingDecision:
+    type: object
+    required: [fingerprint]
+    additionalProperties: false
+    properties:
+      fingerprint:
+        type: string
+        maxLength: 128

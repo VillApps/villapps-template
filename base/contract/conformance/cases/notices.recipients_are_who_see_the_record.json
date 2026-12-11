@@ -1,0 +1,155 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "notices.recipients_are_who_see_the_record",
+  "title": "Who can be notified about a record: the people who see it, never the caller or the AI",
+  "description": "Ana asks who she may notify about an order: the owner and Beto, who see it; not herself and not the AI.",
+  "requires": [
+    "notices",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_nt4",
+              "title": "Conf conf_nt4",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Titulo",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              },
+              "notices": {
+                "events": [
+                  "create",
+                  "edit",
+                  "delete"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_nt4",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "titulo": "Table"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "Ana's recipients",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt4/notices/recipients?screen=app.pedidos&record=1",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\"owner\""
+          },
+          {
+            "text": "person:900102"
+          },
+          {
+            "text": "Beto"
+          }
+        ],
+        "absent": [
+          {
+            "text": "person:900101"
+          },
+          {
+            "text": "\"ai\""
+          }
+        ]
+      }
+    },
+    {
+      "name": "a record that does not exist",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt4/notices/recipients?screen=app.pedidos&record=99",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 404
+      }
+    }
+  ]
+}

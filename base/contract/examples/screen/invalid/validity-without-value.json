@@ -1,0 +1,31 @@
+{
+  "kind": "screen",
+  "id": "app.equipos",
+  "title": "Equipos",
+  "table": "equipos",
+  "fields": [
+    {
+      "name": "codigo",
+      "label": "Código",
+      "type": "code",
+      "required": true
+    },
+    {
+      "name": "nombre",
+      "label": "Nombre",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "list": {
+    "columns": [
+      "nombre"
+    ],
+    "filter": [
+      {
+        "field": "vence_el",
+        "op": "validity"
+      }
+    ]
+  }
+}

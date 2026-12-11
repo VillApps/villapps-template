@@ -1,0 +1,15 @@
+{
+  "kind": "source",
+  "id": "app.ventas_aws",
+  "title": "Ventas",
+  "type": "postgres",
+  "host": "ventas.abc123.us-east-1.rds.amazonaws.com",
+  "database": "ventas",
+  "user": "lector_iam",
+  "auth": {
+    "method": "cloud_token",
+    "provider": "aws",
+    "region": "us-east-1",
+    "profile": "empresa"
+  }
+}

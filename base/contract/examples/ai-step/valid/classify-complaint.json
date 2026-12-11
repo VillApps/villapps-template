@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../schemas/ai-step.schema.json",
+  "kind": "ai-step",
+  "id": "app.clasificar_queja",
+  "title": { "es": "Clasificar una queja", "en": "Classify a complaint" },
+  "description": "Decide si una queja es urgente o normal y por qué.",
+  "instructions": "Classify the complaint as urgent when someone's health, safety or a basic service is at risk; otherwise normal. Give a short reason.",
+  "criterion": {
+    "title": { "es": "Cuándo es urgente", "en": "When it is urgent" },
+    "help": "Escribe qué hace urgente a una queja.",
+    "default": "Urgent: a safety risk, or no service for more than 24 hours."
+  },
+  "input": [
+    { "name": "queja", "type": "record", "screen": "app.quejas", "required": true },
+    { "name": "contexto", "type": "text" }
+  ],
+  "output": {
+    "fields": {
+      "nivel": { "type": "choice", "options": ["urgente", "normal"] },
+      "motivo": { "type": "text", "description": "One sentence." }
+    }
+  },
+  "timeout_seconds": 60,
+  "attempts": 3,
+  "suggested_grants": [{ "group": "ai", "atom": "ai-step:app.clasificar_queja", "effect": "grant" }]
+}

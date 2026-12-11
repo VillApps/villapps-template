@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.relation",
+  "title": { "es": "Relación", "en": "Relation" },
+  "description": { "es": "Apunta a un registro de otra pantalla de captura (o de la misma).", "en": "Points to a record of another capture screen (or the same one)." },
+  "base": "relation"
+}

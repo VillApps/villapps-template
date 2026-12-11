@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "base": "currency",
+  "pattern": "^1"
+}

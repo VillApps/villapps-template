@@ -1,0 +1,220 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "entries.a_desktop_engine_opens_no_links",
+  "title": "Links are only opened by an engine in server mode",
+  "description": "On a desktop engine making a link is 409 entries_need_server, after the rest of the request is checked; the app page is offered none; listing and revoking still answer.",
+  "requires": [
+    "entries",
+    "account",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_entry",
+              "title": "Conf conf_entry",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Visits",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/entries/preconsulta.json",
+            "json": {
+              "kind": "entry",
+              "id": "app.preconsulta",
+              "title": "Before your visit",
+              "mode": "form",
+              "screen": "app.citas",
+              "fields": [
+                "nombre"
+              ]
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_entry",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the owner cannot make a link",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "entries_need_server"
+      }
+    },
+    {
+      "name": "the app page cannot either",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "entries_need_server"
+      }
+    },
+    {
+      "name": "the app page is offered none",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries/available"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "more uses than the entry allows",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "body": {
+          "uses": 2
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "max"
+      }
+    },
+    {
+      "name": "longer than the entry allows",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "body": {
+          "expires_in": "8d"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "max"
+      }
+    },
+    {
+      "name": "a record on one that creates",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links",
+        "body": {
+          "record": 1
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "entry_record_not_allowed"
+      }
+    },
+    {
+      "name": "an entry that is not there",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.nadie/links",
+        "body": {}
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "entry_unknown"
+      }
+    },
+    {
+      "name": "no links",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries/app.preconsulta/links"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/links",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a link that is not there",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_entry/entry-links/aaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "entry_link_unknown"
+      }
+    }
+  ]
+}

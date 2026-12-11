@@ -1,0 +1,44 @@
+{
+  "$id": "villapps/blueprint/diagram",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/diagramas/<pr-id>.yaml: the diagram of a process, its figures and its lines, in order of creation. The place of each figure is not kept here: it lives in posiciones/<pr-id>.yaml. The class of a line is not stored: the pair gives it.",
+  "type": "object",
+  "required": ["version", "proceso", "figuras", "lineas"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "proceso": { "type": "string", "pattern": "^pr-[0-9a-z]{8}$" },
+    "figuras": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "required": ["id", "clase", "nombre", "detalle", "parte", "subproceso"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^fi-[0-9a-z]{8}$" },
+          "clase": { "enum": ["persona", "paso", "decision", "fuente"] },
+          "nombre": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "detalle": { "type": ["string", "null"], "maxLength": 40 },
+          "parte": { "type": ["string", "null"], "pattern": "^pa-[0-9a-z]{8}$" },
+          "subproceso": { "type": ["string", "null"], "pattern": "^pr-[0-9a-z]{8}$" }
+        }
+      }
+    },
+    "lineas": {
+      "type": "array",
+      "maxItems": 120,
+      "items": {
+        "type": "object",
+        "required": ["id", "de", "a", "rotulo"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^li-[0-9a-z]{8}$" },
+          "de": { "type": "string", "pattern": "^fi-[0-9a-z]{8}$" },
+          "a": { "type": "string", "pattern": "^(fi|pr)-[0-9a-z]{8}$" },
+          "rotulo": { "type": ["string", "null"], "maxLength": 30 }
+        }
+      }
+    }
+  }
+}

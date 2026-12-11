@@ -1,0 +1,322 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "languages.accept_language_picks_one_of_the_six",
+  "title": "Accept-Language picks one of the six languages; without a match the message comes in English",
+  "description": "The unknown app has no language of its own, so without a match the answer is in English.",
+  "requires": [
+    "languages-6"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lang",
+              "title": "Conf conf_lang",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the six languages are announced",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/languages/0/tag",
+            "equals": "es"
+          },
+          {
+            "pointer": "/languages/1/tag",
+            "equals": "en"
+          },
+          {
+            "pointer": "/languages/2/tag",
+            "equals": "zh-CN"
+          },
+          {
+            "pointer": "/languages/3/tag",
+            "equals": "ru"
+          },
+          {
+            "pointer": "/languages/4/tag",
+            "equals": "hi"
+          },
+          {
+            "pointer": "/languages/5/tag",
+            "equals": "ar"
+          },
+          {
+            "pointer": "/languages/5/direction",
+            "equals": "rtl"
+          }
+        ]
+      }
+    },
+    {
+      "name": "es",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "es-MX"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message",
+            "equals": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "en",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "en-GB"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message",
+            "equals": "Unknown app \"conf_nope\"."
+          }
+        ]
+      }
+    },
+    {
+      "name": "ar: neither English nor Spanish",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "ar"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Unknown app \\\"conf_nope\\\"."
+          },
+          {
+            "text": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "zh-CN: neither English nor Spanish",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "zh-CN"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Unknown app \\\"conf_nope\\\"."
+          },
+          {
+            "text": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "zh-Hans-SG: neither English nor Spanish",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "zh-Hans-SG"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Unknown app \\\"conf_nope\\\"."
+          },
+          {
+            "text": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "ru-RU: neither English nor Spanish",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "ru-RU"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Unknown app \\\"conf_nope\\\"."
+          },
+          {
+            "text": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "hi-IN: neither English nor Spanish",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "hi-IN"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Unknown app \\\"conf_nope\\\"."
+          },
+          {
+            "text": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "the first one it speaks wins",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "fr, ar;q=0.9, en;q=0.5"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Unknown app \\\"conf_nope\\\"."
+          },
+          {
+            "text": "No existe la app «conf_nope»."
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown language: English",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "fr-FR"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message",
+            "equals": "Unknown app \"conf_nope\"."
+          }
+        ]
+      }
+    },
+    {
+      "name": "traditional Chinese is not simplified: English",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nope/atoms",
+        "headers": {
+          "Accept-Language": "zh-TW"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "present": [
+          {
+            "pointer": "/error/message",
+            "equals": "Unknown app \"conf_nope\"."
+          }
+        ]
+      }
+    }
+  ]
+}

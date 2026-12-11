@@ -1,0 +1,14 @@
+{
+  "kind": "field-type",
+  "id": "app.semaforo",
+  "title": {
+    "es": "Semáforo",
+    "en": "Traffic light"
+  },
+  "base": "choice",
+  "options": [
+    "Verde",
+    "Amarillo",
+    "Rojo"
+  ]
+}

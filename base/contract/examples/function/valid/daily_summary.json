@@ -1,0 +1,34 @@
+{
+  "kind": "function",
+  "id": "app.resumen_diario",
+  "title": "Resumen del día",
+  "timeout": 900,
+  "triggers": {
+    "every": "1d",
+    "on": [
+      {
+        "screen": "app.pedidos",
+        "events": [
+          "create",
+          "reload"
+        ]
+      }
+    ]
+  },
+  "asks": {
+    "queries": [
+      "app.pedidos_del_dia"
+    ],
+    "writes": [
+      {
+        "screen": "app.resumenes",
+        "actions": [
+          "create"
+        ]
+      }
+    ],
+    "files": [
+      "datos/tarifas.csv"
+    ]
+  }
+}

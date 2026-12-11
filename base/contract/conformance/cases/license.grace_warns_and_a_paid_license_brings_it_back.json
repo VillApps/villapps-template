@@ -1,0 +1,415 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.grace_warns_and_a_paid_license_brings_it_back",
+  "title": "In the grace everything works and says when it blocks; a paid license lifts the lock without a restart; setting the clock back lifts nothing",
+  "description": "The state is a function of the license and the time, which is the later of the machine's clock and a floor that only a newer license lowers.",
+  "requires": [
+    "systems",
+    "license",
+    "test-license",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lgrace_sys",
+              "title": "Conf conf_lgrace_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/ingresos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.ingresos",
+              "title": "Income",
+              "sql": "SELECT id, texto FROM reportes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/functions/cancelar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.cancelar",
+              "title": "Cancel an appointment",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.citas",
+                    "label": "Cancel",
+                    "selection": "one"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.citas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/cancelar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.update('app.citas', ctx.input.id, { estado: 'cancelled' });\n  return 'ok';\n}\n"
+          }
+        ],
+        "instance": {
+          "id": "conf_lgrace",
+          "version": "1.0.0"
+        },
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lgrace",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "a license",
+      "license": {
+        "app": "conf_lgrace",
+        "descriptor": {
+          "issued": "2040-01-01T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "active"
+          },
+          {
+            "pointer": "/license/ends_at",
+            "equals": "2040-01-31T00:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the machine clock says 2040-02-01T00:00:00Z",
+      "clock": {
+        "now": "2040-02-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is grace",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lgrace/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "grace"
+          },
+          {
+            "pointer": "/license/blocks_at",
+            "equals": "2040-02-07T00:00:00Z"
+          },
+          {
+            "pointer": "/license/cause",
+            "equals": "unpaid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "everything works in the grace",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lgrace/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "the machine clock says 2040-02-20T00:00:00Z",
+      "clock": {
+        "now": "2040-02-20T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is expired",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lgrace/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is expired",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lgrace/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "setting the clock back lifts nothing",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lgrace/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "the paid license arrives",
+      "license": {
+        "app": "conf_lgrace",
+        "descriptor": {
+          "issued": "2040-03-01T00:00:00Z",
+          "paid_until": "2040-04-01T00:00:00Z",
+          "refresh_by": "2040-04-05T00:00:00Z"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "active"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and everything is back",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lgrace/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "the machine clock says 2040-04-01T00:00:00Z",
+      "clock": {
+        "now": "2040-04-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is grace",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lgrace/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "grace"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one that only lacks being refreshed",
+      "license": {
+        "app": "conf_lgrace",
+        "descriptor": {
+          "issued": "2040-04-01T00:00:00Z",
+          "paid_until": "2041-04-01T00:00:00Z",
+          "refresh_by": "2040-05-06T00:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "the machine clock says 2040-05-07T00:00:00Z",
+      "clock": {
+        "now": "2040-05-07T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is grace",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lgrace/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "grace"
+          },
+          {
+            "pointer": "/license/cause",
+            "equals": "offline"
+          },
+          {
+            "pointer": "/license/ends_at",
+            "equals": "2040-05-06T00:00:00Z"
+          },
+          {
+            "pointer": "/license/blocks_at",
+            "equals": "2040-05-13T00:00:00Z"
+          }
+        ]
+      }
+    }
+  ]
+}

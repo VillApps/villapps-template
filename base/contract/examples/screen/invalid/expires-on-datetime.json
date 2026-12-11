@@ -1,0 +1,21 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "datetime",
+      "expires": {
+        "notice_days": 3
+      }
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

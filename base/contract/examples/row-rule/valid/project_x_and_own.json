@@ -1,0 +1,11 @@
+{
+  "screen": "app.tareas",
+  "view": {
+    "field": "proyecto",
+    "values": [
+      "X"
+    ],
+    "own": true
+  },
+  "edit": "own"
+}

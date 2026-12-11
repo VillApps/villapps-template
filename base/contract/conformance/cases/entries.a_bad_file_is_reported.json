@@ -1,0 +1,125 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "entries.a_bad_file_is_reported",
+  "title": "An entry with a bad file is listed with its errors and opens no link",
+  "description": "An entry that creates without a required field of its screen never becomes valid: it is listed invalid with the rule entry_missing_required, and making a link answers atom_unavailable.",
+  "requires": [
+    "entries",
+    "account",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_entry",
+              "title": "Conf conf_entry",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Visits",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/entries/rota.json",
+            "json": {
+              "kind": "entry",
+              "id": "app.rota",
+              "title": "Broken",
+              "mode": "form",
+              "screen": "app.citas",
+              "fields": [
+                "nota"
+              ]
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_entry",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "listed with its error",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_entry/entries"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/id",
+            "equals": "app.rota"
+          },
+          {
+            "pointer": "/entries/0/state",
+            "equals": "invalid"
+          },
+          {
+            "pointer": "/entries/0/mode",
+            "equals": null
+          },
+          {
+            "pointer": "/entries/0/errors/0/rule",
+            "equals": "entry_missing_required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no link",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_entry/entries/app.rota/links",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "atom_unavailable"
+      }
+    }
+  ]
+}

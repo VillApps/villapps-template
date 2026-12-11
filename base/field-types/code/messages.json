@@ -1,0 +1,32 @@
+{
+  "es": {
+    "field.code.check_digit": "No pasa el dígito verificador de {formats}: vuelve a escanearlo o revisa la captura.",
+    "field.code.shape": "No tiene la forma de {formats}.",
+    "field.code.ok": "Código {format} correcto"
+  },
+  "en": {
+    "field.code.check_digit": "Fails the {formats} check digit: scan it again or review the entry.",
+    "field.code.shape": "Does not have the form of {formats}.",
+    "field.code.ok": "Valid {format} code"
+  },
+  "zh-CN": {
+    "field.code.check_digit": "没有通过 {formats} 的校验位：请重新扫描，或检查录入的内容。",
+    "field.code.shape": "不符合 {formats} 的格式。",
+    "field.code.ok": "{format} 条码正确"
+  },
+  "ru": {
+    "field.code.check_digit": "Не проходит проверку контрольной цифры {formats}: отсканируйте код ещё раз или проверьте ввод.",
+    "field.code.shape": "Не соответствует формату {formats}.",
+    "field.code.ok": "Верный код {format}"
+  },
+  "hi": {
+    "field.code.check_digit": "{formats} के चेक डिजिट से मेल नहीं खाता: इसे फिर से स्कैन करें या एंट्री जाँचें।",
+    "field.code.shape": "यह {formats} के रूप में नहीं है।",
+    "field.code.ok": "सही {format} कोड"
+  },
+  "ar": {
+    "field.code.check_digit": "لم يجتز رقم التحقق الخاص بـ {formats}: يُرجى مسحه مرة أخرى أو مراجعة الإدخال.",
+    "field.code.shape": "ليس بصيغة {formats}.",
+    "field.code.ok": "رمز {format} صحيح"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "source",
+  "id": "app.ventas_azure",
+  "title": "Ventas",
+  "type": "postgres",
+  "host": "ventas.postgres.database.azure.com",
+  "database": "ventas-2026",
+  "user": "Grupo Lectores #EXT#",
+  "auth": {
+    "method": "cloud_token",
+    "provider": "azure"
+  }
+}

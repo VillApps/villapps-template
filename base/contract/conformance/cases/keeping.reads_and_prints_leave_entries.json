@@ -1,0 +1,430 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "keeping.reads_and_prints_leave_entries",
+  "title": "A read and a print leave entries only full rights see",
+  "description": "With log: [read, print]. The AI reads a note through its connector, the person opens it on the page and prints it: three entries on the note, each with who, way in and record, newest first. Reading the list again within the hour adds none. A query leaves one entry, with no record, per query and hour. The AI gets none of them, by the audit log's filters either, and cannot print. The owner reads them on an engine screen.",
+  "requires": [
+    "keeping"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_kp5",
+              "title": "Conf conf_kp5",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "Abierta",
+                    "Cerrada"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              },
+              "keeping": {
+                "log": [
+                  "read",
+                  "print"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/textos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.textos",
+              "title": "textos",
+              "sql": "SELECT texto FROM notas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_kp5",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "First",
+              "estado": "Abierta"
+            }
+          },
+          {
+            "screen": "app.notas",
+            "id": 2,
+            "values": {
+              "texto": "Second",
+              "estado": "Abierta"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI reads it",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/texto",
+            "equals": "First"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person opens it on the page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "and prints it",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp5/screens/app.notas/prints",
+        "body": {
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/record/texto",
+            "equals": "First"
+          }
+        ]
+      }
+    },
+    {
+      "name": "three entries, newest first",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit?screen=app.notas&record=1&limit=3"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "print"
+          },
+          {
+            "pointer": "/entries/0/actor/via",
+            "equals": "app_page"
+          },
+          {
+            "pointer": "/entries/0/record",
+            "equals": 1
+          },
+          {
+            "pointer": "/entries/0/before",
+            "equals": null
+          },
+          {
+            "pointer": "/entries/0/after",
+            "equals": null
+          },
+          {
+            "pointer": "/entries/1/action",
+            "equals": "read"
+          },
+          {
+            "pointer": "/entries/1/actor/via",
+            "equals": "app_page"
+          },
+          {
+            "pointer": "/entries/2/action",
+            "equals": "read"
+          },
+          {
+            "pointer": "/entries/2/actor/group",
+            "equals": "ai"
+          },
+          {
+            "pointer": "/entries/2/actor/via",
+            "equals": "control_channel"
+          },
+          {
+            "pointer": "/entries/2/screen",
+            "equals": "app.notas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI lists",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/screens/app.notas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "only the record it had not read left an entry",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit?action=read&limit=1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/record",
+            "equals": 2
+          },
+          {
+            "pointer": "/entries/0/actor/via",
+            "equals": "control_channel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI lists again",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/screens/app.notas/records"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "nothing new",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit?action=read&limit=2"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/record",
+            "equals": 2
+          },
+          {
+            "pointer": "/entries/1/record",
+            "equals": 1
+          },
+          {
+            "pointer": "/entries/1/actor/via",
+            "equals": "app_page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI runs the query",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp5/queries/app.textos/run",
+        "body": {}
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "one entry, with no record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit?action=read&limit=1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/screen",
+            "equals": "app.notas"
+          },
+          {
+            "pointer": "/entries/0/record",
+            "equals": null
+          },
+          {
+            "pointer": "/entries/0/after/@query",
+            "equals": "app.textos"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI runs it again",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp5/queries/app.textos/run",
+        "body": {}
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "nothing new either",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit?action=read&limit=2"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/record",
+            "equals": null
+          },
+          {
+            "pointer": "/entries/1/record",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI sees none of them",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "\"action\":\"read\""
+          },
+          {
+            "text": "\"action\":\"print\""
+          }
+        ]
+      }
+    },
+    {
+      "name": "nor asking for them",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit?action=read"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries",
+            "equals": []
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"action\":\"read\""
+          },
+          {
+            "text": "\"action\":\"print\""
+          }
+        ]
+      }
+    },
+    {
+      "name": "nor does the app page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp5/audit"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "\"action\":\"read\""
+          },
+          {
+            "text": "\"action\":\"print\""
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI never prints",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp5/screens/app.notas/prints",
+        "body": {
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    }
+  ]
+}

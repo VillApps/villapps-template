@@ -1,0 +1,8 @@
+{
+  "kind": "ai-step",
+  "id": "app.lento",
+  "title": "Lento",
+  "instructions": "Answer.",
+  "output": { "fields": { "value": { "type": "integer" } } },
+  "timeout_seconds": 300
+}

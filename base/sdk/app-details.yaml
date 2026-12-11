@@ -1,0 +1,516 @@
+# VillApps engine contract v1: the details of one of the owner's apps and telling the engine that its folder moved.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './app-details.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one,
+# and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `app-details`); nothing earlier was renamed, removed or narrowed.
+#
+# - Only the owner, on an engine screen of their own machine (the app's window or the home screen): the AI reads the details (`getAppDetails`) and what removing loses
+#   (`checkAppRemoval`) and prepares the change of
+#   folder, of id or the removal in the approvals (`prepareAct`) for the owner to approve; the acts of the owner and the check before changing the id (`checkAppIdChange`) are never
+#   called by the AI directly, nor by the app page, a person of the app over the network, an admin device or a phone (`403 audience_denied`; over the network door,
+#   rule `owner_only`). The home screen reaches both operations: they read and write no data of the app.
+# - The engine follows the folder; it never moves, renames or deletes one. Changing the folder keeps the app's records,
+#   permissions, people, approved development address and mode: the app reads its files from the new folder, as in any
+#   re-read (what the new files remove with data waits for the owner as a pending change), and stops watching the old
+#   one. In production the app runs from its photo: only the folder it goes back to when it returns to works changes.
+# - `GET /v1/apps` says `folder_missing` when the registered folder no longer exists (openapi.yaml, `App`).
+# - A development server started from the new folder (`registerApp` with an id registered from another folder) is still
+#   refused (`409 conflict`, rule `folder_taken`) and changes nothing; the engine opens this screen with that folder
+#   proposed. Once the owner confirms it, the same `registerApp` asks for no approval of the same development address.
+# - An instance of a system keeps the folder of its version: changing it is refused.
+# - Changing the app's id renames everything the engine keeps of the app (its database and roles, its rows
+#   in the engine's database, its files and secrets in the engine's home, the `app:<id>` references in permissions and
+#   versions) and rewrites the `id` of `app/app.json` in its folder, all or nothing: a failure, or an engine that stops
+#   halfway, leaves the app whole with its previous id (an engine that stops after the change was complete finishes it
+#   at its next start). The records, files, audit log (its chain and anchor go by the app's uid, which does not change),
+#   people, groups, permissions, approved functions, AI steps, loads, sources, published page, backups and window layout
+#   are kept. The previous id answers `404` afterwards; nothing serves it as an alias. While the change runs the app does
+#   not answer and a second operation on it is refused. Never in production (go back to works first) and never for an
+#   instance of a system. An `id` changed by hand in `app/app.json` is still refused when the app is read again.
+# - `checkAppIdChange` says whether the new id can be used and what the change affects: people who enter over the
+#   network, live invitations, linked phones and public addresses. When any of them is not zero, `changeAppId` needs an
+#   `accept` equal to those counts (`409 conflict`, rule `id_change_not_accepted`, otherwise). With it, the sessions of
+#   the app are closed, its devices, invitations and phones are withdrawn, its public address is withdrawn from the
+#   directory and sharing is turned off; people keep their groups and permissions. The AI's connection names the app's id
+#   and must be made again in every case.
+# - Removing an app: `checkAppRemoval` counts what removing it loses (its records, the protected ones among
+#   them, people who enter over the network, live invitations, linked phones and public addresses); `removeApp` asks for
+#   the app's id written in `confirm` and for those same counts in `accept`. With `keep: copy` the engine first writes a
+#   `.villa` with data into the downloads folder of the user that runs it (`<home>/descargas` in test mode), named
+#   `<app>-<YYYYMMDD-HHMMSS>Z.villa` (encrypted with the backup passphrase when one is kept, plain and readable only by
+#   that user otherwise), answers its full path, and keeps the app's earlier backups; if the copy fails nothing is
+#   removed. With `keep: nothing` nothing of the app remains: its row, database, roles, rows of every table, files and
+#   secrets in the engine's home, its backups (the ones before a change and the daily ones), its audit anchor, its
+#   sessions and its public address (withdrawn from the directory; the withdrawal waits in its queue until the directory
+#   confirms it). In both, the owner's folder is never touched: a development server started there later registers a new
+#   app that waits for approval. A failure before removing starts leaves the app whole and open; once removing started
+#   the engine finishes it, also at its next start if it stopped halfway. Never for an instance of a system. The AI
+#   sees the counts and prepares the removal in the approvals; only the owner's yes removes (a direct call by the AI is
+#   still refused). What the AI writes in the act (`confirm`, `accept`) is checked when it prepares it: an id that is not
+#   the app's or counts that are not today's are refused in that call, with the rule `removeApp` gives. Removing takes
+#   with it every act of the app in the approvals of this machine, waiting or decided, and the act that removed it too:
+#   the owner reads its result in the answer of approving (`applied`, or `failed` with `remove_unfinished`), and
+#   afterwards that act is `404 approval_unknown`, also for the AI that prepared it, which sees the app gone from the
+#   list of apps. Who prepared it and who approved it stays in the engine's log.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 400 bad_request: type,
+# required, additionalProperties, maxLength (a folder that is not an absolute path); 403 app_not_approved (an app that
+# waits for approval); 409 conflict: folder_other_app (its app/app.json names another app), folder_taken (another app or
+# an own layer already uses it), folder_of_instance (the app is an instance of a system); 422 validation_failed:
+# folder_not_found (it does not exist, is not a folder or cannot be read), folder_no_app_file (it has no
+# app/app.json), and what reading an invalid app/app.json reports.
+#
+# Rules of changing the id (added within v1; the ErrorCode list does not grow for them): 400 bad_request: type,
+# required, additionalProperties, pattern (an id that is not a valid app id); 403 app_not_approved (an app that waits for
+# approval); 409 conflict: id_same (the id it already has), id_taken (another app has it), id_leftovers (a database or a
+# role of PostgreSQL already has that name), id_in_production (the app is in production), id_of_instance (the app is an
+# instance of a system), app_busy (a load, a backup or another change of this app is running), app_restoring (the app
+# is being restored), app_log_tampered (the app's audit log does not check), engine_halted (the engine stopped serving
+# after repeated failures), id_change_not_accepted (`accept` is missing or does not match what the change affects),
+# id_change_unfinished (an earlier change of id was left unfinished; the engine undoes it at its next start),
+# id_folder_missing (the app's folder is not where the engine expects it: tell it where it is first),
+# atom_unavailable (409): app_unavailable (the engine could not open the app; it is changed while open); 500 internal_error:
+# id_change_failed (the change failed after sharing was turned off and its links withdrawn, which is not undone; the app
+# keeps its previous id), id_change_unfinished (the change failed and could not be undone; the engine undoes it at its
+# next start).
+#
+# Rules of removing an app (added within v1; the ErrorCode list does not grow for them): 400 bad_request: type, required,
+# additionalProperties, remove_not_confirmed (`confirm` is not the app's id; field `confirm`); 403 app_not_approved (an
+# app that waits for approval: refuse it instead); 409 conflict: remove_of_instance (the app is an instance of a system),
+# protected_records_lost (`accept.protected` is missing or is not the number of protected records), remove_not_accepted
+# (another count of `accept` does not match), app_busy, app_restoring, app_log_tampered, engine_halted,
+# id_change_unfinished, remove_unfinished (an earlier removal of this app was left unfinished; the engine finishes it at
+# its next start), remove_copy_folder_missing (`keep: copy` and the downloads folder does not exist), and what writing
+# the copy reports (villa_no_space, backup_passphrase_short); atom_unavailable (409): app_unavailable (the engine could
+# not open the app; it is removed while open); 500 internal_error: remove_unfinished (removing started and could not end;
+# the engine finishes it at its next start), backup_passphrase_unreadable.
+paths:
+  /v1/apps/{app}/details:
+    get:
+      tags: [app-details]
+      operationId: getAppDetails
+      summary: The details of one of the owner's apps
+      description: |
+        Its title, id and folder, whether the folder exists today and whether the owner may change it. Any registered
+        app of this engine, also one that waits for approval.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: app-details
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppDetails'
+              example:
+                id: control_de_pendientes
+                title: Control de pendientes
+                folder: /Users/ana/Apps/control_de_pendientes
+                folder_exists: true
+                status: approved
+                mode: works
+                can_change_folder: true
+                can_change_id: true
+                can_remove: true
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/folder:
+    put:
+      tags: [app-details]
+      operationId: changeAppFolder
+      summary: Tell the engine that the app's folder is now another one
+      description: |
+        The owner's act on an engine screen. The folder must exist, hold an `app/app.json` with this app's id and not be
+        used by another app or an own layer. The same folder it already has changes nothing. If reading the new folder
+        fails, the app stays on the old one and nothing changes. Answers the details as they are now.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: app-details
+      x-villapps-ai:
+        path: prepare
+        replaces: getAppDetails
+        title:
+          es: Cambiar la carpeta de una app
+          en: Change the folder of an app
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ChangeAppFolder'
+            example: { folder: /Users/ana/Apps/control_de_pendientes }
+      responses:
+        '200':
+          description: The details with the new folder.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppDetails'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/id:
+    get:
+      tags: [app-details]
+      operationId: checkAppIdChange
+      summary: Whether the app's id can be changed to another one, and what that affects
+      description: |
+        Refuses with the same rules as `changeAppId` when the new id cannot be used, and changes nothing. Otherwise it
+        counts what the change would affect; `changeAppId` asks for those same counts in `accept` when any is not zero.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: app-details
+      x-villapps-ai:
+        path: none
+        reason: The check the owner's screen makes before changing the id; the AI prepares changeAppId and its summary says the effect.
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - name: to
+          in: query
+          required: true
+          description: The new id.
+          schema:
+            $ref: './schemas/common.schema.json#/$defs/appId'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The new id can be used; what the change affects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppIdChange'
+              example:
+                id: mi_app
+                to: control_de_pendientes
+                affects: { network_people: 0, invitations: 0, phones: 0, public_addresses: 0 }
+                redo: [ai_connection]
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    put:
+      tags: [app-details]
+      operationId: changeAppId
+      summary: Change the app's id
+      description: |
+        The owner's act on an engine screen, after `checkAppIdChange`. All or nothing: on any failure the app keeps its
+        previous id and opens as before. Answers the details with the new id; `{app}` is the previous one, which answers
+        `404` afterwards.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: app-details
+      x-villapps-ai:
+        path: prepare
+        replaces: getAppDetails
+        title:
+          es: Cambiar el identificador de una app
+          en: Change the id of an app
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ChangeAppId'
+            example: { id: control_de_pendientes }
+      responses:
+        '200':
+          description: The details with the new id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppDetails'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/removal:
+    get:
+      tags: [app-details]
+      operationId: checkAppRemoval
+      summary: What removing the app loses
+      description: |
+        Refuses with the same rules as `removeApp` that do not depend on its body, and changes nothing. Otherwise it
+        counts what removing the app loses; `removeApp` asks for these same counts in `accept`. `protected` counts the
+        records kept by a screen that declares `keeping` (frozen, or retired and still within their term). The AI reads
+        it too, to prepare `removeApp` in the approvals: nothing in it is secret.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: app-details
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: What removing the app loses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppRemoval'
+              example:
+                id: inventario_viejo
+                loses: { records: 120, protected: 3, network_people: 1, invitations: 0, phones: 2, public_addresses: 0 }
+                backups: 5
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    post:
+      tags: [app-details]
+      operationId: removeApp
+      summary: Remove the app, keeping a copy or not
+      description: |
+        The owner's act on an engine screen, after `checkAppRemoval`. Irreversible. Answers the app's id and, with
+        `keep: copy`, where the copy is; `{app}` answers `404` afterwards. The AI never calls it (`403 audience_denied`):
+        it prepares it in the approvals with the counts of `checkAppRemoval`, and only the owner's yes removes the app.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: app-details
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        title:
+          es: Quitar una app
+          en: Remove an app
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/RemoveApp'
+            example:
+              keep: copy
+              confirm: inventario_viejo
+              accept: { records: 120, protected: 3, network_people: 1, invitations: 0, phones: 2, public_addresses: 0 }
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppRemoved'
+              example:
+                id: inventario_viejo
+                copy: { path: /Users/ana/Downloads/inventario_viejo-20261211-180000Z.villa, encrypted: true }
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+schemas:
+  AppDetails:
+    type: object
+    required: [id, title, folder, folder_exists, status, mode, can_change_folder, can_change_id, can_remove]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      title:
+        type: string
+        description: Title in the requested language.
+      folder:
+        type: string
+        description: Absolute path of the app's folder on this machine (the one it goes back to in works).
+      folder_exists:
+        type: boolean
+        description: Whether that folder exists today.
+      status:
+        enum: [pending_approval, approved, unavailable]
+      mode:
+        enum: [works, production]
+      system:
+        type: string
+        description: The system the app is an instance of; absent for an app of a folder.
+      can_change_folder:
+        type: boolean
+        description: False for an instance of a system and for an app that waits for approval.
+      can_change_id:
+        type: boolean
+        description: |
+          Added with changing the id. False for an instance of a system, for an app that waits for
+          approval, for an app in production, for an app the engine could not open and while the app's folder is
+          missing.
+      can_remove:
+        type: boolean
+        description: |
+          Added with removing an app. False for an instance of a system, for an app that waits for
+          approval and for an app the engine could not open.
+  ChangeAppFolder:
+    type: object
+    required: [folder]
+    additionalProperties: false
+    properties:
+      folder:
+        type: string
+        minLength: 1
+        maxLength: 4096
+        description: Absolute path of the new folder.
+  ChangeAppId:
+    type: object
+    required: [id]
+    additionalProperties: false
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      accept:
+        $ref: '#/schemas/IdChangeAffects'
+  IdChangeAffects:
+    type: object
+    required: [network_people, invitations, phones, public_addresses]
+    additionalProperties: false
+    description: What changing the id cuts off. Each one is withdrawn by the change and must be made again with the new id.
+    properties:
+      network_people:
+        type: integer
+        minimum: 0
+        description: People who enter this app over the network today; they keep their groups and permissions.
+      invitations:
+        type: integer
+        minimum: 0
+        description: Invitations to this app that were not used yet and did not expire.
+      phones:
+        type: integer
+        minimum: 0
+        description: Phones linked to this app.
+      public_addresses:
+        type: integer
+        minimum: 0
+        description: Public addresses of this app on the internet (0 or 1).
+  AppIdChange:
+    type: object
+    required: [id, to, affects, redo]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      to:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      affects:
+        $ref: '#/schemas/IdChangeAffects'
+      redo:
+        type: array
+        description: What the owner must do again after the change, in this order. Always ends with ai_connection.
+        items:
+          enum: [share, invite, link_phones, ai_connection]
+  RemovalCounts:
+    type: object
+    required: [records, protected, network_people, invitations, phones, public_addresses]
+    additionalProperties: false
+    description: What removing the app loses.
+    properties:
+      records:
+        type: integer
+        minimum: 0
+        description: Records of the app, in all its tables.
+      protected:
+        type: integer
+        minimum: 0
+        description: Of them, the ones a screen keeps (frozen, or retired and within their term).
+      network_people:
+        type: integer
+        minimum: 0
+        description: People who enter this app over the network today.
+      invitations:
+        type: integer
+        minimum: 0
+        description: Invitations to this app that were not used yet and did not expire.
+      phones:
+        type: integer
+        minimum: 0
+        description: Phones linked to this app.
+      public_addresses:
+        type: integer
+        minimum: 0
+        description: Public addresses of this app on the internet (0 or 1).
+  AppRemoval:
+    type: object
+    required: [id, loses, backups]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      loses:
+        $ref: '#/schemas/RemovalCounts'
+      backups:
+        type: integer
+        minimum: 0
+        description: "Backups of the app today (before a change and daily); `keep: nothing` removes them, `keep: copy` keeps them."
+  RemoveApp:
+    type: object
+    required: [keep, confirm, accept]
+    additionalProperties: false
+    properties:
+      keep:
+        enum: [copy, nothing]
+        description: "`copy`: a .villa with data first, and the earlier backups stay. `nothing`: nothing of the app remains."
+      confirm:
+        type: string
+        maxLength: 64
+        description: The app's id, written by the owner on the screen; in an act the AI prepares, the AI writes it and the owner's yes in the approvals confirms it.
+      accept:
+        $ref: '#/schemas/RemovalCounts'
+  AppRemoved:
+    type: object
+    required: [id]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      copy:
+        type: object
+        required: [path, encrypted]
+        description: "Only with `keep: copy`."
+        properties:
+          path:
+            type: string
+            description: Full path of the .villa on this machine.
+          encrypted:
+            type: boolean
+            description: Encrypted with the backup passphrase kept in the engine.

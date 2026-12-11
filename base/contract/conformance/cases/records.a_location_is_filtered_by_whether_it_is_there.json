@@ -1,0 +1,278 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "records.a_location_is_filtered_by_whether_it_is_there",
+  "title": "A location field takes empty and not_empty in a filter",
+  "description": "Nothing else is compared: any other operator is refused as before, and a denied field is refused.",
+  "requires": [
+    "full-record-filter",
+    "groups",
+    "location-filter",
+    "people",
+    "row-rules",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_location_filter",
+              "title": "Conf",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/sitios/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.sitios",
+              "title": "Sites",
+              "table": "sitios",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text"
+                },
+                {
+                  "name": "lugar",
+                  "label": "Place",
+                  "type": "location"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                },
+                {
+                  "name": "region",
+                  "label": "Region",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ],
+                "search": [
+                  "nombre"
+                ],
+                "order": {
+                  "column": "nombre"
+                }
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_location_filter",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.sitios.lugar",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.sitios",
+            "id": 1,
+            "values": {
+              "nombre": "N1",
+              "lugar": "19.4326,-99.1332",
+              "secreto": "S1",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.sitios",
+            "id": 2,
+            "values": {
+              "nombre": "N2",
+              "secreto": "S2",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.sitios",
+            "id": 3,
+            "values": {
+              "nombre": "N3",
+              "lugar": "19.4416,-99.1332",
+              "secreto": "S3",
+              "region": "Y"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.sitios",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "field:app.sitios.secreto",
+                "effect": "deny"
+              }
+            ],
+            "row_rules": [
+              {
+                "screen": "app.sitios",
+                "view": {
+                  "field": "region",
+                  "values": [
+                    "X"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "with a place",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_location_filter/full/screens/app.sitios/records?filter=%5B%7B%22field%22%3A%22lugar%22%2C%22op%22%3A%22not_empty%22%7D%5D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/1/id",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "without one",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_location_filter/full/screens/app.sitios/records?filter=%5B%7B%22field%22%3A%22lugar%22%2C%22op%22%3A%22empty%22%7D%5D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a person of a group: only their rows",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_location_filter/full/screens/app.sitios/records?filter=%5B%7B%22field%22%3A%22lugar%22%2C%22op%22%3A%22not_empty%22%7D%5D",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/id",
+            "equals": 1
+          }
+        ],
+        "absent": [
+          {
+            "text": "N3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no other operator",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_location_filter/full/screens/app.sitios/records?filter=%5B%7B%22field%22%3A%22lugar%22%2C%22op%22%3A%22eq%22%2C%22value%22%3A%2219.4326%2C-99.1332%22%7D%5D"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "type"
+      }
+    },
+    {
+      "name": "nor is it an order",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_location_filter/full/screens/app.sitios/records?order=lugar"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "a denied field, refused",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_location_filter/screens/app.sitios/records?filter=%5B%7B%22field%22%3A%22lugar%22%2C%22op%22%3A%22not_empty%22%7D%5D"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    }
+  ]
+}

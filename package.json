@@ -1,0 +1,46 @@
+{
+  "name": "villapps-template",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Open VillApps template: the base/ folder arrives through git, the app/ folder belongs to whoever makes the app.",
+  "type": "module",
+  "workspaces": [
+    "base",
+    "app"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node base/bin/dev.mjs",
+    "example": "node base/bin/dev.mjs --example",
+    "check": "node base/bin/check.mjs",
+    "check:types": "tsc --noEmit -p tsconfig.json",
+    "build": "node base/bin/functions-build.mjs && vite build --config base/vite.config.ts && vite build --config base/vite.embed.config.ts",
+    "test": "vitest run",
+    "generate:sdk": "node base/sdk/scripts/generate.mjs",
+    "sync:contract": "node base/sdk/scripts/sync-contract.mjs",
+    "manifest": "node base/bin/manifest.mjs",
+    "publish": "node base/bin/publish.mjs",
+    "photo": "node base/bin/photo.mjs",
+    "guide": "node base/bin/guide.mjs"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.1",
+    "@types/node": "24.10.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "esbuild": "0.28.2",
+    "jsdom": "26.1.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,0 +1,327 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.sessions_listed_and_closed",
+  "title": "The owner sees who is connected, from which machine and since when, and closes a session",
+  "description": "Closing a session cuts it at once but does not remove the person, who may enter again. Expiry with the proof (no account server) and entering again after an engine restart without a new invitation are covered by the runtime probe.",
+  "requires": [
+    "people",
+    "groups",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p8",
+              "title": "Conf conf_p8",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p8",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "Ana enters",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p8/me",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/person/account",
+            "equals": "900101"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner sees the session",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p8/sessions"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/sessions/0/person/account",
+            "equals": "900101"
+          },
+          {
+            "pointer": "/sessions/0/group",
+            "equals": "captura"
+          },
+          {
+            "pointer": "/sessions/0/device/name",
+            "equals": "test"
+          },
+          {
+            "pointer": "/sessions/0/address"
+          },
+          {
+            "pointer": "/sessions/0/started_at"
+          },
+          {
+            "pointer": "/sessions/0/last_used_at"
+          },
+          {
+            "pointer": "/sessions/0/expires_at"
+          }
+        ],
+        "absent": [
+          {
+            "text": "token"
+          }
+        ],
+        "save": {
+          "sid": "/sessions/0/id"
+        }
+      }
+    },
+    {
+      "name": "close it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_p8/sessions/{{sid}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/closed/person/account",
+            "equals": "900101"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana's session is cut",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p8/me",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 401,
+        "error_code": "unauthenticated",
+        "rule": "session_revoked"
+      }
+    },
+    {
+      "name": "closing is not removing: Ana enters again",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p8/me",
+        "as": {
+          "account": "900101"
+        },
+        "fresh_session": true
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "captura"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no session lists a secret",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p8/devices"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "credential"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the close is in the audit log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p8/audit?action=session_closed"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "session_closed"
+          }
+        ]
+      }
+    }
+  ]
+}

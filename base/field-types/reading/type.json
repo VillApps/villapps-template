@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.reading",
+  "title": { "es": "Lectura", "en": "Reading" },
+  "description": { "es": "Lo que mide un sensor del teléfono: inclinación, rumbo, altitud, pasos, presión, luz o distancia. En la computadora se ve.", "en": "What a phone sensor measures: inclination, heading, altitude, steps, pressure, light or distance. On a computer it is shown." },
+  "base": "reading"
+}

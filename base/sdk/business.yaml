@@ -1,0 +1,373 @@
+# VillApps engine contract v1: "My business", the acts of the business owner on the account server.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './business.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within v1
+# (capability `business-control`); nothing earlier was renamed, removed or narrowed.
+#
+# The account that administers a business (license.yaml, The business owner) blocks people and computers in all its
+# systems at once, or closes the whole business and opens it again. Those acts live on the account server, not in the
+# engine: the engine only asks for them with the machine session of the account linked to it (the same one it uses to
+# list the account's computers) and tells what the account server answered. They reach every system of the account with
+# its next license (license.yaml: once a minute the engine asks for the seal, and a change counts in under two minutes).
+#
+# - Only from an engine screen of the owner's own engine: the window door with a `person-trusted` session, and from the
+#   home screen too. Never called by the AI (control channel or local AI door) nor by an app page: `403 audience_denied`; the AI prepares them in the approvals (`prepareAct`) and the owner approves them. The network
+#   door does not serve them: not even the business owner, who acts through it wherever `admins` does, blocks or closes
+#   from there.
+# - Without a linked account (or with the test account, which has no machine session): `409 conflict`, rule
+#   `account_required`. If the account server does not answer: `500 internal_error`, rule `service_unreachable`; nothing
+#   changed.
+# - A block names exactly one of an account or an installation (the public key, hex, of a guest's engine) and a label
+#   for the owner to read (the name of the person or of the computer). What an engine screen of a system reads of the
+#   blocks is below, "What the screens of a system read".
+# - A body that is not a block (both or none of an account and an installation, a label that is empty or longer than 120
+#   characters, an installation that is not 64 hex digits in lower case) is `422 validation_failed`, rule
+#   `business_block_invalid`, and is not sent to the account server.
+# - Rules with which the account server refuses (the ErrorCode list does not grow for them): 403 permission_denied:
+#   business_not_owner (the account administers no business); 422 validation_failed: business_block_self (the owner
+#   tried to block the own account) and business_block_limit (200 accounts or 200 installations are already blocked);
+#   409 conflict: business_unchanged (already blocked, or already closed or open); 404 not_found: business_block_unknown
+#   (unblocking a block that does not exist or is another owner's).
+# - What a block or the closing does inside a system (the stored license, rules `business_blocked` and `business_closed`)
+#   is in license.yaml; the sentence the blocked person reads belongs to those rules.
+#
+# What the screens of a system read. An engine whose stored license names the business owner adds, to the answers that
+# the people, computers and who-is-connected screens already read (`listPeople`, `listDevices`, `listNetworkSessions`,
+# people.yaml), these fields; without `control` in the license they are `false`:
+# - at the top: `business_owner`, whether the caller is the business owner of that system (an account that
+#   `control.owner` names, as a person of the network door, as the account of an admin device, or as the account linked
+#   to this engine on an engine screen of the machine owner: the business owner who runs the system on the own computer);
+# - in every element: `business_blocked`, whether that person (`person.account`, or `account`), or that computer
+#   (`installation`), is blocked by the business owner. A person who is also blocked is shown the same to everyone: the
+#   business owner may unblock in "My business"; the others read that the business owner blocked them.
+paths:
+  /v1/business:
+    get:
+      tags: [business]
+      operationId: getMyBusiness
+      summary: My business - the systems, the closing and the blocks of the account
+      description: |
+        What the account server knows of the business the linked account administers: its systems (and which one does
+        not obey blocks and closing yet, because its engine is older), whether it is closed and the blocks. A
+        system with `obeys: false` needs an update of its engine; until then the blocks do not reach it.
+        `403 permission_denied`, rule `business_not_owner`, if the account administers no business.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: business-control
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: My business.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/MyBusiness'
+              example:
+                account: 7
+                closed: false
+                systems:
+                  - { business: 3, name: Clinic, system: consultorio, app: consultorio_1, host: casa, obeys: true }
+                  - { business: 3, name: Clinic, system: agenda, app: null, host: null, obeys: false }
+                blocks:
+                  - { id: 11, account: 912, installation: null, label: Ana, created: '2026-12-08T10:00:00.000Z' }
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/business/blocks:
+    post:
+      tags: [business]
+      operationId: blockInBusiness
+      summary: Block an account or a computer in all the systems of the business
+      description: |
+        Exactly one of `account` or `installation`, and a `label`. The blocked account, or whoever enters from the
+        blocked installation, stops entering through the network door of every system of the business with its next
+        license. Never the own account (`422`, rule `business_block_self`); at most 200 accounts and 200 installations
+        (`422`, rule `business_block_limit`); one already blocked is `409`, rule `business_unchanged`. Answers My
+        business as it is now.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: business-control
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Bloquear una cuenta o una computadora en el negocio"
+          en: "Block an account or a computer in the business"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/BlockRequest'
+            example: { account: 912, label: Ana }
+      responses:
+        '200':
+          description: My business, with the new block.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/MyBusiness'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/business/blocks/{block}:
+    delete:
+      tags: [business]
+      operationId: unblockInBusiness
+      summary: Remove a block
+      description: |
+        The block of `{block}` (its `id` in My business) ends with the next license of every system. Credentials, people
+        and devices were never removed, so whoever was blocked enters again with what they had. One that does not exist
+        or is another owner's is `404`, rule `business_block_unknown`. Answers My business as it is now.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: business-control
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Quitar un bloqueo del negocio"
+          en: "Remove a block of the business"
+      parameters:
+        - name: block
+          in: path
+          required: true
+          description: Id of a block of My business.
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: My business, without that block.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/MyBusiness'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/business/closed:
+    put:
+      tags: [business]
+      operationId: setBusinessClosed
+      summary: Close the business, or open it again
+      description: |
+        With `closed: true`, with the next license nobody enters through the network door of any system of the business
+        but the business owner; with `false`, everyone who was in can enter again with what they had. Asking for the
+        state it already has is `409`, rule `business_unchanged`. Answers My business as it is now.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: business-control
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        replaces: getMyBusiness
+        title:
+          es: "Cerrar el negocio o abrirlo de nuevo"
+          en: "Close the business, or open it again"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [closed]
+              additionalProperties: false
+              properties:
+                closed:
+                  type: boolean
+            example: { closed: true }
+      responses:
+        '200':
+          description: My business, closed or open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/MyBusiness'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/business/systems/{business}/open:
+    post:
+      tags: [business]
+      operationId: openBusinessSystem
+      summary: Open a system of the business from this computer, without an invitation
+      description: |
+        Added within v1 (capability `business-entry`). The business owner opens one of the systems of My business that
+        runs on another computer, also one of another account, with nobody there doing anything. The engine asks the
+        account server for My business as it is now (how to reach the host of that system: its installation key, the
+        local network door it last announced and whether it is shared on the internet), asks for a person proof for
+        that host and enters it with `enrollBusinessOwner` (people.yaml): through the local network door, pinning the
+        fingerprint the host announced, and otherwise, or if that does not answer, through the internet door with the
+        host's installation key, the same order as opening an invitation. The connection is kept as a remote
+        (`/v1/remotes`, people.yaml) and answered here; the screen then opens its window with `openRemoteWindow`. If a
+        remote of that host and app is already kept, it is answered without entering again. Refusals:
+        `404 not_found`, rule `business_system_unknown` (not a system of this business, or no instance of it is
+        activated); `409 conflict`, rule `business_system_here` (it runs on this computer: it is already on Home); and
+        the host's own refusals as for a remote (`not_business_owner`, `sharing_off`, `internet_sharing_off`,
+        `host_unreachable`, ...).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: business-entry
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Abrir un sistema del negocio desde esta computadora"
+          en: "Open a system of the business from this computer"
+      parameters:
+        - name: business
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The remote of that system, entered or already kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remote]
+                properties:
+                  remote:
+                    $ref: './people.yaml#/schemas/Remote'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+schemas:
+  MyBusiness:
+    type: object
+    required: [account, systems, closed, blocks]
+    properties:
+      account:
+        type: integer
+        minimum: 1
+        description: The account that administers the business (the linked one).
+      systems:
+        type: array
+        items:
+          $ref: '#/schemas/BusinessSystem'
+      closed:
+        type: boolean
+      blocks:
+        type: array
+        items:
+          $ref: '#/schemas/BusinessBlock'
+  BusinessSystem:
+    type: object
+    required: [business, name, system, app, host, obeys]
+    properties:
+      business:
+        type: integer
+        minimum: 1
+      name:
+        type: string
+        description: The name of the business.
+      system:
+        type: string
+        description: The system, by its id.
+      app:
+        type: [string, 'null']
+        description: The instance that is alive, null if none is activated yet.
+      host:
+        type: [string, 'null']
+        description: The computer that serves it, as the account server knows it.
+      obeys:
+        type: boolean
+        description: Whether the engine of its live activation asked for its license announcing that it obeys blocks and closing. If not, it needs an update.
+      reach:
+        $ref: '#/schemas/BusinessSystemReach'
+  BusinessSystemReach:
+    type: object
+    description: Added within v1 (capability `business-entry`). How this engine reaches the host of the system; only with a live activation.
+    required: [here, machine, lan, internet]
+    properties:
+      here:
+        type: boolean
+        description: It runs on this computer (the host is this installation).
+      machine:
+        type: string
+        description: The name of the host computer, as the account server knows it.
+      lan:
+        type: boolean
+        description: The host last announced a local network door (it was sharing on the local network).
+      internet:
+        type: boolean
+        description: The instance is published for sharing on the internet.
+  BusinessBlock:
+    type: object
+    required: [id, account, installation, label, created]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      account:
+        type: [integer, 'null']
+        description: The blocked account, or null if it is an installation that is blocked.
+      installation:
+        type: [string, 'null']
+        description: The blocked installation (public key, hex), or null if it is an account.
+      label:
+        type: string
+        description: What the owner reads - the name of the person or of the computer. Text written by whoever blocked.
+      created:
+        type: string
+        format: date-time
+  BlockRequest:
+    type: object
+    required: [label]
+    additionalProperties: false
+    description: Exactly one of `account` or `installation`.
+    properties:
+      account:
+        type: integer
+        minimum: 1
+      installation:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+      label:
+        type: string
+        minLength: 1
+        maxLength: 120

@@ -1,0 +1,18 @@
+{
+  "kind": "load",
+  "id": "app.catalogo",
+  "title": "Catálogo",
+  "source": {
+    "file_pattern": "../otra/catalogo.csv"
+  },
+  "target": {
+    "screen": "app.productos",
+    "mode": "replace"
+  },
+  "columns": [
+    {
+      "from": "Clave",
+      "to": "clave"
+    }
+  ]
+}

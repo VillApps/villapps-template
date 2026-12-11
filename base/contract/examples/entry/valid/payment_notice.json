@@ -1,0 +1,9 @@
+{
+  "kind": "entry",
+  "id": "app.payment_notice",
+  "title": "Payment notices",
+  "mode": "hook",
+  "screen": "app.payments",
+  "values": { "amount": "/data/object/amount", "reference": "/data/object/id", "paid_at": "/created" },
+  "signature": { "scheme": "stripe" }
+}

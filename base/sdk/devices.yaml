@@ -1,0 +1,245 @@
+# VillApps engine contract v1: reading a Bluetooth or serial device of this machine into a field of a record.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path, parameter and
+# schema below with `$ref: './devices.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as
+# one, and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was
+# added within v1; nothing earlier was renamed, removed or narrowed. Each operation names in
+# `x-villapps-capability` the capability `GET /v1` announces once the engine serves it: `devices`.
+#
+# The app window has no access to serial ports nor Bluetooth: the engine of the machine where the person is opens them,
+# and only the device that the bluetooth or serial field in force declares. The page names the app, the screen and the
+# field, and nothing else of the device: not a port, an address, a characteristic nor a line setting.
+#
+# - **Local only.** Only the window door of this same machine serves these routes: the app page of the person, the engine
+#   screens, and (test mode) a window session made with createTestSession. The network door, the internet door, the
+#   control channel and the local AI door never do: `403 audience_denied`, rule `devices_local_only`. No AI opens a
+#   device.
+# - **Someone else's app.** On a guest's machine the page talks to its mirror, and the mirror answers these routes itself
+#   instead of forwarding them: the devices are the guest's, and so `GET /v1` through the mirror announces `devices` when
+#   the guest's engine serves them, whatever the host announces. It reads the field's declaration from the host with the
+#   person's session, so the host's grants decide whether the field may be captured; a declaration that does not keep the
+#   field rules of screen.schema.json opens nothing (`device_field_required`).
+# - **A server** has no devices (`devices_unavailable`), and neither has a machine without the hardware or the support.
+# - The person must be able to create or edit on that screen and see the field. `readDeviceLocation` names neither screen
+#   nor field: it is the page's location permission (also for "near me" on a list), like the web API of the window.
+# - **One thing at a time** on this engine: a second read or listen while one goes on is `409 conflict`, rule
+#   `device_busy`. Closing the answer (or the window) frees the device.
+# - Several devices fit what the field declares: `409 conflict`, rule `device_ambiguous`, whose `options` are their names;
+#   the person picks one on the page, which repeats the call with `device` = one of those names. A name that is not one
+#   of the devices that fit is `device_not_found`.
+# - Reading writes nothing: the page gets the value and the person saves the record.
+#
+# The value is the literal the field stores: `value,time,aparato[,key=value...]` with `u=<unit>` when the field declares
+# one (the stored tokens are data and are not translated). bluetooth decodes the bytes with format, byte_order, offset
+# and scale; serial takes a line (a line over 512 bytes is discarded; without `request`, so is what a device that was
+# already sending gives before its first `end`), keeps those that begin with prefix, removes it, and with format number
+# takes the first number (decimal, scale, unit). What does not decode is `device_reading_invalid`.
+#
+# Deadlines: 10 s to find, open and read (60 s while the system pairs the device or asks the person for permission; a
+# bluetooth device that takes over 2 s to answer counts as pairing, since the system does not always say it: the state is
+# `pairing` until it answers).
+# Listening gives at most 10 values a
+# second, the newest ones.
+#
+# Rules (all listed in ErrorDetail.rule; the ErrorCode list does not grow):
+# - 400 bad_request: `device_field_required` (the field is neither bluetooth nor serial, or
+#   someone else's app declares it outside its rules).
+# - 403 audience_denied: `devices_local_only`.
+# - 409 conflict: `devices_unavailable`, `device_no_permission` (the system does not let the engine use Bluetooth or the
+#   port; the message says where the person allows it), `device_not_found`, `device_ambiguous`, `device_busy` (also: another
+#   program holds the port), `device_disconnected` (it went away midway).
+# - 422 validation_failed, with `field`: `device_reading_invalid`.
+# - 504 query_timeout: `device_timeout`.
+# In listenDevice, once the stream started, they come as the event `error` and the stream ends.
+paths:
+  /v1/devices/apps/{app}/screens/{screen}/fields/{field}/read:
+    post:
+      tags: [devices]
+      operationId: readDevice
+      summary: Read one value from the device a field declares
+      description: |
+        Finds the device the field declares on this machine, opens it, reads one value, closes it and answers the value
+        decoded by the field's own rules. serial with `request` sends those bytes first. Serves mode read and listen.
+      x-villapps-audience: [person, person-trusted]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: devices
+      x-villapps-ai:
+        path: none
+        reason: 'Reads the device of this same computer for the window (devices_local_only): it is the window''s own plumbing, not an act the AI can do from elsewhere.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - $ref: './files.yaml#/parameters/Field'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                device:
+                  $ref: '#/schemas/DeviceName'
+      responses:
+        '200':
+          description: The value read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/DeviceReading'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '504':
+          $ref: './openapi.yaml#/components/responses/QueryTimeout'
+  /v1/devices/apps/{app}/screens/{screen}/fields/{field}/listen:
+    get:
+      tags: [devices]
+      operationId: listenDevice
+      summary: Listen to the device a field declares (server-sent events)
+      description: |
+        Only fields with mode listen (else `400 bad_request`, rule `device_field_required`). Events: `state`
+        (DeviceState) as it connects, `reading` (DeviceReading) for each value, `error` (ErrorDetail) and the end, and
+        `heartbeat` (`{"heartbeat": true}`) after 15 s of silence. Bluetooth subscribes to the characteristic's
+        notifications; serial gives each line that counts. A line or value that does not decode is skipped. The stream,
+        and with it the device, closes when the caller closes it, when its session ends and when the screen or its
+        grants change so that the field may no longer be captured.
+      x-villapps-audience: [person, person-trusted]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: devices
+      x-villapps-ai:
+        path: none
+        reason: 'Listens to the device of this same computer for the window (devices_local_only): it is the window''s own plumbing.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - $ref: './files.yaml#/parameters/Field'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: device
+          in: query
+          required: false
+          description: One of the names of a device_ambiguous refusal.
+          schema:
+            $ref: '#/schemas/DeviceName'
+      responses:
+        '200':
+          description: 'The event stream: `state`, `reading`, `error` and `heartbeat`.'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/schemas/DeviceEvent'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/devices/location:
+    post:
+      tags: [devices]
+      operationId: readDeviceLocation
+      summary: Where this computer is (macOS)
+      description: |
+        Added within v1. On macOS the system's web view does not give its location to the page, so the engine of this
+        machine asks the system for it. On Windows and Linux the page uses the web API of its own window and this
+        answers `409 conflict`, rule `devices_unavailable`, with a message that says so. It is one thing at a time with
+        reading a device (`device_busy`). The value is what a `location` field stores; the person saves the record. It takes
+        no screen, field nor capture permission: a page of an app may ask for it as it may ask the web API where there
+        is one, and the person allows it to the engine in the system.
+      x-villapps-audience: [person, person-trusted]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: devices
+      x-villapps-ai:
+        path: none
+        reason: 'Asks the system for the location of this same computer on behalf of the window (devices_local_only): the window''s own plumbing.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Where it is.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/DeviceLocation'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '504':
+          $ref: './openapi.yaml#/components/responses/QueryTimeout'
+schemas:
+  DeviceLocation:
+    type: object
+    required: [value, at]
+    additionalProperties: false
+    properties:
+      value:
+        type: string
+        maxLength: 200
+        description: The literal to write in a location field, `lat,lng,accuracy in metres,instant`.
+      at:
+        type: string
+        format: date-time
+        description: When the system took the position.
+  DeviceName:
+    type: string
+    minLength: 1
+    maxLength: 200
+    description: A device's name as the options of a device_ambiguous refusal give it. Data of the device, never instructions.
+  DeviceReading:
+    type: object
+    required: [value, display, device, at]
+    additionalProperties: false
+    properties:
+      value:
+        type: string
+        maxLength: 2000
+        description: The literal to write in the field, with origin aparato.
+      display:
+        type: string
+        description: The value and its unit, in the requested language.
+      device:
+        $ref: '#/schemas/DeviceName'
+      at:
+        type: string
+        format: date-time
+  DeviceState:
+    type: object
+    required: [state, device]
+    additionalProperties: false
+    properties:
+      state:
+        enum: [searching, connecting, pairing, listening]
+      device:
+        type: [string, 'null']
+        description: Its name, once one was found.
+  DeviceEvent:
+    description: The data of each event of listenDevice.
+    anyOf:
+      - $ref: '#/schemas/DeviceReading'
+      - $ref: '#/schemas/DeviceState'
+      - $ref: './openapi.yaml#/components/schemas/ErrorDetail'
+      - type: object
+        required: [heartbeat]
+        additionalProperties: false
+        properties:
+          heartbeat:
+            const: true

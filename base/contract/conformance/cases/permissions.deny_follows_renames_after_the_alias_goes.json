@@ -1,0 +1,531 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.deny_follows_renames_after_the_alias_goes",
+  "title": "A denied field, screen or query stays denied after it is renamed with an alias and the alias is then dropped",
+  "description": "Once a deny applies to an atom, no sequence of file edits frees what it protects: the engine keeps the deny under the atom's name of today (and every alias it had), so dropping the alias, renaming back or reusing the old name does not lift it. Only the person lifts it, on the grants screen, which shows the deny under today's name (active) and the former name (dormant).",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_n",
+              "title": "Conformance N",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/nominas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.nominas",
+              "title": "Payroll",
+              "table": "nominas",
+              "fields": [
+                {
+                  "name": "monto",
+                  "label": "Amount",
+                  "type": "integer"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "monto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.titulos",
+              "title": "Titles",
+              "sql": "SELECT titulo FROM app.tareas"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_n",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.tareas.secreto",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "screen:app.nominas",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "query:app.titulos",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "One",
+              "secreto": "HIDDEN-N-1"
+            }
+          },
+          {
+            "screen": "app.nominas",
+            "id": 1,
+            "values": {
+              "monto": 424242
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the field deny holds",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/titulo",
+            "equals": "One"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "secreto"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/record/secreto"
+          },
+          {
+            "text": "HIDDEN-N-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rename the denied field with an alias",
+      "change": {
+        "app": "conf_n",
+        "path": "app/screens/tareas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.tareas",
+          "title": "Tareas",
+          "table": "tareas",
+          "fields": [
+            {
+              "name": "titulo",
+              "label": "Title",
+              "type": "text"
+            },
+            {
+              "name": "nota",
+              "label": "Secret",
+              "type": "text",
+              "aliases": [
+                "secreto"
+              ]
+            }
+          ],
+          "list": {
+            "columns": [
+              "titulo"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "still denied under the new name",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/titulo",
+            "equals": "One"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "nota"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/record/nota"
+          },
+          {
+            "text": "HIDDEN-N-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "drop the alias",
+      "change": {
+        "app": "conf_n",
+        "path": "app/screens/tareas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.tareas",
+          "title": "Tareas",
+          "table": "tareas",
+          "fields": [
+            {
+              "name": "titulo",
+              "label": "Title",
+              "type": "text"
+            },
+            {
+              "name": "nota",
+              "label": "Secret",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "titulo"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "still denied to the AI after the alias is gone",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/titulo",
+            "equals": "One"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "nota"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/record/nota"
+          },
+          {
+            "text": "HIDDEN-N-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "still denied to the app page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/titulo",
+            "equals": "One"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "nota"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/record/nota"
+          },
+          {
+            "text": "HIDDEN-N-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "not in the AI's list either",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.tareas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/denied_fields",
+            "contains": "nota"
+          }
+        ],
+        "absent": [
+          {
+            "text": "HIDDEN-N-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the grants screen shows the deny under today's name and the former one",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "field:app.tareas.nota",
+              "effect": "deny",
+              "state": "active"
+            }
+          },
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "field:app.tareas.secreto",
+              "effect": "deny",
+              "state": "dormant"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rename the denied screen: the new file names the old one",
+      "change": {
+        "app": "conf_n",
+        "path": "app/screens/sueldos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.sueldos",
+          "title": "Payroll",
+          "table": "nominas",
+          "fields": [
+            {
+              "name": "monto",
+              "label": "Amount",
+              "type": "integer"
+            }
+          ],
+          "list": {
+            "columns": [
+              "monto"
+            ]
+          },
+          "aliases": [
+            "app.nominas"
+          ]
+        }
+      }
+    },
+    {
+      "name": "remove the old screen file",
+      "change": {
+        "app": "conf_n",
+        "path": "app/screens/nominas/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "drop the screen alias",
+      "change": {
+        "app": "conf_n",
+        "path": "app/screens/sueldos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.sueldos",
+          "title": "Payroll",
+          "table": "nominas",
+          "fields": [
+            {
+              "name": "monto",
+              "label": "Amount",
+              "type": "integer"
+            }
+          ],
+          "list": {
+            "columns": [
+              "monto"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "the renamed screen is still denied to the AI",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.sueldos/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "424242"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and to the app page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/screens/app.sueldos/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "424242"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rename the denied query with an alias",
+      "change": {
+        "app": "conf_n",
+        "path": "app/queries/nombres.json",
+        "json": {
+          "kind": "query",
+          "id": "app.nombres",
+          "aliases": [
+            "app.titulos"
+          ],
+          "title": "Titles",
+          "sql": "SELECT titulo FROM app.tareas"
+        }
+      }
+    },
+    {
+      "name": "remove the old query file",
+      "change": {
+        "app": "conf_n",
+        "path": "app/queries/titulos.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "drop the query alias",
+      "change": {
+        "app": "conf_n",
+        "path": "app/queries/nombres.json",
+        "json": {
+          "kind": "query",
+          "id": "app.nombres",
+          "title": "Titles",
+          "sql": "SELECT titulo FROM app.tareas"
+        }
+      }
+    },
+    {
+      "name": "the renamed query is still denied",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_n/queries/app.nombres/run",
+        "body": {
+          "params": {}
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "the grants screen shows the screen and query denies under today's names",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_n/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "screen:app.sueldos",
+              "effect": "deny",
+              "state": "active"
+            }
+          },
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "query:app.nombres",
+              "effect": "deny",
+              "state": "active"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

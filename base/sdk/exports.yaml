@@ -1,0 +1,390 @@
+# VillApps engine contract v1: exporting lists and queries to CSV and XLSX.
+#
+# Part of the same OpenAPI document as openapi.yaml, which references every path and schema below with
+# `$ref: './exports.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and every rule
+# of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within v1; nothing
+# earlier was renamed, removed or narrowed. Capability: `exports`.
+#
+# Who exports. A person, from the app page: the owner on their own window, a person of `admins` or of a custom group on
+# theirs (audience `person` on the window door, on the network door and through a guest's mirror; authority `owner`,
+# `admins`, `group`). The AI has no way to export, print or save a PDF: no connector tool does it; the control channel is
+# audience `ai` (or `test`), which no operation here lists (`403 audience_denied`); the local AI door answers
+# `403 audience_denied`, rule `owner_only`, because `ai` is not an authority here; and an admin session that says it comes
+# by `control_channel` is audience `ai` too. A person's network session that says so is still that person's page
+# (server.yaml: `control_channel` is only for admin sessions): it exports what that person may, no more. Engine screens do not export either: of
+# `person-trusted` only a phone (`VillApps-Via: companion`, added within v1) may call `getScreenExport` and
+# `exportList`, and an engine screen that does is `403 audience_denied`. A phone exports lists only (`exportQuery` and
+# `noteWindowPrint` are the page's), with the right of its own person: the owner's phone and the phone of a person of
+# `admins` as the owner, the phone of a person of a custom group as that group. What this does not stop: a program of the same user of this machine may attach as a window of the app
+# (openapi.yaml, "Audiences") and get a page session; it then gets what that page already lists, never more.
+#
+# The right. `action:<screen>.export`, apart from `view`, on capture screens and on screens with their own view:
+# - the owner's page and a page of `admins` always have it on every screen that page sees;
+# - a custom group only by a grant on the action itself (neither a grant on the app nor on the screen brings it), while
+#   it sees the screen and no deny reaches it;
+# - what the `ai` group has or is denied of `export` decides nothing: it neither gives a page the right nor takes it, and
+#   never lets the AI export.
+# Without it: `403 permission_denied` whose detail names the atom `action:<screen>.export` (rule `denied`), also when the
+# caller may see the screen. A screen the caller may not see answers as any of its other routes does. On a phone the
+# same right is asked to print records (`printRecords`, keeping.yaml).
+#
+# In a licensed instance (license.yaml) exporting is reading: it works expired and without a seat, not outside the plan.
+#
+# What goes out. Never more than that page and person already get:
+# - of a list: the rows `listRecords` would give them with the same search, filter and order, all of them (not a page),
+#   with the same denied fields, fixed filter and row rules, and only the columns they may see;
+# - of a query: the rows `runQuery` would give them with the same parameters, with the same refusals (denied table or
+#   column, query not granted, source not granted or not connected), but not cut at `max_rows` nor at the engine's row
+#   and byte caps of a query: all of them, until the export cap.
+# The rows are read with the caller's own database role and row rules, in one read-only transaction (one snapshot).
+#
+# The file. It is written whole to a private temporary file of the engine and answered only once it is complete, so a
+# refusal, an error or a cut never leaves a partial file; the temporary file is deleted when the answer ends. Headings
+# are the declared labels (a field's or list column's title; a query's column name) in the asked language, always
+# present: with zero rows the file has its headings and `VillApps-Rows: 0`. Columns go in the order of `columns`, or of
+# the list. Values go as a person reads them: a relation by its label (empty when the caller does not see it), a
+# multi-relation by its labels joined with `; `, a choice by its label, a boolean as yes/no of the language, a date
+# `yyyy-mm-dd`, a date-time in UTC `yyyy-mm-ddThh:mm:ssZ`; numbers as numbers, with every digit. Of the field types added within v1
+# (openapi.yaml): a currency as a number with its stored decimals; a code, a location, an nfc, a link, a reading, a
+# bluetooth and a serial as the text they store, never as a number; the fields of files (file, photo, video, audio,
+# scan) as the names of their files joined with `; `. A column brought by a join as its type says, under its own label,
+# and only if the caller sees the relation, the other screen and its field; its empty value when the row rules of the
+# other screen hide that record.
+# - CSV: RFC 4180, comma, CRLF, UTF-8 with BOM. A text cell whose first character after its blanks (spaces, tabs,
+#   line ends, zero-width marks) is `=`, `+`, `-`, `@` or their full-width forms goes out with a tab before it, and so
+#   does such a sign that follows a `;`, CR or LF inside the text, skipping the same blanks, right before the sign. A
+#   text with no such sign goes as it is, also one that begins with a tab or a CR; a number never carries a mark, and the
+#   one cell of a numeric column that does is the one that is not a number: `-Infinity`.
+# - XLSX: one sheet (right to left when the language is); a text is always a text cell and a number a numeric cell; no formula and no hyperlink ever. A date
+#   and a date-time (in UTC) are Excel date cells, shown with the date format of whoever opens the file.
+#
+# Numbers: 67,108,864 bytes (64 MiB) per file, of the file as sent. XLSX keeps Excel's own limits: 1,048,576 rows with
+# the heading, 16,384 columns, 32,767 characters per cell. The database read ends at 60 s (a query with a source at the
+# source's own 5 s), and finishing the file at another 60 s.
+#
+# How many. Another one is refused (`export_busy`), it does not wait. The owner's page counts as one person.
+# - Under way (from the request until the file is delivered, or nothing comes out): one per person and app, 16 per engine.
+# - Reading (until the database and the writing of the file have really ended, also when the caller left): 2 per app and
+#   4 per engine. Delivering a file does not count as reading.
+# An export never takes a connection from the work of a page: each reads on its own, out of 4 the engine sets aside. One
+# whose caller leaves, or whose time ends, is cancelled in the database.
+# Delivering: the answer is cut (fewer bytes than its Content-Length) when 60 s pass without the caller taking a part of
+# it, or when the whole takes more than 60 s plus one second per 65,536 bytes.
+#
+# Errors (ErrorDetail.rule; the ErrorCode list does not grow):
+# - `413 payload_too_large`: `export_too_large` (over 64 MiB), `export_excel_rows`, `export_excel_columns` and
+#   `export_excel_characters` (XLSX only; the message names the column or the row);
+# - `504 query_timeout`, rule `export_timeout`;
+# - `409 conflict`, rule `export_busy` ("How many" above; the message says which);
+# - `400 bad_request`: `unknown_field` (a name of `columns` that the list does not have, field `/columns/<n>`),
+#   `unique` (a repeated one), `one_of` (`format`, `language`), and those of listRecords and runQuery for search, filter,
+#   order, near, detail, today and params;
+# - `403 permission_denied`: the export action (above); a denied field asked for in `columns`, `filter` or `order` (rule
+#   `denied`, the field atom); `fixed_filter_denied_field`, `denied_columns`, `denied_tables` as those routes say;
+# - `403 permission_denied`, rule `export_query_not_listed`, atom `action:<screen>.export`: the screen is not a custom
+#   screen or does not name the query (by its id or an alias) in its `exports`;
+# - `404 not_found`: unknown screen or query, as those routes say; a list of a screen with its own view.
+#
+# Printing and PDF. The window asks for them on behalf of the page (no route prints). Before it opens the system dialog
+# it asks `getScreenExport` with the same session it gave that page, and goes on only with `allowed: true`. Right before
+# it opens the print dialog, and right before it makes the PDF, it calls `noteWindowPrint` (added):
+# without its answer nothing is printed nor saved. A page reaches the window only through `window.__VILLAPPS_WINDOW__`
+# (`print`, `pdf`); to print records of a screen with `log: [print]` it first calls `printRecords` (keeping.yaml), which
+# notes each of them, and then that bridge.
+#
+# Reads (keeping.yaml). Exporting delivers values: on a screen with `log: [read]` each record of the file
+# leaves its entry `read` (and so does, in its own screen, each record whose label goes out), a filter or a search its
+# own, and a query the one of `runQuery`, with who exports. They are written before the file is delivered: if they cannot
+# be, there is no file (`500 internal_error`, rule `read_log_unavailable`). A retired record never goes out.
+paths:
+  /v1/apps/{app}/screens/{screen}/export:
+    get:
+      tags: [exports]
+      operationId: getScreenExport
+      summary: Whether this page may export, print or save a PDF of a screen
+      description: |
+        For the page (which buttons it shows) and for the window (before printing or saving a PDF). Read it each time:
+        a grant that changes counts at once. A screen the caller may not see is `403 permission_denied`, an unknown one
+        `404 not_found`. `GET …/atoms` says the same for every screen at once: for the app page, a screen's `denied`
+        names `action:<screen>.export` when the page (or the phone, added within v1) may not export it (for the control channel it says what the `ai`
+        group has, which lets it export nothing).
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: exports
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: What may be exported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ScreenExport'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [exports]
+      operationId: exportList
+      summary: Export every row of a capture screen's list
+      description: |
+        The file of all the rows the caller sees with that search, filter and order (see the head of this file). The
+        answer is the file.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: exports
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ListExport'
+      responses:
+        '200':
+          $ref: '#/responses/ExportFile'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          $ref: '#/responses/ExportTooLarge'
+        '500':
+          $ref: './keeping.yaml#/responses/ReadLogUnavailable'
+        '504':
+          $ref: './openapi.yaml#/components/responses/QueryTimeout'
+  /v1/apps/{app}/screens/{screen}/window-prints:
+    post:
+      tags: [exports]
+      operationId: noteWindowPrint
+      summary: The window is about to print the page of a screen, or to make a PDF of it
+      description: |
+        For the window (see the head of this file). Added within v1. It leaves one entry `print` of that
+        screen with no record (`after` with `@window`: `print` or `pdf`), always, when the screen declares
+        `log: [print]`, when a screen one of its relations points to does, or, on a screen with its own view, when any
+        screen of the app does. The entry says the print was asked for: the person may still cancel. The caller needs
+        the export action of the screen. If it cannot be noted, `500 internal_error`, rule `read_log_unavailable`, and
+        the window prints nothing.
+      x-villapps-audience: [person]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: exports
+      x-villapps-ai:
+        path: none
+        reason: 'The window notes that it is about to print or make a PDF of its own page: the window''s own plumbing.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/WindowPrint'
+      responses:
+        '200':
+          description: The window may print. `noted` says whether it left an entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/WindowPrintResult'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '500':
+          $ref: './keeping.yaml#/responses/ReadLogUnavailable'
+  /v1/apps/{app}/queries/{query}/export:
+    post:
+      tags: [exports]
+      operationId: exportQuery
+      summary: Export every row of a query, from a screen with its own view
+      description: |
+        The file of all the rows the query gives the caller with those parameters. `screen` is the screen with its own
+        view it is asked from: it must name the query in its `exports` and its export action is the one asked for; the
+        query (and its source, if it has one) must be granted too, as in `runQuery`. The answer is the file.
+      x-villapps-audience: [person, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: exports
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Query'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/QueryExport'
+      responses:
+        '200':
+          $ref: '#/responses/ExportFile'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          $ref: '#/responses/ExportTooLarge'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './keeping.yaml#/responses/ReadLogUnavailable'
+        '504':
+          $ref: './openapi.yaml#/components/responses/QueryTimeout'
+responses:
+  ExportFile:
+    description: The whole file. `Cache-Control` is `no-store`.
+    headers:
+      VillApps-Rows:
+        description: How many rows of data the file has, without the heading (0 when none matched).
+        schema:
+          type: integer
+          minimum: 0
+      Content-Disposition:
+        description: attachment, with the name `<screen or query title>.csv` or `.xlsx` (filename in ASCII and filename* in UTF-8).
+        schema:
+          type: string
+      Content-Length:
+        schema:
+          type: integer
+          minimum: 1
+    content:
+      text/csv:
+        schema:
+          type: string
+          format: binary
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+        schema:
+          type: string
+          format: binary
+  ExportTooLarge:
+    description: 'Nothing partial is sent (payload_too_large). Rules: export_too_large, export_excel_rows, export_excel_columns, export_excel_characters.'
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+schemas:
+  ExportFormat:
+    enum: [csv, xlsx]
+  ExportLanguage:
+    description: Language of the headings and of yes/no. Default the language of the request (Accept-Language, else the app's).
+    enum: [es, en, zh-CN, ru, hi, ar]
+  ScreenExport:
+    type: object
+    required: [screen, allowed, formats, queries]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      allowed:
+        description: The caller has the export action of this screen.
+        type: boolean
+      formats:
+        description: csv and xlsx for a capture screen and for a custom screen with exports; empty otherwise (it may still print).
+        type: array
+        items:
+          $ref: '#/schemas/ExportFormat'
+      queries:
+        description: Custom screens - the queries of its exports that the caller may run now (not those that read a denied table or column, nor those the database could not tell in about 3 s). Empty when not allowed, and for a capture screen.
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/atomId'
+  WindowPrint:
+    type: object
+    required: [to]
+    additionalProperties: false
+    properties:
+      to:
+        enum: [print, pdf]
+  WindowPrintResult:
+    type: object
+    required: [screen, noted]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      noted:
+        type: boolean
+  ListExport:
+    type: object
+    required: [format]
+    additionalProperties: false
+    properties:
+      format:
+        $ref: '#/schemas/ExportFormat'
+      columns:
+        description: 'Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see.'
+        type: array
+        minItems: 1
+        maxItems: 200
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,62}$'
+      search:
+        description: As in listRecords.
+        type: string
+        maxLength: 200
+      filter:
+        description: As in listRecords (here as JSON, not encoded in a text).
+        $ref: './schemas/common.schema.json#/$defs/filter'
+      order:
+        description: As in listRecords.
+        type: string
+        pattern: '^-?[a-z][a-z0-9_]{0,62}$'
+      near:
+        description: As in listRecords (here as JSON). It orders the rows and keeps those within its radius; the distance is not a column.
+        $ref: './schemas/common.schema.json#/$defs/near'
+      detail:
+        description: As in listRecords (here as JSON).
+        $ref: './app-state.yaml#/schemas/DetailOf'
+      today:
+        description: As in listRecords.
+        type: string
+        format: date
+      language:
+        $ref: '#/schemas/ExportLanguage'
+  QueryExport:
+    type: object
+    required: [format, screen]
+    additionalProperties: false
+    properties:
+      format:
+        $ref: '#/schemas/ExportFormat'
+      screen:
+        description: The screen with its own view the export is asked from.
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      params:
+        $ref: './openapi.yaml#/components/schemas/QueryParams'
+      language:
+        $ref: '#/schemas/ExportLanguage'

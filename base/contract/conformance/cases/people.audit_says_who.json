@@ -1,0 +1,473 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.audit_says_who",
+  "title": "The audit log names the person, the group, the door, the way in and the AI client of every write",
+  "description": "Writes by a guest, the owner, a registered AI client and an AI that only declares its name: each entry says who. The guest reads only what their group may see.",
+  "requires": [
+    "people",
+    "groups",
+    "ai-clients",
+    "test-account",
+    "test-people",
+    "audit-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p9",
+              "title": "Conf conf_p9",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p9",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "register an AI client",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/ai-clients",
+        "body": {
+          "name": "asistente-a"
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/client/name",
+            "equals": "asistente-a"
+          },
+          {
+            "pointer": "/credential"
+          }
+        ],
+        "save": {
+          "cred": "/credential"
+        }
+      }
+    },
+    {
+      "name": "the registered AI writes",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_p9/screens/app.tareas/records",
+        "headers": {
+          "VillApps-Client-Token": "{{cred}}"
+        },
+        "body": {
+          "values": {
+            "titulo": "De asistente A",
+            "proyecto": "X"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/created_by",
+            "equals": "ai:asistente-a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "another AI that only declares its name",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_p9/screens/app.tareas/records",
+        "headers": {
+          "VillApps-Client": "otra-ia"
+        },
+        "body": {
+          "values": {
+            "titulo": "De otra IA",
+            "proyecto": "X"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/created_by",
+            "equals": "ai:otra-ia"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown credential is refused",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/me",
+        "headers": {
+          "VillApps-Client-Token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "client_token_invalid"
+      }
+    },
+    {
+      "name": "the guest writes",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p9/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "titulo": "De Ana",
+            "proyecto": "X"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/created_by",
+            "equals": "person:900101"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner writes a cost",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_p9/full/screens/app.costos/records",
+        "body": {
+          "values": {
+            "concepto": "COSTO-SECRETO-2"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/created_by",
+            "equals": "owner"
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry of the owner, shown with the linked account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/audit?screen=app.costos&action=create"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/entries/0/actor/door",
+            "equals": "local"
+          },
+          {
+            "pointer": "/entries/0/actor/via",
+            "equals": "engine_screen"
+          },
+          {
+            "pointer": "/entries/0/actor/person/account",
+            "equals": "900001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry of the registered AI",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/audit?client=asistente-a"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/client",
+            "equals": {
+              "name": "asistente-a",
+              "registered": true
+            }
+          },
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "ai"
+          },
+          {
+            "pointer": "/entries/0/actor/via",
+            "equals": "control_channel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry of the declared AI",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/audit?client=otra-ia"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/client",
+            "equals": {
+              "name": "otra-ia",
+              "registered": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry of the guest",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/audit?person=900101"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/person",
+            "equals": {
+              "account": "900101",
+              "name": "Ana"
+            }
+          },
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "captura"
+          },
+          {
+            "pointer": "/entries/0/actor/door",
+            "equals": "network"
+          },
+          {
+            "pointer": "/entries/0/actor/via",
+            "equals": "app_page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the guest reads only what the group may see",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/audit",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "De Ana"
+          }
+        ],
+        "absent": [
+          {
+            "text": "COSTO-SECRETO"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI reads the same history, never the credential",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p9/audit"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "De asistente A"
+          }
+        ],
+        "absent": [
+          {
+            "text": "{{cred}}"
+          }
+        ]
+      }
+    }
+  ]
+}

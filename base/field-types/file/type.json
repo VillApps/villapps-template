@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.file",
+  "title": { "es": "Archivo", "en": "File" },
+  "description": { "es": "Una imagen o un PDF.", "en": "An image or a PDF." },
+  "base": "file"
+}

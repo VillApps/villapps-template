@@ -1,0 +1,430 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "files.an_upload_resumes_links_and_reads_back",
+  "title": "A file is uploaded in parts, linked by the save and read back by range",
+  "description": "Repeating a part with the same bytes changes nothing and other bytes are refused; a file is read only once a record has it.",
+  "requires": [
+    "files"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_f1",
+              "title": "Conf conf_f1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/gastos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.gastos",
+              "title": "Gastos",
+              "table": "gastos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "open",
+                    "done"
+                  ]
+                },
+                {
+                  "name": "recibo",
+                  "label": "Receipt",
+                  "type": "file"
+                },
+                {
+                  "name": "foto",
+                  "label": "Photo",
+                  "type": "photo"
+                },
+                {
+                  "name": "privado",
+                  "label": "Private",
+                  "type": "file"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_f1",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "start",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f1/uploads",
+        "body": {
+          "screen": "app.gastos",
+          "field": "recibo",
+          "name": "a.pdf",
+          "size": 34
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "open"
+          },
+          {
+            "pointer": "/missing",
+            "equals": [
+              1
+            ]
+          },
+          {
+            "pointer": "/part_size",
+            "equals": 1048576
+          }
+        ],
+        "save": {
+          "u": "/id"
+        }
+      }
+    },
+    {
+      "name": "closing without its parts",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}/close"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "upload_incomplete"
+      }
+    },
+    {
+      "name": "a part that does not measure what it must",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "x"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "upload_part_invalid"
+      }
+    },
+    {
+      "name": "send a part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "the same part again",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+      },
+      "then": {
+        "status": 204
+      }
+    },
+    {
+      "name": "other bytes",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}/parts/1",
+        "headers": {
+          "content-type": "application/octet-stream"
+        },
+        "body": "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOf"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "upload_part_changed"
+      }
+    },
+    {
+      "name": "what is missing",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/missing",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "close",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f1/uploads/{{u}}/close"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/type",
+            "equals": "application/pdf"
+          },
+          {
+            "pointer": "/state",
+            "equals": "closed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "not linked: not readable",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/files/{{u}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "file_not_found"
+      }
+    },
+    {
+      "name": "save",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_f1/full/screens/app.gastos/records",
+        "body": {
+          "values": {
+            "titulo": "A",
+            "recibo": [
+              {
+                "upload": "{{u}}"
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "rec": "/record/id"
+        },
+        "present": [
+          {
+            "pointer": "/record/recibo/0/name",
+            "equals": "a.pdf"
+          },
+          {
+            "pointer": "/record/recibo/0/size",
+            "equals": 34
+          },
+          {
+            "pointer": "/record/recibo/0/thumbnail",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "whole",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/files/{{u}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "%PDF-1.4"
+          },
+          {
+            "text": "%%EOF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a range",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/files/{{u}}",
+        "headers": {
+          "range": "bytes=0-7"
+        }
+      },
+      "then": {
+        "status": 206,
+        "present": [
+          {
+            "text": "%PDF-1.4"
+          }
+        ],
+        "absent": [
+          {
+            "text": "EOF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a range past the end",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/files/{{u}}",
+        "headers": {
+          "range": "bytes=9999-"
+        }
+      },
+      "then": {
+        "status": 416
+      }
+    },
+    {
+      "name": "a PDF has no thumbnail",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/files/{{u}}/thumbnail"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "file_not_found"
+      }
+    },
+    {
+      "name": "the AI reads it as it is",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/screens/app.gastos/records/{{rec}}/fields/recibo/image"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "%PDF-1.4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/screens/app.gastos/records/{{rec}}/fields/foto/image"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "attachment_empty"
+      }
+    },
+    {
+      "name": "a field without images",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/screens/app.gastos/records/{{rec}}/fields/titulo/image"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "attachment_not_image"
+      }
+    },
+    {
+      "name": "take it away",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_f1/full/screens/app.gastos/records/{{rec}}",
+        "body": {
+          "values": {
+            "recibo": []
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/recibo",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "no longer readable",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_f1/files/{{u}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "file_not_found"
+      }
+    }
+  ]
+}

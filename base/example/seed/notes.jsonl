@@ -1,0 +1,6 @@
+{"id":1,"title":"Read the guide","body":"Start with AGENTS.md, then base/guide.","status":"done","priority":2,"cost":"0.00","due":"2026-01-05","pinned":true}
+{"id":2,"title":"Add a screen","body":"A screen is a folder in app/screens with a screen.json.","status":"open","priority":3,"cost":"12.50","due":"2026-01-12","remind_at":"2026-01-11T09:00:00-06:00","pinned":false,"related":1}
+{"id":3,"title":"Add a query","body":"A query is a SQL file plus a json in app/queries.","status":"open","priority":4,"cost":"20.00","due":"2026-01-19","pinned":false,"related":2}
+{"id":4,"title":"Draw an own view","body":"Put a View.tsx next to the screen.json and read with useQuery.","status":"open","priority":5,"cost":"35.75","pinned":true,"related":3}
+{"id":5,"title":"Try a change from your AI","body":"Ask your AI for a new field and watch the form change.","status":"open","pinned":false}
+{"id":6,"title":"Tidy up","status":"done","priority":1,"cost":"3.00","pinned":false}

@@ -1,0 +1,21 @@
+{
+  "$id": "villapps/blueprint/said",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/dichos/<di-id>.yaml: what the user said, whole, and the ideas that came out of it; the chunk of each idea is the literal `dijo` of its part.",
+  "type": "object",
+  "required": ["version", "id", "en", "orden", "texto", "ideas"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^di-[0-9a-z]{8}$" },
+    "en": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$" },
+    "orden": { "type": "integer", "minimum": 0, "maximum": 100000 },
+    "texto": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "ideas": {
+      "type": "array",
+      "maxItems": 40,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^pa-[0-9a-z]{8}$" }
+    }
+  }
+}

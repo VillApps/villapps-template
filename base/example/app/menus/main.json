@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../schemas/menu.schema.json",
+  "kind": "menu",
+  "id": "app.main",
+  "entries": [
+    {
+      "label": {
+        "en": "Notes",
+        "es": "Notas"
+      },
+      "icon": "table",
+      "screen": "app.notes"
+    },
+    {
+      "label": {
+        "en": "Equipment",
+        "es": "Equipo"
+      },
+      "icon": "table",
+      "screen": "app.equipment"
+    },
+    {
+      "label": {
+        "en": "Overview",
+        "es": "Resumen"
+      },
+      "icon": "chart",
+      "screen": "app.overview"
+    },
+    {
+      "label": {
+        "en": "Report",
+        "es": "Reporte"
+      },
+      "icon": "chart",
+      "screen": "app.report"
+    },
+    {
+      "label": {
+        "en": "Sample",
+        "es": "Muestra"
+      },
+      "icon": "table",
+      "screen": "app.sample"
+    }
+  ]
+}

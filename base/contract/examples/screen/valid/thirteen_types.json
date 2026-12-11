@@ -1,0 +1,212 @@
+{
+  "kind": "screen",
+  "id": "app.inspecciones",
+  "title": {
+    "es": "Inspecciones",
+    "en": "Inspections"
+  },
+  "table": "inspecciones",
+  "fields": [
+    {
+      "name": "folio",
+      "label": {
+        "es": "Folio",
+        "en": "Number"
+      },
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "costo",
+      "label": {
+        "es": "Costo",
+        "en": "Cost"
+      },
+      "type": "currency",
+      "min": 0,
+      "max": 999999999999.99,
+      "default": "0.00"
+    },
+    {
+      "name": "etiqueta",
+      "label": {
+        "es": "Etiqueta",
+        "en": "Label"
+      },
+      "type": "code",
+      "formats": [
+        "ean13",
+        "code128",
+        "qr"
+      ],
+      "required": true
+    },
+    {
+      "name": "lugar",
+      "label": {
+        "es": "Lugar",
+        "en": "Place"
+      },
+      "type": "location",
+      "required": true
+    },
+    {
+      "name": "ficha",
+      "label": {
+        "es": "Ficha técnica",
+        "en": "Data sheet"
+      },
+      "type": "link",
+      "default": "https://example.com/ficha"
+    },
+    {
+      "name": "tarjeta",
+      "label": {
+        "es": "Tarjeta",
+        "en": "Tag"
+      },
+      "type": "nfc",
+      "lock": true
+    },
+    {
+      "name": "pendiente_techo",
+      "label": {
+        "es": "Inclinación",
+        "en": "Slope"
+      },
+      "type": "reading",
+      "measure": "inclination"
+    },
+    {
+      "name": "peso",
+      "label": {
+        "es": "Peso",
+        "en": "Weight"
+      },
+      "type": "bluetooth",
+      "service": "181D",
+      "characteristic": "00002a9d-0000-1000-8000-00805f9b34fb",
+      "mode": "listen",
+      "format": "uint16",
+      "byte_order": "le",
+      "offset": 1,
+      "scale": 0.005,
+      "unit": "kg",
+      "device": "Mi Scale"
+    },
+    {
+      "name": "bascula",
+      "label": {
+        "es": "Báscula",
+        "en": "Scale"
+      },
+      "type": "serial",
+      "transport": "usb",
+      "vid": "0403",
+      "pid": "6001",
+      "baud": 9600,
+      "bits": 8,
+      "parity": "none",
+      "stop": 1,
+      "end": "\r\n",
+      "mode": "read",
+      "format": "number",
+      "decimal": "comma",
+      "scale": 1000,
+      "unit": "g",
+      "request": "5057",
+      "prefix": "ST,GS,"
+    },
+    {
+      "name": "lector",
+      "label": {
+        "es": "Lector",
+        "en": "Reader"
+      },
+      "type": "serial",
+      "transport": "bluetooth_classic",
+      "device": "HC-06",
+      "mode": "listen",
+      "format": "text"
+    },
+    {
+      "name": "acta",
+      "label": {
+        "es": "Acta",
+        "en": "Report"
+      },
+      "type": "file",
+      "required": true
+    },
+    {
+      "name": "fotos",
+      "label": {
+        "es": "Fotos",
+        "en": "Photos"
+      },
+      "type": "photo",
+      "max_mb": 20,
+      "max_count": 50
+    },
+    {
+      "name": "recorrido",
+      "label": {
+        "es": "Recorrido",
+        "en": "Walkthrough"
+      },
+      "type": "video",
+      "max_mb": 2047,
+      "max_seconds": 3600
+    },
+    {
+      "name": "nota",
+      "label": {
+        "es": "Nota de voz",
+        "en": "Voice note"
+      },
+      "type": "audio",
+      "max_seconds": 120
+    },
+    {
+      "name": "cuarto",
+      "label": {
+        "es": "Cuarto",
+        "en": "Room"
+      },
+      "type": "scan",
+      "mode": "space",
+      "max_mb": 100,
+      "max_count": 1
+    },
+    {
+      "name": "vigencia",
+      "label": {
+        "es": "Vigencia",
+        "en": "Valid until"
+      },
+      "type": "date",
+      "expires": {
+        "notice_days": 30,
+        "reject": false
+      }
+    },
+    {
+      "name": "caduca",
+      "label": {
+        "es": "Caduca",
+        "en": "Expires"
+      },
+      "type": "date",
+      "expires": {}
+    }
+  ],
+  "list": {
+    "columns": [
+      "folio",
+      "costo",
+      "etiqueta",
+      "lugar",
+      "vigencia"
+    ]
+  }
+}

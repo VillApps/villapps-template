@@ -1,0 +1,24 @@
+{
+  "kind": "source",
+  "id": "app.erp",
+  "title": {
+    "es": "ERP",
+    "en": "ERP"
+  },
+  "description": "La réplica de lectura del ERP.",
+  "type": "postgres",
+  "host": "db.empresa.com",
+  "port": 5432,
+  "database": "erp",
+  "user": "lector",
+  "auth": {
+    "method": "password"
+  },
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "source:app.erp",
+      "effect": "grant"
+    }
+  ]
+}

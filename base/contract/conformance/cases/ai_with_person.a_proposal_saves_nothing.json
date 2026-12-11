@@ -1,0 +1,313 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "ai_with_person.a_proposal_saves_nothing",
+  "title": "A proposal saves nothing until the person saves it",
+  "description": "The AI proposes a record, even without a required field; nothing is written; the person saves it from the page and the audit entry says who proposed it; the proposal ends. A value that does not fit, a second save, the header from the AI and what needs a window are refused by name.",
+  "requires": [
+    "ai-with-person"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_awp",
+              "title": "Conf conf_awp",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_awp",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a value that does not fit leaves nothing",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/proposals",
+        "body": {
+          "screen": "app.notas",
+          "values": {
+            "nada": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "unknown_field"
+      }
+    },
+    {
+      "name": "the AI proposes",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/proposals",
+        "body": {
+          "screen": "app.notas",
+          "values": {
+            "texto": "propuesto"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/pending",
+            "equals": 1
+          },
+          {
+            "pointer": "/shown",
+            "equals": false
+          }
+        ],
+        "save": {
+          "proposal": "/proposal"
+        }
+      }
+    },
+    {
+      "name": "nothing was written",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp/screens/app.notas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page reads it",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp/proposals/{{proposal}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposal/values/texto",
+            "equals": "propuesto"
+          },
+          {
+            "pointer": "/proposal/record",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not save it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/screens/app.notas/records",
+        "headers": {
+          "VillApps-Proposal": "{{proposal}}"
+        },
+        "body": {
+          "values": {
+            "texto": "propuesto"
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "proposal_person_only"
+      }
+    },
+    {
+      "name": "the person saves it, changed",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/screens/app.notas/records",
+        "headers": {
+          "VillApps-Proposal": "{{proposal}}"
+        },
+        "body": {
+          "values": {
+            "texto": "propuesto y revisado"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "it is written as the person's",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp/audit"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/entries/0/actor/proposed_by"
+          }
+        ]
+      }
+    },
+    {
+      "name": "none waits",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp/proposals"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposals",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a second save writes nothing",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/screens/app.notas/records",
+        "headers": {
+          "VillApps-Proposal": "{{proposal}}"
+        },
+        "body": {
+          "values": {
+            "texto": "otra vez"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "proposal_gone"
+      }
+    },
+    {
+      "name": "showing without a window",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/show",
+        "body": {
+          "screen": "app.notas"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "no_window"
+      }
+    },
+    {
+      "name": "two targets",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/show",
+        "body": {
+          "screen": "app.notas",
+          "view": "home"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "show_arguments"
+      }
+    },
+    {
+      "name": "seeing without a window",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp/see",
+        "body": {}
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/window",
+            "equals": null
+          },
+          {
+            "pointer": "/reason",
+            "equals": "no_window"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not allow itself the image",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/window-image",
+        "body": {
+          "allowed": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    }
+  ]
+}

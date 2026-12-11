@@ -1,0 +1,334 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.born_not_activated_and_read_only",
+  "title": "An instance whose photo carries the block is born licensed, not activated and read-only",
+  "description": "Creating the instance binds it; reading works and every write is refused until a license arrives, which applies without a restart.",
+  "requires": [
+    "systems",
+    "license",
+    "test-license",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lnew_sys",
+              "title": "Conf conf_lnew_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/ingresos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.ingresos",
+              "title": "Income",
+              "sql": "SELECT id, texto FROM reportes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/functions/cancelar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.cancelar",
+              "title": "Cancel an appointment",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.citas",
+                    "label": "Cancel",
+                    "selection": "one"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.citas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/cancelar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.update('app.citas', ctx.input.id, { estado: 'cancelled' });\n  return 'ok';\n}\n"
+          }
+        ],
+        "instance": {
+          "id": "conf_lnew",
+          "version": "1.0.0"
+        },
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lnew",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the license is not_activated",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lnew/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "not_activated"
+          },
+          {
+            "pointer": "/license/plan",
+            "equals": null
+          },
+          {
+            "pointer": "/license/blocks_at",
+            "equals": null
+          },
+          {
+            "pointer": "/license/own_seat",
+            "equals": "not_applicable"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reading works",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lnew/screens/app.citas/records"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "querying works",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lnew/queries/app.agenda/run",
+        "body": {}
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the page does not write",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lnew/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "the AI does not write",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lnew/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "the owner does not write on the full record screen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lnew/full/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "refreshing asks the license server, and here nobody answers",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lnew/license/refresh"
+      },
+      "then": {
+        "status": 500,
+        "error_code": "internal_error",
+        "rule": "service_unreachable"
+      }
+    },
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "a license arrives",
+      "license": {
+        "app": "conf_lnew",
+        "descriptor": {
+          "issued": "2040-01-01T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "active"
+          },
+          {
+            "pointer": "/license/own_seat",
+            "equals": "with"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page writes",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lnew/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    }
+  ]
+}

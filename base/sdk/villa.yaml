@@ -1,0 +1,841 @@
+# VillApps engine contract v1: the new .villa (export an app, open a .villa, confirm what to do with it).
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml and server.yaml, which reference every path below
+# with `$ref: './villa.yaml#/...'`. It is not a second contract: every rule of openapi.yaml (audiences, authority,
+# errors, versioning) applies here. Added within v1; nothing earlier was renamed, removed or narrowed.
+#
+# The file is a GNU tar written and read in order, with no seeking: `villa.json` (schemas/villa.schema.json) first,
+# then the photo of the system (`photo/manifest.json`, schemas/system-manifest.schema.json, and `photo/app/…`,
+# `photo/base/…`, `photo/dist/…`), then, when the owner decided something of the app, `state/owner.json` (below), then, in the mode with data, `data/records/<screen>/<n:06>.jsonl.gz`,
+# `data/engine/audit/<n:06>.jsonl.gz`, `data/engine/creations/<n:06>.jsonl.gz`, of an instance with an own layer,
+# `data/engine/own_layer/<n:06>.jsonl.gz`, and, added within v1 and only when there is any,
+# `data/engine/load_omitted/<n:06>.jsonl.gz`, and `manifest.json`
+# (schemas/villa-manifest.schema.json) last. With a passphrase the tar travels inside the VILLACIF envelope with
+# `tipo: "motor"` (Argon2id at MODERATE, XChaCha20-Poly1305 in 64 KiB chunks). No route takes a file path: the file
+# travels in the body. Only a person gives the passphrase, in the header `VillApps-Villa-Passphrase` (at least 12
+# characters after NFKC); with the `ai` audience that header is refused (`403 permission_denied`, rule
+# `villa_passphrase_person_only`). Added within v1: through the local AI door of a server
+# (server.yaml) the mode `data` goes out encrypted with the backup passphrase the engine keeps, which a person gave
+# (`PUT /v1/admin/backups/passphrase`) and the AI never sees; the answer says so in `VillApps-Villa-Encrypted`.
+#
+# Added within v1 (keeping.yaml): a file with data also brings `data/engine/audit_chain/<n:06>.jsonl.gz`
+# (the chain of the audit log as it is, one link per line), `data/engine/names/<n:06>.jsonl.gz` (under which names the
+# log has called the records of each table) and `manifest.json` the chain's tail (`audit_chain`); a file whose
+# chain does not check whole or does not end at that tail is `422 validation_failed`, rule `villa_damaged`. An earlier
+# file, without chain, opens and is chained then (`audit_sealed`). Rows of a screen with `keeping` bring `_frozen_at`
+# and `_retired_at` next to `created_at`.
+#
+# Added within v1 (tracking.yaml): the mode `data` brings, after the parts above and only when there is
+# any, the routes (`data/engine/tracking_routes/<n:06>.jsonl.gz`), their pauses and gaps (`data/engine/tracking_segments/…`)
+# and the off intervals (`data/engine/tracking_off/…`), counted as `engine.tracking_routes`, `engine.tracking_segments` and
+# `engine.tracking_off`; a row of a screen with `tracking` that came in as a point brings `_route`, the id of its route. Such
+# a file names in `motor_minimo` an engine that knows them. The period the owner accepted does not travel: opening and
+# restoring leave none, and it is asked again. A file without them opens as always.
+#
+# Every operation names `x-villapps-capability: villa` (the backups of an app, `backups`), which `GET /v1` announces
+# once the engine serves them. The
+# engine serves the mode `app` (no data) and, added within v1, the mode `data` (records of every capture screen as
+# `data/records/<table>/…` with ids, engine columns, decimals as text, dates `YYYY-MM-DD`, datetimes RFC 3339 UTC
+# with microseconds, multi-relations inside the row and null fields left out, the audit log as it is in
+# `data/engine/audit/…`, and the keyed creations (writes made with an `Idempotency-Key`) as they are in
+# `data/engine/creations/…`, and, added within v1, the keys of records deleted by hand that a load does not
+# bring back, as they are in `data/engine/load_omitted/…`). Added within v1: the own layer of an instance (license.yaml) travels in the
+# mode `data` as it is served, one line `{path, text}` per file under `own/` (each atom, its SQL or code, and the files an
+# own function reads), counted as `engine.own_layer`. Opened as a new app, the engine writes it to a folder of its own in
+# its home and the new instance has that own layer; restored over, the instance keeps its folder if it declares the same,
+# and otherwise gets a new folder the same way, with the previous one left as it is. Nothing of this machine travels: neither `engine.meta`, saved atom versions, grants,
+# people, groups, row rules, the one-time import, pending changes and their copies, nor anything of the engine
+# database or its secrets.
+#
+# Added within v1 (capability `files`): the files of the records travel in the mode `data`. After the
+# parts above come, only if some record has files or the owner set a logo, `data/engine/file_links/<n:06>.jsonl.gz` and
+# then `data/files/<sha256>`, each content exactly once, as it is, under its SHA-256 in lowercase hex. A line of
+# `file_links` is one file of one record: `id` (kept when opened), `content` (its sha256), `table`, `field`, `record`,
+# `position` (from 1), `name`, `seconds` (left out if none), `created_at` and `linked_at`; or a file the app keeps
+# without a record: `kept` (its place, e.g. `brand_logo`), `content` and `media_type`. Uploads nobody saved, removed
+# files and who uploaded do not travel. `conteos` then has `engine.files` (contents) and `engine.file_links` (lines). The
+# reader tells the type and makes the thumbnail again from the content; an entry whose hash is not its name is
+# `villa_entry_mismatch`, and a content nothing names, a line naming a content, field or record the file does not have, a
+# content its field does not take, or any other line that does not fit is `villa_damaged`: the whole file is refused, with
+# nothing touched. A file without them is as before. A backup is the same file, so all this holds for it. A .villa of
+# the earlier VillApps desktop app with file fields is still refused, naming the field (`villa_legacy_screen`).
+# Reading limits from then on: manifest.json 128 MiB, 500 000 entries (wider than the ones below, which an earlier engine
+# keeps) and each content 2047 MiB.
+# `openVilla` also reads a .villa of the earlier VillApps desktop app (a zip with `datos.dump`, plain or in
+# the VILLACIF envelope without `tipo: motor`): its database listing goes through the whitelist (anything outside it
+# is `422 validation_failed`, rule `villa_legacy_not_allowed`, with nothing touched) and the data of its `app`
+# tables is read from the dump's data blocks, never by running anything from the file.
+#
+# `state/owner.json` (added within v1, app-state.yaml): the owner's layouts and brand, in both modes and
+# absent when there is nothing, up to 16 MiB: `{layouts: [{screen, part, blocks, changed_at}], brand: {company, color,
+# second_color, logo (base64 or null), changed_at} | null}`. It is checked like what `setLayout`, `setBrand` and
+# `setBrandLogo` receive (a break is `villa_damaged`, with nothing created). Opening as new and restoring put it in
+# place; restoring over an app a file that does not have it keeps the app's own, and so does updating one (`update`).
+# `map` (added within v1, map.yaml), only when the owner decided something: `{provider, off, changed_at}`.
+# Never the provider's key nor who accepted. Restoring over an app a file without `map` (with or without the rest of the
+# owner's) keeps the app's own: a copy from before does not turn on a background the owner turned off.
+# `switches` (added within v1, switches.yaml), only when the owner has something off: what is off, as
+# `[{screen, piece, changed_at}]`, one row per screen (its name when it was turned off) and piece. A file without it opens
+# as new with everything on; restored over an app, it keeps the app's own, like `map`.
+# `ai_criteria` (added within v1, ai-steps.yaml), only when the owner wrote some rule: `[{step, criterion,
+# changed_at}]`, each step once, checked like what `setAiStepCriterion` receives. A file without it keeps the app's own,
+# as with `map`; one that has it replaces them all.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 400 bad_request:
+# type, villa_choice (an `as` the file does not offer); 403 permission_denied: villa_passphrase_person_only, denied
+# (the AI without the whole app granted), villa_reads_logged (the AI asking for the data of an app that
+# keeps records or notes its reads or prints); 403 audience_denied: owner_only (the AI confirming, listing or cancelling);
+# 404 not_found: villa_opening_unknown; 409 conflict: villa_app_exists, villa_uid_differs, villa_kind_differs,
+# villa_update_failed, villa_no_space (less than 1 GiB free while reading, loading or writing the backup before a
+# change: nothing kept, nothing changed), villa_needs_engine (while loading: a line of an engine part of the data, or
+# of the files, names a column or key this engine does not know; nothing changed), villa_app_has_errors, villa_pending_changes, villa_unclassified_table
+# (export with data), villa_into_not_empty, app_restoring (that app is already being restored; nothing changed, try again
+# when it ends), backup_passphrase_short (added within v1: export with data through the local AI door
+# when the backup passphrase kept in the engine is too short to encrypt with) and villa_app_changed (something was saved in the app after what would be lost was counted;
+# nothing was changed and what was kept ready stays); 413 payload_too_large: villa_too_large (a reading limit:
+# villa.json 64 KiB, manifest.json 32 MiB, 100 000 entries, a data part 64 MiB uncompressed or 100 000 records, the
+# photo 5000 files or 256 MiB); 422 validation_failed: villa_format_newer, villa_needs_engine (the
+# file's oldest engine is newer than this one), villa_passphrase_short,
+# villa_passphrase_required, villa_wrong_passphrase, villa_tampered, villa_damaged, villa_unexpected_entry and
+# villa_entry_mismatch (`field` names the entry), villa_refused, villa_no_base, villa_relation_missing,
+# villa_photo_invalid, villa_legacy_not_allowed, villa_legacy_unreadable, villa_legacy_unmatched (a table or column
+# of the earlier app's file with data that the app does not have, named), villa_legacy_shape, villa_legacy_screen, villa_into_app,
+# villa_into_unmatched (added within v1: `as: into` with a file of this version, the tables and fields it brings that the
+# app does not have with the same name and type, named),
+# and the photo rules of server.yaml (system_photo_invalid,
+# system_photo_hash_mismatch); 500 internal_error: backup_passphrase_unreadable (added within v1: export
+# with data through the local AI door when the backup passphrase kept in the engine cannot be read). Every refusal of `openVilla` leaves nothing written.
+paths:
+  /v1/apps/{app}/villa:
+    post:
+      tags: [villa]
+      operationId: exportVilla
+      summary: Export an app as a .villa
+      description: |
+        The file streams in the body of the response (`application/octet-stream`, `Content-Disposition: attachment`),
+        encrypted when the person gave `VillApps-Villa-Passphrase`. Everything that can be checked is checked before
+        the stream starts; an error midway cuts the stream and the file stays without `manifest.json`, which no reader
+        accepts. A free app's photo carries `system` = the app id and `version` = `0.0.0+g<first 12 of the commit>`
+        (or `0.0.0` without git), `app/` and `base/` as git follows them (or the whole folder without git) and `dist/`
+        from the published page when there is one; an instance's photo is its installed version. `villa.json` says
+        the app's `uid` (`engine.meta['app_uid']`, a uuid v4 created when the app is provisioned or, if missing, when
+        it loads), the commit of the app's folder (`origen.commit`) and the SHA-256 of `base/manifest.json`. The `ai`
+        audience exports only with the whole app granted and no denial (`403 permission_denied`, rule `denied`).
+        Added within v1 (capability `production`): the photo of an app in production is the one it runs
+        from, not its folder, and `villa.json` says so (`production`). The files loads read (`app/data/`) are data and
+        not part of that photo: the ones in the folder at that moment travel with it.
+
+        Added within v1: mode `data` is refused to the `ai` audience (`403 permission_denied`, rule
+        `villa_reads_logged`) when a screen of the app declares `keeping` or its audit log already holds entries `read`,
+        `print`, `retire`, `purge`, `log_changed`, `audit_tampered`, `audit_anchor_reset` or an `audit_restored` unless its `after`
+        holds only `@seq` and `@hash` (so it also counts when `after` is missing, not an object or carries any other key): the file
+        would deliver every record, the retired ones too, without an entry, and the entries the AI never sees.
+        Mode `app`, and the person's exports, are as before.
+
+        Added within v1: through the local AI door of a server (server.yaml, capability `ai-door`)
+        mode `data` is encrypted with the backup passphrase kept in the engine, and the AI has no way to ask for it in
+        clear. Without a passphrase kept, and always in mode `app`, it goes out in clear. The header
+        `VillApps-Villa-Encrypted` says which. A kept passphrase that cannot be read is `500 internal_error`, rule
+        `backup_passphrase_unreadable`, and one too short to encrypt with is `409 conflict`, rule
+        `backup_passphrase_short`: nothing goes out. Through any other door the file and its headers are as before.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: villa
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/VillaPassphrase'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              additionalProperties: false
+              properties:
+                mode:
+                  type: string
+                  enum: [app, data]
+                  description: |
+                    `app`: the app alone, without data. `data` (added within v1): with its records and its audit log,
+                    from one read-only snapshot (the counts in `villa.json` are those of the same snapshot), built part
+                    by part on disk; refused while the app has files with errors or pending changes.
+      responses:
+        '200':
+          description: The .villa.
+          headers:
+            VillApps-Villa-Encrypted:
+              description: |
+                Added within v1. Only through the local AI door: what the file is encrypted with,
+                the engine's backup passphrase or nothing.
+              schema:
+                type: string
+                enum: [backup-passphrase, none]
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/BackupPassphraseUnreadable'
+  /v1/villa/open:
+    post:
+      tags: [villa]
+      operationId: openVilla
+      summary: Read a .villa and keep it ready to open
+      description: |
+        The file streams in the body (`application/octet-stream`), with no size limit other than the reading limits
+        and the disk watchdog. The engine checks all of it (envelope, every hash against `manifest.json`, the closed
+        list of entries, the photo against its manifest and against `villa.json`) and keeps it ready under a token,
+        in memory (a restart drops it; at most 8 at a time, the oldest dropped first). It answers what the file is,
+        which app it would go to and what can be done: `update` (mode app) or `restore` (mode data) when this engine
+        has an app with the same `uid`, `new` always and, for a .villa of the earlier desktop app with an empty app of this engine
+        whose tables and fields match by name, `into` (its candidates in `targets`). Added within v1: a file of this
+        version in mode data without a license also offers `into` when an app or instance of this engine has no records
+        and its screens have every table and field the file brings, with the same name and type (it may have more);
+        `targets` lists them, never the app with the file's `uid` (for it, `restore`), and is there for every such file,
+        empty when none fits. A licensed file never offers `into`. `pending` lists what would wait
+        for confirmation after an update or a restore (screens and fields the app has and the file does not). Nothing
+        changes until `confirmVilla`. Added within v1: an encrypted file without `VillApps-Villa-Passphrase` (what a
+        double click sends) is kept as it came, `locked: true`, with only what its envelope header says in clear (app
+        id and name, machine, date) and no choices; the person writes the passphrase on the engine's screen
+        (`unlockVilla`).
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: villa
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/VillaPassphrase'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Ready to open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/VillaOpening'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          description: A reading limit (rule villa_too_large); nothing kept.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/villa/open/confirm:
+    post:
+      tags: [villa]
+      operationId: confirmVilla
+      summary: Open a .villa kept ready, as an update or as a new app
+      description: |
+        Only the person confirms (the `ai` audience never does). `as: new` opens the file as a new app with a new
+        `uid`: a free app goes to `<home>/data/apps/<app>/`, approved with nothing granted to the AI (`app` gives
+        another id; its `app/app.json` then says it); an instance installs its photo in the systems store of
+        server.yaml and is created. A taken id is `409 conflict`, rule `villa_app_exists`. `as: update` needs the app
+        with the file's id and the same `uid` (`409 conflict`, rule `villa_uid_differs`) and of the same kind
+        (`villa_kind_differs`): a free app's `app/` is replaced from the photo (the previous one is kept under
+        `<home>/data/villa/replaced/`) and the usual reload applies what was added and sends what was removed to the
+        pending changes; `base/` is not rewritten, only compared (`base_differs`). An instance moves to the photo's
+        version like `updateSystem` does for one instance. An app with records gets a backup first, at
+        `<home>/data/backups/<app>/antes-<YYYYMMDD-HHMMSS>Z.villa` (with data; without space for it nothing changes,
+        rule `villa_no_space`). Added within v1: with a file in mode data, `as: new` loads its records and its log
+        into a separate database, validates it whole (types, relations, counts against `villa.json`, hashes) and
+        only then makes it the app's; `as: restore` does the same over the app with the same `uid`, keeping this
+        machine's `uid`, people, groups, grants and row rules, after the backup; only that app stops answering, from just
+        before that backup, and, if the reload fails, it goes back to its database and folder. An instance of a system in mode
+        data installs its photo in the systems store too: `as: new` creates an instance of that version on the loaded
+        database; `as: restore` needs an instance of the same system (`villa_kind_differs`) and, if the photo is of
+        another version, moves it to that version (and back if the reload fails). With a .villa of the earlier desktop app, `as: new`
+        translates its screens and `as: into` loads its data into the
+        empty app `app`, keeping ids and dates; `created_by` and `updated_by` are `owner`. Added within v1: with a file of
+        this version in mode data, `as: into` loads its records, log, keyed creations, record files and what the owner
+        decided (as `as: restore` does: a separate database validated whole, then made the app's) into the empty app
+        `app`, keeping ids, dates and authors as they came, and answers `loaded`; the app keeps this machine's `uid`,
+        people, groups, grants and row rules, its folder or photo and its version, with no backup first (it is empty).
+        The file's log replaces the app's own (its entries from before the load, such as creating it and its grants,
+        are not kept; the grants themselves stay) and ends in `audit_restored` (holding only `@seq` and `@hash`) and
+        `villa_opened`. Refused, with nothing
+        changed: `app` missing (`villa_into_app`), an app with records (`villa_into_not_empty`), one lacking a table or
+        field the file brings (`422 validation_failed`, rule `villa_into_unmatched`, which names them), the app with the
+        file's `uid` or a licensed file (`villa_choice`). What was kept ready is deleted whatever happens.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: villa
+      x-villapps-ai:
+        path: decide
+        family: villa
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opening, as]
+              additionalProperties: false
+              properties:
+                opening:
+                  type: string
+                  pattern: '^[0-9a-f]{32}$'
+                as:
+                  type: string
+                  enum: [update, new, restore, into]
+                app:
+                  type: string
+                  pattern: '^[a-z][a-z0-9_]{0,39}$'
+                  description: "`as: new`: the id the new app takes (by default, the file's). `as: into`: the app that receives the data."
+                accept_loss:
+                  type: boolean
+                  description: "Added within v1. `as: restore` only: the person read `loses` and goes on. Without it, when something protected would be lost, `409 conflict`, rule `protected_records_lost`, and what was kept ready stays. It accepts what was said (`loses`, or the last refusal): if a record, a protection or the chain that was not said would be lost now, or, when the confirmation arrives ten minutes after it was said or later, more audit entries, it is refused again with the new numbers."
+                accept_tampered:
+                  type: boolean
+                  description: "Added within v1. Files in mode data: the person read that the file's log does not match its chain (it was altered before the file was written; everything else in the file is whole) and opens it anyway: the app opens in `tampered` (keeping.yaml), its log gets an entry `audit_tampered` and the answer says `log_tampered`. Without it, `409 conflict`, rule `villa_log_tampered`, and what was kept ready stays. A damaged file is `villa_damaged` with or without it."
+      responses:
+        '200':
+          description: Opened.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, result]
+                properties:
+                  app:
+                    type: string
+                  result:
+                    type: string
+                    enum: [created, updated, restored, loaded]
+                  uid:
+                    type: string
+                  folder:
+                    type: string
+                  system:
+                    type: string
+                  version:
+                    type: string
+                  base_differs:
+                    type: boolean
+                  log_tampered:
+                    type: boolean
+                    description: "Added within v1. true when it opened with `accept_tampered` an altered log; absent otherwise."
+                  pending:
+                    type: integer
+                    description: Pending changes of the app after the update.
+                  counts:
+                    type: object
+                    additionalProperties: {type: integer}
+                  backup:
+                    type: [string, 'null']
+                    description: The backup taken before the change, if the app had records.
+                  source:
+                    type: string
+                    enum: [legacy]
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/villa/open/unlock:
+    post:
+      tags: [villa]
+      operationId: unlockVilla
+      summary: Give the passphrase of a locked .villa
+      description: |
+        Added within v1. The person writes on the engine's screen the passphrase of a file kept `locked` (encrypted,
+        sent without its passphrase) in `VillApps-Villa-Passphrase`; the file is then read and checked as `openVilla`
+        does and the answer is the new opening, under another token. A wrong or missing passphrase keeps the locked
+        one for another try (rules `villa_wrong_passphrase`, `villa_passphrase_required`); any other refusal drops
+        it. A token that is not a locked opening is `404
+        not_found`, rule `villa_opening_unknown`. The AI never gives the passphrase: `403 audience_denied`. Confirming
+        a locked opening is `409 conflict`, rule `villa_opening_locked`, and keeps it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: villa
+      x-villapps-ai:
+        path: decide
+        family: villa
+        class: [secret]
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/VillaPassphrase'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opening]
+              additionalProperties: false
+              properties:
+                opening:
+                  type: string
+                  pattern: '^[0-9a-f]{32}$'
+      responses:
+        '200':
+          description: Read and ready to open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/VillaOpening'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          description: A reading limit (rule villa_too_large); nothing kept.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/villa/openings:
+    get:
+      tags: [villa]
+      operationId: listVillaOpenings
+      summary: What is kept ready to open
+      description: |
+        Added within v1. The engine's home screen shows each file kept ready (what it is, the choices and what would
+        wait for confirmation) for the person to confirm or cancel. The `ai` audience does not read it.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: villa
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The openings, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [openings]
+                properties:
+                  openings:
+                    type: array
+                    items:
+                      $ref: '#/schemas/VillaOpening'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/villa/open/cancel:
+    post:
+      tags: [villa]
+      operationId: cancelVilla
+      summary: Drop a .villa kept ready
+      description: Added within v1. The person drops what was kept ready; nothing else changes.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: villa
+      x-villapps-ai:
+        path: decide
+        family: villa
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opening]
+              additionalProperties: false
+              properties:
+                opening:
+                  type: string
+                  pattern: '^[0-9a-f]{32}$'
+      responses:
+        '200':
+          description: Dropped.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opening, result]
+                properties:
+                  opening:
+                    type: string
+                  result:
+                    type: string
+                    enum: [cancelled]
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/backups:
+    get:
+      tags: [villa]
+      operationId: listAppBackups
+      summary: The backups of an app
+      description: |
+        Added within v1. Newest first: the daily ones of the backup folder
+        (`<folder>/<app>/<app>-YYYYMMDD-HHMMSSZ.villa`, `kind: daily`, encrypted with the backup passphrase) and the
+        ones written before a change that drops data (`<home>/data/backups/<app>/antes-….villa`, `kind:
+        before_change`, kept 30 days; encrypted when there is a backup passphrase, otherwise plain with the engine
+        folder's permissions). Only names with exactly these shapes are listed. No path of this machine is returned.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The backups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, backups]
+                properties:
+                  app:
+                    type: string
+                  backups:
+                    type: array
+                    items:
+                      $ref: '#/schemas/AppBackup'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [villa]
+      operationId: createAppBackup
+      summary: Back up an app now
+      description: |
+        Added within v1. Writes a daily backup of the app now, in the backup folder of the plan (`PUT
+        /v1/admin/backups/plan`), encrypted with the backup passphrase, and prunes: the first backup of each of the 7
+        newest days stays, and the newest of all, so backups asked for by hand never push out those of earlier days. It
+        is not the day's attempt (the next daily backup of the other apps is not delayed). No body (or `{}`).
+        Without a plan with a folder, `409 conflict`, rule `backup_not_set_up`; without the passphrase,
+        `backup_no_passphrase`; with one saved that cannot be read now, `500`, rule `backup_passphrase_unreadable`
+        (nothing is written, never in clear); with the folder missing (a disk that is not connected: it is never created here),
+        `backup_folder_missing`; with less than the database size plus 1 GiB free, `villa_no_space`. An instance of a
+        system is backed up like any app.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: Written.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backup]
+                properties:
+                  backup:
+                    $ref: '#/schemas/AppBackup'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/backups/{backup}/restore:
+    post:
+      tags: [villa]
+      operationId: restoreAppBackup
+      summary: Restore a backup of the list
+      description: |
+        Added within v1. `as: over` puts the app back at that point on top of itself: first a backup of what
+        it overwrites (`before_change`; with no space for it nothing changes, `villa_no_space`), then the backup's
+        database with this machine's people, groups, grants and row rules (and the group roles still linked), its
+        `app/` and a reread; the audit log ends with `backup_restored`. `as: new` opens it as a new app with the id
+        `app` (required while the app exists, `villa_app_exists`): its people are not copied and are linked again; its
+        audit log ends with `backup_restored`. The backup passphrase saved on this engine opens an encrypted backup; a
+        person may give another one in `VillApps-Villa-Passphrase` (one written with an earlier passphrase). The
+        person decides: the AI gets `403 audience_denied`, rule `owner_only`, when it calls it directly; it prepares it in the approvals (`prepareAct`) and the owner approves it. `{backup}` is a name from
+        `listAppBackups`; any other is `404 not_found`, rule `backup_unknown`.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: backups
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        title:
+          es: 'Restaurar un respaldo de una app'
+          en: 'Restore an app backup'
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - name: backup
+          in: path
+          required: true
+          description: The backup's name, as listAppBackups gives it.
+          schema:
+            type: string
+            maxLength: 128
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/VillaPassphrase'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [as]
+              additionalProperties: false
+              properties:
+                as:
+                  type: string
+                  enum: [over, new]
+                app:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+                accept_loss:
+                  type: boolean
+                  description: "Added within v1. `as: over` only: the person read what is lost and goes on. Without it, when something protected would be lost, `409 conflict`, rule `protected_records_lost`, whose message says how many records and audit entries, what is protected less and whether the file brings no audit chain; nothing changes. It accepts what the last refusal said: sent before any refusal, or when more would be lost now (as in confirmVilla), it is refused with the numbers."
+                accept_tampered:
+                  type: boolean
+                  description: "Added within v1. As in confirmVilla: the person restores a backup whose log was altered before it was written. Without it, `409 conflict`, rule `villa_log_tampered`; nothing changes."
+      responses:
+        '200':
+          description: Restored (the same answer as confirming a .villa, plus `restored_from`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, result, restored_from]
+                properties:
+                  app:
+                    type: string
+                  result:
+                    type: string
+                    enum: [restored, created]
+                  restored_from:
+                    type: string
+                  backup:
+                    type: string
+                    description: With `as over`, the backup written before (a path of this machine).
+                  log_tampered:
+                    type: boolean
+                    description: "Added within v1. true when it opened with `accept_tampered` an altered log; absent otherwise."
+                  counts:
+                    type: object
+                    additionalProperties: {type: integer}
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+parameters:
+  VillaPassphrase:
+    name: VillApps-Villa-Passphrase
+    in: header
+    required: false
+    description: The file's passphrase (UTF-8, at least 12 characters after NFKC). Only a person gives it.
+    schema:
+      type: string
+      minLength: 12
+      maxLength: 1024
+responses:
+  BackupPassphraseUnreadable:
+    description: internal_error - through the local AI door, the backup passphrase kept in the engine cannot be read (rule backup_passphrase_unreadable). Nothing went out.
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+schemas:
+  AppBackup:
+    type: object
+    required: [backup, kind, at, size, encrypted]
+    properties:
+      backup:
+        type: string
+        description: Its name, for restoreAppBackup.
+      kind:
+        type: string
+        enum: [daily, before_change]
+      at:
+        type: string
+        format: date-time
+      size:
+        type: integer
+        minimum: 0
+      encrypted:
+        type: boolean
+  VillaOpening:
+    type: object
+    required: [opening, villa, choices]
+    description: |
+      `source` is `engine` (a new .villa: `villa` and `target` as below, and `targets` in mode data without a license,
+      added within v1) or `legacy` (a .villa of the earlier desktop app: `villa`
+      carries `mode`, `app.id` (the suggested id), `app.title` and `encrypted`, plus `screens` and `targets`). With
+      `locked: true` (encrypted, waiting for its passphrase) `villa` carries only what the envelope header says in
+      clear, unchecked: `app.id`, `app.title` (its name), `machine`, `written_at` and `encrypted`; `choices` is empty.
+    properties:
+      locked:
+        type: boolean
+      source:
+        type: string
+        enum: [engine, legacy]
+      counts:
+        type: object
+        additionalProperties: {type: integer}
+        description: |
+          Records per table (`app.<table>`), `engine.audit`, `engine.creations`, with an own layer its files
+          (`engine.own_layer`) and, when there is any, `engine.load_omitted` (added within v1) and the routes (`engine.tracking_routes`,
+          `engine.tracking_segments`, `engine.tracking_off`, added within v1); empty in mode app.
+      pending:
+        type: array
+        items: {type: string}
+      loses:
+        description: Added within v1. What `as restore` would lose of what the live app protects (records, protection, audit log); absent when nothing.
+        $ref: './keeping.yaml#/schemas/ProtectedLoss'
+      screens:
+        type: array
+        items: {type: string}
+      targets:
+        type: array
+        items: {type: string}
+      opening:
+        type: string
+        pattern: '^[0-9a-f]{32}$'
+      villa:
+        type: object
+        required: [app, encrypted]
+        description: "`mode` is there unless `locked`."
+        properties:
+          machine:
+            type: string
+          mode:
+            type: string
+            enum: [app, data]
+          app:
+            type: object
+            required: [id, title]
+            properties:
+              id:
+                type: string
+              uid:
+                type: string
+              title: {}
+              language:
+                type: string
+              api_version:
+                type: string
+          system:
+            type: [string, 'null']
+          version:
+            type: string
+          engine:
+            type: string
+          engine_minimum:
+            type: string
+          template_version:
+            type: string
+          origin:
+            type: object
+            required: [commit, base_sha256]
+            properties:
+              commit:
+                type: [string, 'null']
+              base_sha256:
+                type: string
+          written_at:
+            type: string
+            format: date-time
+          encrypted:
+            type: boolean
+      target:
+        type: object
+        required: [app, exists, same_uid]
+        properties:
+          app:
+            type: string
+          exists:
+            type: boolean
+          same_uid:
+            type: boolean
+      choices:
+        type: array
+        items:
+          type: string
+          enum: [update, new, restore, into]

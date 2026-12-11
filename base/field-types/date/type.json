@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.date",
+  "title": { "es": "Fecha", "en": "Date" },
+  "description": { "es": "Un día del calendario (AAAA-MM-DD).", "en": "A calendar day (YYYY-MM-DD)." },
+  "base": "date"
+}

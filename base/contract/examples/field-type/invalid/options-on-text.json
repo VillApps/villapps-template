@@ -1,0 +1,9 @@
+{
+  "kind": "field-type",
+  "id": "app.email",
+  "title": "Email",
+  "base": "text",
+  "options": [
+    "a@b.c"
+  ]
+}

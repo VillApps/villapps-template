@@ -1,0 +1,53 @@
+{
+  "kind": "menu",
+  "id": "app.main",
+  "entries": [
+    {
+      "label": "Gastos",
+      "screen": "app.gastos"
+    }
+  ],
+  "home": {
+    "accesses": [
+      {
+        "screen": "app.p0"
+      },
+      {
+        "screen": "app.p1"
+      },
+      {
+        "screen": "app.p2"
+      },
+      {
+        "screen": "app.p3"
+      },
+      {
+        "screen": "app.p4"
+      },
+      {
+        "screen": "app.p5"
+      },
+      {
+        "screen": "app.p6"
+      },
+      {
+        "screen": "app.p7"
+      },
+      {
+        "screen": "app.p8"
+      },
+      {
+        "screen": "app.p9"
+      },
+      {
+        "screen": "app.p10"
+      },
+      {
+        "screen": "app.p11"
+      },
+      {
+        "screen": "app.p12"
+      }
+    ]
+  }
+}

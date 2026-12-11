@@ -1,0 +1,36 @@
+{
+  "kind": "screen",
+  "id": "app.equipos",
+  "title": "Equipos",
+  "table": "equipos",
+  "fields": [
+    {
+      "name": "codigo",
+      "label": "Código",
+      "type": "code",
+      "required": true
+    },
+    {
+      "name": "nombre",
+      "label": "Nombre",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "list": {
+    "columns": [
+      "nombre"
+    ]
+  },
+  "layout": {
+    "form": [
+      {
+        "block": "nombre",
+        "x": 12,
+        "y": 0,
+        "width": 4,
+        "height": 2
+      }
+    ]
+  }
+}

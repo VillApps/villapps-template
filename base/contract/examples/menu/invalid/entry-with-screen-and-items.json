@@ -1,0 +1,16 @@
+{
+  "kind": "menu",
+  "id": "app.main",
+  "entries": [
+    {
+      "label": "Captura",
+      "screen": "app.tareas",
+      "items": [
+        {
+          "label": "Tareas",
+          "screen": "app.tareas"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.audio",
+  "title": { "es": "Audio", "en": "Audio" },
+  "description": { "es": "Un audio, grabado o elegido.", "en": "An audio, recorded or chosen." },
+  "base": "audio"
+}

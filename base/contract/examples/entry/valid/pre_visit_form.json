@@ -1,0 +1,16 @@
+{
+  "$schema": "../../base/schemas/entry.schema.json",
+  "kind": "entry",
+  "id": "app.preconsulta",
+  "title": { "es": "Antes de tu cita", "en": "Before your appointment" },
+  "description": "Lo que la persona cuenta antes de su cita.",
+  "mode": "form",
+  "screen": "app.preconsultas",
+  "writes": "update",
+  "fields": ["motivo", "alergias", "fecha_nacimiento"],
+  "intro": { "es": "Cuéntanos cómo te sientes. Solo lo lee tu médico.", "en": "Tell us how you feel. Only your doctor reads it." },
+  "expires": "48h",
+  "uses": 1,
+  "limit_per_hour": 10,
+  "suggested_grants": [{ "group": "ai", "atom": "entry:app.preconsulta", "effect": "grant" }]
+}

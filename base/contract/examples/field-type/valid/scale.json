@@ -1,0 +1,10 @@
+{
+  "kind": "field-type",
+  "id": "app.bascula",
+  "title": "Scale",
+  "base": "serial",
+  "transport": "usb",
+  "mode": "read",
+  "format": "number",
+  "unit": "kg"
+}

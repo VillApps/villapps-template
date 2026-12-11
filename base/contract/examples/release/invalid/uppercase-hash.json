@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "version": "0.2.0",
+  "postgres_major": 17,
+  "min_from": "0.1.0",
+  "min_rollback": "0.1.0",
+  "one_way": false,
+  "targets": {
+    "aarch64-apple-darwin": {
+      "file": "villapps-engine-0.2.0-aarch64-apple-darwin.tar.gz",
+      "bytes": 48213004,
+      "sha256": "3F1A0C9D2B7E4F5A6B8C9D0E1F2A3B4C5D6E7F8091A2B3C4D5E6F708192A3B4C"
+    }
+  }
+}

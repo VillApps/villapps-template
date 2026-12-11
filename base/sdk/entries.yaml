@@ -1,0 +1,621 @@
+# VillApps engine contract v1: entries from the internet (links that write one kind of record without entering the app).
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml, server.yaml, ai-steps.yaml, functions.yaml and
+# notices.yaml, which reference every path, parameter and schema below with `$ref: './entries.yaml#/...'`. It is not a
+# second contract: Redocly lints and bundles the files as one, and every rule of openapi.yaml (audiences, authority,
+# errors, versioning) applies here. Everything here was added within v1;
+# nothing earlier was renamed, removed or narrowed. Each operation names in `x-villapps-capability` the capability
+# `GET /v1` announces once the engine serves it: `entries`.
+#
+# What an entry is. An `entry` atom (`schemas/entry.schema.json`, `app/entries/<name>.json`) declares what may be
+# written from outside: `mode: form` (a page in the browser with the declared fields, for someone without an account)
+# or `mode: hook` (a signed notice from a service), one capture screen, whether it creates a record or changes one
+# (`writes`, a hook only creates) and the exact fields. Nothing of the app is read through an entry: neither the page
+# nor the answer ever carries a value kept in the app. Only `text`, `choice`, `integer`, `decimal`, `date`, `datetime`
+# and `boolean` fields may be declared (`entry_field_not_allowed`), an entry that creates declares every required field
+# without a default (`entry_missing_required`), and the screen must allow the write (`unknown_reference`).
+#
+# Links. Each link is for one entry (and, when it changes a record, for that record), with an end date, a number of
+# uses and a limit per hour; the atom gives the defaults. Its address is `<account server>/e/<link id>`; a form's adds
+# after `#` the link's public key, which the browser never sends to any server. The engine makes a key pair per link
+# and keeps the private half with its own secrets; the account server keeps what was sent, sealed to that key, until
+# the engine collects it, and cannot read it. A link's key, its secret and the values sent are never answered by any
+# operation, nor written to a log or to the audit log of a refusal.
+#
+# Where they work. Only an engine in server mode with an account (a computer that is always there to collect):
+# otherwise making a link is `409 conflict`, rule `entries_need_server` or `account_required`. The other operations work
+# anywhere, so links can always be seen and revoked, also while the photo of an app in production is damaged or cannot be
+# read (by the owner: what each group may do comes from the photo).
+#
+# Who makes them. The owner, for any entry; a person, or the app's page, only for a `form` entry they were granted
+# (`entry:<id>`, or the whole app) and only if they could do that same write themselves: the create or edit action of
+# the screen, every declared field visible and editable and, for a record, that record visible and editable under their
+# row rules. What is sent is written without row rules, so a group with one on that table makes no link that creates
+# records there, nor one that writes a field the rule looks at (`entry_row_rule`). The links and the secret of a `hook`
+# are only the owner's, not those of a guest who administers the app. The AI reads the entries and their links (`listEntries`, `listEntryLinks`) and
+# prepares making or revoking a link and typing a secret in the approvals (`prepareAct`); it never calls those directly
+# (`403 audience_denied`), and no MCP tool makes or revokes a link. The owner's own app page acts with the `ai` group's grants, as
+# everywhere. On the app page each one sees and revokes only the links they made there; on an engine screen, also the
+# others they made, and the owner (and whoever administers the app) all of them.
+#
+# What a link is bound to. When it is made, a link is bound to its entry's table, what it does there (create or change)
+# and the declared fields: whatever the entry comes to declare later is not written through an older link. On every
+# envelope, and from time to time, the engine looks at it again and, if it no longer holds, revokes it with its reason
+# (`EntryRevocationReason`, also the rule of its `entry_link_revoked` in the audit log): the entry now writes somewhere
+# else or in another way, or a form no longer asks for a field; whoever made it could no longer make it; or another
+# installation registered it, or the account server no longer has it (this computer was removed from its account).
+#
+# In a licensed instance (license.yaml) the license only pauses a link, never revokes it: what is sent through it waits with
+# the account server until the license allows it, 30 days at most. Added within v1: a link says it is paused,
+# why (`EntryLink.paused`, `EntryPauseReason`) and what waits (`waiting`, `waiting_since`); `state` and `url` do not change.
+#
+# What is written. The engine writes with a database role that may only insert (or update) the declared columns and
+# read nothing. Each envelope is written at most once; a hook's same body through the same link, too. The record's
+# `created_by` is `entry:<entry id>` and the audit log says `group: entry`, `via: entry` and the entry's id
+# (`AuditEntry.actor.entry`); on an update `before` is null. A refused envelope leaves the link's count and its last
+# reason (`EntryRejectionReason`), and one summary in the audit log (`entry_rejected`), never values. What cannot be
+# written now but might be later (the entry is missing or invalid, its signing secret was not typed, the database could
+# not take it) waits with the account server: it is written as soon as it can be, and refused with its reason 24 hours
+# after the engine first saw it.
+#
+# Rules used here: conflict 409: entries_need_server, account_required and entry_links_full (500 links that are
+# still open in one app), record_frozen (a link of a frozen record, keeping.yaml; one that freezes later refuses what
+# arrives with that reason, and a retired one is record_missing); atom_unavailable 409 (the entry's file is invalid and never had a valid version, as any atom);
+# validation_failed 422:
+# entry_record_required (an entry that changes a record, without `record`), entry_record_not_allowed (`record` on one
+# that creates), entry_uses_not_allowed (`uses` of a hook), max (`uses` or `expires_in` above what the entry allows) and
+# pattern; permission_denied 403: owner_only (a link or the secret of a `hook`), entry_row_rule and the grant rules of
+# records; not_found 404: entry_unknown and
+# entry_link_unknown (also a link the caller does not see), and the record as records answer it; service_rejected and
+# service_unreachable as in people.yaml. File rules: entry_field_not_allowed and entry_missing_required.
+paths:
+  /v1/apps/{app}/entries:
+    get:
+      tags: [entries]
+      operationId: listEntries
+      summary: The app's entries from the internet with their links
+      description: |
+        Every entry of the app, valid or not, with whether its signing secret was typed (`hook`) and its links, newest
+        first (those that ended stay 31 days). An entry whose file is gone (or now has another id that does not keep the
+        old one as an alias) and that still has links is listed too, last, as `removed`, so its links can be seen and
+        revoked. `server_mode` and `account` say whether this engine can open links. Owner
+        on an engine screen. The texts (`title`, `description`) are the app's and are shown as text only.
+      x-villapps-audience: [person-trusted, test, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: see
+        secret_out:
+          - "/entries/*/links/*/url"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/EntryList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/entries/available:
+    get:
+      tags: [entries]
+      operationId: listAvailableEntries
+      summary: The entries the caller may make a link for
+      description: |
+        For the app's page: the valid `form` entries the caller was granted and whose write they could do themselves
+        (see "Who makes them"; the record, when there is one, is checked when the link is made). Empty when this engine
+        cannot open links.
+      x-villapps-audience: [person, test, ai]
+      x-villapps-authority: [owner, admins, group, ai]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The entries, possibly none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AvailableEntryList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/entries/{entry}/links:
+    get:
+      tags: [entries]
+      operationId: listEntryLinks
+      summary: The links of an entry
+      description: |
+        Newest first; `record` leaves only the ones of that record. On an engine screen the owner (and whoever
+        administers the app) sees every link, and anyone else the ones they made; on the app page, each one sees only the
+        ones they made there. Those of a `hook`, only the owner.
+      x-villapps-audience: [person, person-trusted, test, ai]
+      x-villapps-authority: [owner, admins, group, ai]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: see
+        secret_out:
+          - "/links/*/url"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Entry'
+        - $ref: '#/parameters/Record'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The links, possibly none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/EntryLinkList'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [entries]
+      operationId: createEntryLink
+      summary: Make a link of an entry
+      description: |
+        Makes a link and registers it with the account server; answers it `live` with its address. If the account
+        server does not accept it (`service_rejected`) or could not be reached (`service_unreachable`), there is no link.
+        `expires_in` and `uses` only lower what the entry declares. A `hook` link is the owner's, from an engine screen
+        (`owner_only`), and may be made before its signing secret is typed, because the service usually asks for the
+        address first; its notices wait until then (see "What is written"). It takes no `uses` (`entry_uses_not_allowed`):
+        anyone could spend them with unsigned notices. Audited (`entry_link_created`), also when it is denied.
+      x-villapps-audience: [person, person-trusted, test]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: prepare
+        secret_out:
+          - "/url"
+        title:
+          es: "Hacer un enlace de una entrada de internet"
+          en: "Make a link of an entry from the internet"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Entry'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/CreateEntryLinkRequest'
+      responses:
+        '201':
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/EntryLink'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/entry-links/{link}:
+    delete:
+      tags: [entries]
+      operationId: revokeEntryLink
+      summary: Revoke a link
+      description: |
+        From now on nothing more is written through it, also what was already sent and not collected; the account server
+        is told as soon as it can be reached. Each one revokes the links they see (`listEntryLinks`). One that expired
+        can still be revoked, for what was sent in time and not collected; revoking one that was used up or already
+        revoked changes nothing. No body. Answers the link. Audited
+        (`entry_link_revoked`).
+      x-villapps-audience: [person, person-trusted, test]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Revocar un enlace de una entrada"
+          en: "Revoke a link of an entry"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Link'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The link, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/EntryLink'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/entries/{entry}/secret:
+    put:
+      tags: [entries]
+      operationId: setEntrySecret
+      summary: Type the signing secret of a hook
+      description: |
+        The secret the service gives to check its notices. The owner's act on an engine screen: never the app page, and the AI prepares
+        it in the approvals (`prepareAct`) for the owner to approve; the secret itself is typed by the owner. It is kept with the engine's secrets, replaces the one before and never comes back. A `form` entry has
+        none (`404 not_found`, rule `entry_unknown`). It follows the entry when its id changes and the old one stays as an
+        alias. Answers the entry as `listEntries` lists it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [value]
+        title:
+          es: "Escribir el secreto de firma de un hook"
+          en: "Type the signing secret of a hook"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Entry'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/EntrySecretValue'
+      responses:
+        '200':
+          description: The entry, with its secret typed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Entry'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    delete:
+      tags: [entries]
+      operationId: deleteEntrySecret
+      summary: Remove the signing secret of a hook
+      description: |
+        Its notices wait until it is typed again (see "What is written"). Also when there was none. No body. Answers the
+        entry as `listEntries` lists it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: entries
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: "Quitar el secreto de firma de un hook"
+          en: "Remove the signing secret of a hook"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Entry'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The entry, without its secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Entry'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  Entry:
+    name: entry
+    in: path
+    required: true
+    description: Entry atom id, e.g. app.preconsulta (or one of its aliases).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/atomId'
+  Link:
+    name: link
+    in: path
+    required: true
+    description: Link id.
+    schema:
+      $ref: '#/schemas/EntryLinkId'
+  Record:
+    name: record
+    in: query
+    required: false
+    description: Only the links of this record.
+    schema:
+      $ref: './openapi.yaml#/components/schemas/RecordId'
+schemas:
+  EntryLinkId:
+    type: string
+    pattern: '^[a-z2-7]{26}$'
+  EntryMode:
+    enum: [form, hook]
+  EntryWrites:
+    enum: [create, update]
+  EntryState:
+    description: |
+      ready, or missing_secret (a hook whose signing secret was not typed: its notices wait), or invalid (its file
+      is invalid and never had a valid version, see `errors`), or removed (no file has that id any more; only its links
+      are left, and what is sent through them waits).
+    enum: [ready, missing_secret, invalid, removed]
+  EntryLinkState:
+    description: |
+      pending (not registered with the account server yet), live, used (as many were received as its uses, written or
+      not), expired or revoked. The first that holds of revoked, expired, used, pending, live.
+    enum: [pending, live, used, expired, revoked]
+  EntryRevocationReason:
+    description: |
+      Why the engine itself revoked a link. entry_changed: its entry now writes to another table or in another way, or a
+      form no longer asks for one of its fields. creator_lost_permission: whoever made it could not make it today.
+      account_changed: another installation registered it, or the account server no longer has it (this computer was
+      removed from its account, even if it was linked again), so nothing sent through it can be collected.
+    enum: [entry_changed, creator_lost_permission, account_changed]
+  EntryPauseReason:
+    description: |
+      Added within v1. Why the license of the app has a link paused, the first that holds.
+      license_expired: the license is expired (past its grace) or the instance is not activated. creator_without_seat:
+      whoever made it has no seat. outside_plan: its entry, or the screen it writes in, is outside the plan.
+    enum: [license_expired, creator_without_seat, outside_plan]
+  EntryRejectionReason:
+    description: |
+      Why something sent through a link was not written. Link: revoked, used, expired. Content: malformed (not the
+      expected message), not_for_this_link (sealed to another key or link), unknown_field, invalid_value, record_missing
+      (its record is gone), record_frozen, write_rejected (the database could not take it). Hook: no_secret, bad_signature,
+      stale_signature, body_not_json. entry_unavailable: the entry is no longer valid or no longer exists. Stopped by the
+      account server before it was kept: rate_limited (past the limit per hour or the space kept for an engine that does
+      not collect) and too_large; also, with the same meaning as above, revoked, used, expired and malformed.
+    enum: [revoked, used, expired, malformed, not_for_this_link, unknown_field, invalid_value, record_missing, record_frozen, write_rejected, no_secret, bad_signature, stale_signature, body_not_json, entry_unavailable, rate_limited, too_large]
+  EntryList:
+    type: object
+    required: [entries, server_mode, account]
+    properties:
+      entries:
+        type: array
+        items:
+          $ref: '#/schemas/Entry'
+      server_mode:
+        description: Whether this engine is in server mode.
+        type: boolean
+      account:
+        description: Whether this engine has an account.
+        type: boolean
+  Entry:
+    type: object
+    required: [id, file, title, description, mode, screen, writes, fields, expires_hours, uses, state, secret_captured, links, errors]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      file:
+        type: [string, 'null']
+        description: Path relative to the template folder; null when removed.
+      title:
+        description: The title in the caller's language; null when invalid or removed.
+        type: [string, 'null']
+      description:
+        type: [string, 'null']
+      mode:
+        description: null when invalid or removed.
+        oneOf:
+          - $ref: '#/schemas/EntryMode'
+          - type: 'null'
+      screen:
+        description: null when invalid or removed.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/atomId'
+          - type: 'null'
+      writes:
+        description: null when invalid or removed.
+        oneOf:
+          - $ref: '#/schemas/EntryWrites'
+          - type: 'null'
+      fields:
+        description: The declared fields, in order; empty when invalid or removed.
+        type: array
+        items:
+          type: string
+      expires_hours:
+        description: How long a link lasts if nothing else is asked, also the most that can be asked; null when invalid or removed.
+        type: [integer, 'null']
+        minimum: 1
+      uses:
+        description: The uses of a link if nothing else is asked, also the most that can be asked; null when there is none (a hook), and when invalid or removed.
+        type: [integer, 'null']
+        minimum: 1
+      state:
+        $ref: '#/schemas/EntryState'
+      secret_captured:
+        description: A hook's, whether its signing secret was typed; null for a form and when removed.
+        type: [boolean, 'null']
+      links:
+        type: array
+        items:
+          $ref: '#/schemas/EntryLink'
+      errors:
+        description: The errors of its file, if any.
+        type: array
+        items:
+          $ref: './openapi.yaml#/components/schemas/Diagnostic'
+  AvailableEntryList:
+    type: object
+    required: [entries]
+    properties:
+      entries:
+        type: array
+        items:
+          $ref: '#/schemas/AvailableEntry'
+  AvailableEntry:
+    type: object
+    required: [id, title, description, screen, writes, fields, expires_hours, uses]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      title:
+        type: string
+      description:
+        type: [string, 'null']
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      writes:
+        $ref: '#/schemas/EntryWrites'
+      fields:
+        type: array
+        items:
+          type: string
+      expires_hours:
+        description: How long a link lasts if nothing else is asked; also the most that can be asked.
+        type: integer
+        minimum: 1
+      uses:
+        description: The uses of a link if nothing else is asked; also the most that can be asked.
+        type: [integer, 'null']
+        minimum: 1
+  CreateEntryLinkRequest:
+    type: object
+    additionalProperties: false
+    properties:
+      record:
+        description: The record the link changes; required when the entry's `writes` is update and not allowed otherwise.
+        $ref: './openapi.yaml#/components/schemas/RecordId'
+      expires_in:
+        description: Hours (`24h`) or days (`7d`), no more than the entry's `expires`, which is the default.
+        type: string
+        pattern: '^[1-9][0-9]{0,3}(h|d)$'
+      uses:
+        description: No more than the entry's `uses`, which is the default.
+        type: integer
+        minimum: 1
+        maximum: 100000
+  EntryLinkList:
+    type: object
+    required: [links]
+    properties:
+      links:
+        type: array
+        items:
+          $ref: '#/schemas/EntryLink'
+  EntryLink:
+    type: object
+    required: [id, entry, mode, record, created_by, created_by_name, created_at, expires_at, uses_max, limit_per_hour, written, last_written_at, state, revoked_at, revoked_reason, rejected, last_rejection, last_rejection_at, url]
+    properties:
+      id:
+        $ref: '#/schemas/EntryLinkId'
+      entry:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      mode:
+        $ref: '#/schemas/EntryMode'
+      record:
+        description: The record it changes; null when it creates.
+        oneOf:
+          - $ref: './openapi.yaml#/components/schemas/RecordId'
+          - type: 'null'
+      created_by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      created_by_name:
+        description: The name of the person who made it; null for the owner without one.
+        type: [string, 'null']
+      created_at:
+        type: string
+        format: date-time
+      expires_at:
+        type: string
+        format: date-time
+      uses_max:
+        description: null when it has none (a hook).
+        type: [integer, 'null']
+        minimum: 1
+      limit_per_hour:
+        type: integer
+        minimum: 1
+      written:
+        description: How many times something was written through it.
+        type: integer
+        minimum: 0
+      last_written_at:
+        type: [string, 'null']
+        format: date-time
+      state:
+        $ref: '#/schemas/EntryLinkState'
+      paused:
+        description: |
+          Added within v1. Why the license has it paused: nothing sent through it is written, and it waits
+          with the account server. null when it is not paused, in an app without a license, when it is not live and
+          nothing waits, and while what the app declares cannot be read.
+        oneOf:
+          - $ref: '#/schemas/EntryPauseReason'
+          - type: 'null'
+      waiting:
+        description: |
+          Added within v1. How many things sent through it this engine has seen waiting because of the
+          pause and not written yet; counted again after it restarts. 0 when it is revoked. It may be more than 0 while
+          `paused` is null: until the round after the pause ends writes them, or while what the app declares cannot be
+          read. The account server keeps each one 30 days.
+        type: integer
+        minimum: 0
+      waiting_since:
+        description: Added within v1. When the oldest of those arrived; null without any.
+        type: [string, 'null']
+        format: date-time
+      revoked_at:
+        type: [string, 'null']
+        format: date-time
+      revoked_reason:
+        description: Why the engine revoked it; null when someone did, or when it is not revoked.
+        oneOf:
+          - $ref: '#/schemas/EntryRevocationReason'
+          - type: 'null'
+      rejected:
+        description: How many things sent through it were not written.
+        type: integer
+        minimum: 0
+      last_rejection:
+        oneOf:
+          - $ref: '#/schemas/EntryRejectionReason'
+          - type: 'null'
+      last_rejection_at:
+        type: [string, 'null']
+        format: date-time
+      url:
+        description: The address to give away, while it is pending or live; null otherwise.
+        type: [string, 'null']
+  EntrySecretValue:
+    description: The signing secret of a hook, as its service gives it.
+    type: object
+    required: [value]
+    additionalProperties: false
+    properties:
+      value:
+        description: Kept by the engine and never answered back.
+        type: string
+        minLength: 1
+        maxLength: 4096

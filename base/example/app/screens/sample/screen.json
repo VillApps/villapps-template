@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../../schemas/screen.schema.json",
+  "kind": "screen",
+  "id": "app.sample",
+  "title": { "en": "Sample", "es": "Muestra" },
+  "description": { "en": "Every piece of a work screen, with the base's own measures.", "es": "Todas las piezas de una pantalla de trabajo, con las medidas de la base." },
+  "view": "custom"
+}

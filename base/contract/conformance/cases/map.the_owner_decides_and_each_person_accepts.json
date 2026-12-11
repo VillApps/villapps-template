@@ -1,0 +1,547 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "map.the_owner_decides_and_each_person_accepts",
+  "title": "The owner decides the map background and each person accepts its provider",
+  "description": "The provider with and without a key, who may change it, the acceptance of each person and provider, and the background turned off. Nothing here asks anything of a provider.",
+  "requires": [
+    "map",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_mapa",
+              "title": "Conf mapa",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/sitios/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.sitios",
+              "title": "Sitios",
+              "table": "sitios",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Nombre",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_mapa",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.sitios",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "without a key, OpenFreeMap",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map/settings"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/background",
+            "equals": "on"
+          },
+          {
+            "pointer": "/provider",
+            "equals": "openfreemap"
+          },
+          {
+            "pointer": "/host",
+            "equals": "tiles.openfreemap.org"
+          },
+          {
+            "pointer": "/key",
+            "equals": "none"
+          },
+          {
+            "pointer": "/changed_at",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page receives where the style is",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/provider",
+            "equals": "openfreemap"
+          },
+          {
+            "pointer": "/host",
+            "equals": "tiles.openfreemap.org"
+          },
+          {
+            "pointer": "/style_url",
+            "equals": "https://tiles.openfreemap.org/styles/liberty"
+          },
+          {
+            "pointer": "/off",
+            "equals": false
+          },
+          {
+            "pointer": "/accepted",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not read it",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor the settings",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map/settings"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor sets them",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "background": "off"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor checks",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_mapa/map/check",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor accepts",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_mapa/map/accept",
+        "body": {
+          "host": "tiles.openfreemap.org"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the page does not read the settings",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map/settings"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor sets them",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "background": "off"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor checks",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_mapa/map/check",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a guest does not set them",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "background": "off"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a server that is not the one in force",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_mapa/map/accept",
+        "body": {
+          "host": "api.maptiler.com"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "map_provider_changed"
+      }
+    },
+    {
+      "name": "the owner accepts",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_mapa/map/accept",
+        "body": {
+          "host": "tiles.openfreemap.org"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/accepted",
+            "equals": true
+          },
+          {
+            "pointer": "/host",
+            "equals": "tiles.openfreemap.org"
+          }
+        ]
+      }
+    },
+    {
+      "name": "their other window already has it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/accepted",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a guest has not accepted",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/accepted",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a key of another shape",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "key": "with spaces"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "pattern"
+      }
+    },
+    {
+      "name": "an unknown key",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "provider": "maptiler"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "with a key, MapTiler",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "key": "Conformance-Key_0.1"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/background",
+            "equals": "on"
+          },
+          {
+            "pointer": "/provider",
+            "equals": "maptiler"
+          },
+          {
+            "pointer": "/host",
+            "equals": "api.maptiler.com"
+          },
+          {
+            "pointer": "/key",
+            "equals": "set"
+          }
+        ]
+      }
+    },
+    {
+      "name": "another provider asks again",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/provider",
+            "equals": "maptiler"
+          },
+          {
+            "pointer": "/host",
+            "equals": "api.maptiler.com"
+          },
+          {
+            "pointer": "/accepted",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "turned off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "background": "off"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/background",
+            "equals": "off"
+          },
+          {
+            "pointer": "/provider",
+            "equals": "maptiler"
+          },
+          {
+            "pointer": "/key",
+            "equals": "set"
+          }
+        ]
+      }
+    },
+    {
+      "name": "off, there is no address",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/off",
+            "equals": true
+          },
+          {
+            "pointer": "/style_url",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the key removed, OpenFreeMap",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_mapa/map/settings",
+        "body": {
+          "key": null,
+          "background": "on"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/background",
+            "equals": "on"
+          },
+          {
+            "pointer": "/provider",
+            "equals": "openfreemap"
+          },
+          {
+            "pointer": "/key",
+            "equals": "none"
+          }
+        ]
+      }
+    },
+    {
+      "name": "which the owner had already accepted",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_mapa/map"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/provider",
+            "equals": "openfreemap"
+          },
+          {
+            "pointer": "/accepted",
+            "equals": true
+          },
+          {
+            "pointer": "/off",
+            "equals": false
+          }
+        ]
+      }
+    }
+  ]
+}

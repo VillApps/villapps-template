@@ -1,0 +1,295 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "notices.a_manual_notice_goes_to_who_sees_the_record",
+  "title": "A manual notice goes at once to the chosen people who see the record, with its rules",
+  "description": "Ana notifies the owner and Beto about one order with a short text; an unknown account and herself are answered as such. The notice is in Beto's list at once with who sent it: on his engine screens with the text, on the app page (code the AI wrote) without it. The text is up to 140 characters and the AI is never a recipient. The caps (5 requests and 50 people a minute, 200 a day) are covered by the engine's tests.",
+  "requires": [
+    "notices",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_nt2",
+              "title": "Conf conf_nt2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Titulo",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              },
+              "notices": {
+                "events": [
+                  "create",
+                  "edit",
+                  "delete"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_nt2",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "titulo": "Table"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "Ana notifies",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_nt2/notices",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "screen": "app.pedidos",
+          "record": 1,
+          "to": [
+            "owner",
+            "person:900102",
+            "person:999",
+            "person:900101"
+          ],
+          "text": "Check this one"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/results/0",
+            "equals": {
+              "to": "owner",
+              "result": "sent"
+            }
+          },
+          {
+            "pointer": "/results/1",
+            "equals": {
+              "to": "person:900102",
+              "result": "sent"
+            }
+          },
+          {
+            "pointer": "/results/2",
+            "equals": {
+              "to": "person:999",
+              "result": "unknown"
+            }
+          },
+          {
+            "pointer": "/results/3",
+            "equals": {
+              "to": "person:900101",
+              "result": "self"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Beto has it at once; his app page, code the AI wrote, without the text",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt2/notices",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/notices/0/kind",
+            "equals": "manual"
+          },
+          {
+            "pointer": "/notices/0/text",
+            "equals": null
+          },
+          {
+            "pointer": "/notices/0/from/name",
+            "equals": "Ana"
+          },
+          {
+            "pointer": "/notices/0/label",
+            "equals": "Table"
+          }
+        ]
+      }
+    },
+    {
+      "name": "on his engine screens Beto has it with the text",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt2/notices",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/notices/0/kind",
+            "equals": "manual"
+          },
+          {
+            "pointer": "/notices/0/text",
+            "equals": "Check this one"
+          },
+          {
+            "pointer": "/notices/0/from/name",
+            "equals": "Ana"
+          },
+          {
+            "pointer": "/notices/0/label",
+            "equals": "Table"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI learns of it without the text",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt2/notices"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/notices/0/kind",
+            "equals": "manual"
+          },
+          {
+            "pointer": "/notices/0/text",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a text over 140 characters",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_nt2/notices",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "screen": "app.pedidos",
+          "record": 1,
+          "to": [
+            "owner"
+          ],
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "notice_text_too_long"
+      }
+    },
+    {
+      "name": "the AI is not a recipient",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_nt2/notices",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "screen": "app.pedidos",
+          "record": 1,
+          "to": [
+            "ai"
+          ]
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "notice_recipients_invalid"
+      }
+    }
+  ]
+}

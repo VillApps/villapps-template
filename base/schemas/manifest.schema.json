@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/manifest.schema.json",
+  "title": "Base manifest (base/manifest.json)",
+  "description": "The fingerprints of the template's base folder: the version of the base and the SHA-256 of every file that git tracks under base/, except this file. `villapps-engine check` recomputes them and reports, as warnings that never make the command fail and never stop the app, each file that changed (base_file_modified), is gone (base_file_missing) or is present but not listed (base_file_unlisted), and a single warning when the manifest is missing (base_manifest_missing) or unusable (base_manifest_invalid). Paths are relative to base/, use forward slashes on every system and are sorted; the hash is of the file's bytes as they are (the template pins line endings with `base/** -text`). node_modules, folders that start with a dot, build output and anything git ignores are never listed nor reported. package-lock.json lives at the repository root and is not part of it. The engine does not read this file to start or to serve the app: it exists only for check.",
+  "type": "object",
+  "required": ["version", "algorithm", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "version": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Version of the base this manifest describes (the version of base/package.json)." },
+    "algorithm": { "const": "sha256" },
+    "files": {
+      "type": "object",
+      "description": "Path relative to base/, with forward slashes, to the lowercase hexadecimal SHA-256 of the file's bytes. Keys sorted.",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "pattern": "^[ -~]+$",
+        "not": {
+          "anyOf": [
+            { "pattern": "\\\\" },
+            { "pattern": "^/" },
+            { "pattern": "(^|/)\\.{0,2}(/|$)" },
+            { "const": "manifest.json" }
+          ]
+        }
+      },
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }
+  }
+}

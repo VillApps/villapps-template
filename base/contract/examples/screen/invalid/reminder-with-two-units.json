@@ -1,0 +1,9 @@
+{
+  "kind": "screen",
+  "id": "app.visitas",
+  "title": "Visitas",
+  "table": "visitas",
+  "fields": [{ "name": "cita", "label": "Cita", "type": "datetime" }],
+  "list": { "columns": ["cita"] },
+  "notices": { "reminders": [{ "field": "cita", "before": { "minutes": 30, "hours": 1 } }] }
+}

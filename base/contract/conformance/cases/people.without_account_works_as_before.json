@@ -1,0 +1,398 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.without_account_works_as_before",
+  "title": "Without an account the engine works as before, and the people and sharing screens say they need one",
+  "description": "An app that uses nothing of people (api_version 1.0, the same atom files) on an engine without an account: the owner has every atom, the AI and the page work as before, and only adding people and sharing ask for an account. Groups exist from the first day.",
+  "requires": [
+    "account",
+    "people",
+    "groups",
+    "sharing",
+    "me"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p1",
+              "title": "Conf conf_p1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p1",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "no account linked",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/account"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/linked",
+            "equals": false
+          },
+          {
+            "pointer": "/account",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "people need an account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/people"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "sharing does not turn on without an account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p1/sharing",
+        "body": {
+          "on": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "sharing_needs_account"
+      }
+    },
+    {
+      "name": "sharing says why",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/sharing"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/on",
+            "equals": false
+          },
+          {
+            "pointer": "/reasons/0/rule",
+            "equals": "sharing_needs_account"
+          }
+        ]
+      }
+    },
+    {
+      "name": "engine screen: the local owner",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/me"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/person",
+            "equals": null
+          },
+          {
+            "pointer": "/account_linked",
+            "equals": false
+          },
+          {
+            "pointer": "/door",
+            "equals": "local"
+          },
+          {
+            "pointer": "/via",
+            "equals": "engine_screen"
+          }
+        ]
+      }
+    },
+    {
+      "name": "app page: still the owner, through the page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/me"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/via",
+            "equals": "app_page"
+          },
+          {
+            "pointer": "/door",
+            "equals": "local"
+          }
+        ]
+      }
+    },
+    {
+      "name": "control channel: the ai group",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/me"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "ai"
+          },
+          {
+            "pointer": "/via",
+            "equals": "control_channel"
+          },
+          {
+            "pointer": "/person",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "records as before (page)",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/screens/app.tareas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "records as before (ai)",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/screens/app.costos/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner keeps the full record screen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p1/full/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/descripcion",
+            "equals": "SECRET-DESC-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "groups can be created without an account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_p1/groups",
+        "body": {
+          "id": "captura",
+          "label": "Captura"
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/group/id",
+            "equals": "captura"
+          },
+          {
+            "pointer": "/group/people",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the engine announces people",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/capabilities",
+            "contains": "people"
+          }
+        ]
+      }
+    }
+  ]
+}

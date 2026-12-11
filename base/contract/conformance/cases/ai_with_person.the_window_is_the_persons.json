@@ -1,0 +1,379 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "ai_with_person.the_window_is_the_persons",
+  "title": "Who uses each side of the person's window, and its image is off by default",
+  "description": "What to show is checked before the window; only the page streams and answers commands; an unknown command or image id is refused; the image is off until the person allows it on an engine screen, and the AI and the page do not change it.",
+  "requires": [
+    "ai-with-person"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_awp3",
+              "title": "Conf conf_awp3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/fuera/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.fuera",
+              "title": "fuera",
+              "table": "fuera",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/ocultos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.ocultos",
+              "title": "ocultos",
+              "table": "ocultos",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/menus/main.json",
+            "json": {
+              "kind": "menu",
+              "id": "app.main",
+              "entries": [
+                {
+                  "label": "notas",
+                  "screen": "app.notas"
+                },
+                {
+                  "label": "ocultos",
+                  "screen": "app.ocultos"
+                }
+              ]
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_awp3",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "screen:app.ocultos",
+            "effect": "deny"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a screen not in the menu",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/show",
+        "body": {
+          "screen": "app.fuera"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "screen_not_shown"
+      }
+    },
+    {
+      "name": "a screen the AI does not see",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/show",
+        "body": {
+          "screen": "app.ocultos"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "a record with a search",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/show",
+        "body": {
+          "screen": "app.notas",
+          "record": 1,
+          "search": "x"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "show_arguments"
+      }
+    },
+    {
+      "name": "the page does not show",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/show",
+        "body": {
+          "screen": "app.notas"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the page does not see",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/see",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI does not stream commands",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp3/window/commands"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI does not answer them",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/window/commands/0d7c1b52-9a44-4a4e-8a5b-2f7f1c3e9d10/answer",
+        "body": {
+          "window": "0d7c1b52-9a44-4a4e-8a5b-2f7f1c3e9d10",
+          "result": "arrived"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an unknown command",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/window/commands/0d7c1b52-9a44-4a4e-8a5b-2f7f1c3e9d10/answer",
+        "body": {
+          "window": "0d7c1b52-9a44-4a4e-8a5b-2f7f1c3e9d10",
+          "result": "arrived"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "command_unknown"
+      }
+    },
+    {
+      "name": "the image is off",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/window-image"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": false
+          },
+          {
+            "pointer": "/changed_at",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "no image",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/see",
+        "body": {
+          "image": true
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/window",
+            "equals": null
+          },
+          {
+            "pointer": "/no_image",
+            "equals": "not_allowed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page does not allow it",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/window-image",
+        "body": {
+          "allowed": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the person allows it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/window-image",
+        "body": {
+          "allowed": true
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "allowed, without a window",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp3/see",
+        "body": {
+          "image": true
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/no_image",
+            "equals": "no_window"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and turns it off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/window-image",
+        "body": {
+          "allowed": false
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": false
+          }
+        ]
+      }
+    }
+  ]
+}

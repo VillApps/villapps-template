@@ -1,0 +1,10 @@
+{
+  "screen": "app.ventas",
+  "view": {
+    "field": "sucursal",
+    "values": [
+      3,
+      7
+    ]
+  }
+}

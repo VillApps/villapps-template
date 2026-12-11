@@ -1,0 +1,677 @@
+{
+  "$comment": "Each invalid example must fail validation with at least one error at this instancePath and keyword, so it fails for the reason it was written for.",
+  "failures": {
+    "app/invalid/api-version-major-2.json": {
+      "instancePath": "/api_version",
+      "keyword": "pattern"
+    },
+    "app/invalid/suggestion-to-owner.json": {
+      "instancePath": "/suggested_grants/0/group",
+      "keyword": "const"
+    },
+    "app/invalid/missing-language.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "screen/invalid/choice-without-options.json": {
+      "instancePath": "/fields/0",
+      "keyword": "required"
+    },
+    "screen/invalid/reserved-field-name.json": {
+      "instancePath": "/fields/0/name",
+      "keyword": "not"
+    },
+    "screen/invalid/custom-view-with-fields.json": {
+      "instancePath": "/fields",
+      "keyword": "false schema"
+    },
+    "screen/invalid/pattern-on-integer.json": {
+      "instancePath": "/fields/0/pattern",
+      "keyword": "false schema"
+    },
+    "screen/invalid/spanish-key.json": {
+      "instancePath": "",
+      "keyword": "additionalProperties"
+    },
+    "screen/invalid/details-over-three.json": {
+      "instancePath": "/details",
+      "keyword": "maxItems"
+    },
+    "screen/invalid/join-engine-column-without-label.json": {
+      "instancePath": "/joins/0/columns/0",
+      "keyword": "required"
+    },
+    "screen/invalid/joins-by-table.json": {
+      "instancePath": "/joins/0",
+      "keyword": "additionalProperties"
+    },
+    "screen/invalid/pending-with-two-operators.json": {
+      "instancePath": "/pending",
+      "keyword": "maxProperties"
+    },
+    "screen/invalid/derive-from-and-value.json": {
+      "instancePath": "/derive/fields/0",
+      "keyword": "oneOf"
+    },
+    "screen/invalid/panel-names-a-module.json": {
+      "instancePath": "/panel",
+      "keyword": "const"
+    },
+    "screen/invalid/sequence-with-nine-steps.json": {
+      "instancePath": "/capture/sequences/0/steps",
+      "keyword": "maxItems"
+    },
+    "screen/invalid/sequence-name-over-thirty.json": {
+      "instancePath": "/capture/update/0/name",
+      "keyword": "anyOf"
+    },
+    "screen/invalid/layout-block-out-of-range.json": {
+      "instancePath": "/layout/form/0/x",
+      "keyword": "maximum"
+    },
+    "screen/invalid/layout-unknown-list-block.json": {
+      "instancePath": "/layout/list/0/block",
+      "keyword": "enum"
+    },
+    "screen/invalid/validity-without-value.json": {
+      "instancePath": "/list/filter/0",
+      "keyword": "anyOf"
+    },
+    "screen/invalid/layout-on-custom-view.json": {
+      "instancePath": "/layout",
+      "keyword": "false schema"
+    },
+    "menu/invalid/home-over-twelve.json": {
+      "instancePath": "/home/accesses",
+      "keyword": "maxItems"
+    },
+    "menu/invalid/home-outside-the-main-menu.json": {
+      "instancePath": "/id",
+      "keyword": "const"
+    },
+    "app/invalid/brand-color-by-name.json": {
+      "instancePath": "/brand/color",
+      "keyword": "pattern"
+    },
+    "app/invalid/brand-logo-outside-its-folder.json": {
+      "instancePath": "/brand/logo",
+      "keyword": "pattern"
+    },
+    "screen/invalid/reminder-with-two-units.json": {
+      "instancePath": "/notices/reminders/0/before",
+      "keyword": "maxProperties"
+    },
+    "screen/invalid/biometrics-unknown-action.json": {
+      "instancePath": "/biometrics/confirm/0",
+      "keyword": "enum"
+    },
+    "query/invalid/sql-and-sql-file.json": {
+      "instancePath": "",
+      "keyword": "oneOf"
+    },
+    "query/invalid/unknown-param-type.json": {
+      "instancePath": "/params/0/type",
+      "keyword": "enum"
+    },
+    "query/invalid/id-without-origin.json": {
+      "instancePath": "/id",
+      "keyword": "pattern"
+    },
+    "menu/invalid/entry-with-screen-and-items.json": {
+      "instancePath": "/entries/0",
+      "keyword": "oneOf"
+    },
+    "menu/invalid/spanish-icon.json": {
+      "instancePath": "/entries/0/icon",
+      "keyword": "enum"
+    },
+    "tool/invalid/missing-query.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "tool/invalid/grant-instead-of-suggestion.json": {
+      "instancePath": "",
+      "keyword": "additionalProperties"
+    },
+    "field-type/invalid/options-on-text.json": {
+      "instancePath": "/options",
+      "keyword": "false schema"
+    },
+    "field-type/invalid/base-is-custom-type.json": {
+      "instancePath": "/base",
+      "keyword": "enum"
+    },
+    "field-type/invalid/decimals-out-of-range.json": {
+      "instancePath": "/decimals",
+      "keyword": "maximum"
+    },
+    "invitation/invalid/port-below-1024.json": {
+      "instancePath": "/port",
+      "keyword": "minimum"
+    },
+    "invitation/invalid/upper-case-fingerprint.json": {
+      "instancePath": "/fingerprint",
+      "keyword": "pattern"
+    },
+    "invitation/invalid/missing-key.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "invitation/invalid/addresses-without-fingerprint.json": {
+      "instancePath": "",
+      "keyword": "dependentRequired"
+    },
+    "row-rule/invalid/spanish-scope.json": {
+      "instancePath": "/view",
+      "keyword": "oneOf"
+    },
+    "row-rule/invalid/empty-values.json": {
+      "instancePath": "/view/values",
+      "keyword": "minItems"
+    },
+    "row-rule/invalid/reserved-group.json": {
+      "instancePath": "/group",
+      "keyword": "not"
+    },
+    "manifest/invalid/other-algorithm.json": {
+      "instancePath": "/algorithm",
+      "keyword": "const"
+    },
+    "manifest/invalid/uppercase-hash.json": {
+      "instancePath": "/files/README.md",
+      "keyword": "pattern"
+    },
+    "manifest/invalid/backslash-path.json": {
+      "instancePath": "/files",
+      "keyword": "propertyNames"
+    },
+    "manifest/invalid/lists-itself.json": {
+      "instancePath": "/files",
+      "keyword": "propertyNames"
+    },
+    "manifest/invalid/parent-path.json": {
+      "instancePath": "/files",
+      "keyword": "propertyNames"
+    },
+    "manifest/invalid/missing-version.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "system-manifest/invalid/path-outside-photo.json": {
+      "instancePath": "/files",
+      "keyword": "propertyNames"
+    },
+    "system-manifest/invalid/path-with-backslash.json": {
+      "instancePath": "/files",
+      "keyword": "propertyNames"
+    },
+    "system-manifest/invalid/path-with-control-character.json": {
+      "instancePath": "/files",
+      "keyword": "propertyNames"
+    },
+    "system-manifest/invalid/version-not-semver.json": {
+      "instancePath": "/version",
+      "keyword": "pattern"
+    },
+    "system-manifest/invalid/without-app-json.json": {
+      "instancePath": "/files",
+      "keyword": "required"
+    },
+    "release/invalid/unknown-target.json": {
+      "instancePath": "/targets",
+      "keyword": "propertyNames"
+    },
+    "release/invalid/uppercase-hash.json": {
+      "instancePath": "/targets/aarch64-apple-darwin/sha256",
+      "keyword": "pattern"
+    },
+    "release/invalid/empty-revoked.json": {
+      "instancePath": "/revoked",
+      "keyword": "minItems"
+    },
+    "ai-step/invalid/criterion-without-default.json": {
+      "instancePath": "/criterion",
+      "keyword": "required"
+    },
+    "ai-step/invalid/choice-without-options.json": {
+      "instancePath": "/output/fields/nivel",
+      "keyword": "required"
+    },
+    "ai-step/invalid/timeout-above-cap.json": {
+      "instancePath": "/timeout_seconds",
+      "keyword": "maximum"
+    },
+    "ai-step/invalid/record-without-screen.json": {
+      "instancePath": "/input/0",
+      "keyword": "required"
+    },
+    "ai-step/invalid/output-not-an-object-of-fields.json": {
+      "instancePath": "/output",
+      "keyword": "required"
+    },
+    "function/invalid/calls-a-function.json": {
+      "instancePath": "/asks/calls/0",
+      "keyword": "not"
+    },
+    "function/invalid/secret-without-host.json": {
+      "instancePath": "/asks/secrets/0",
+      "keyword": "required"
+    },
+    "function/invalid/unknown-selection.json": {
+      "instancePath": "/triggers/buttons/0/selection",
+      "keyword": "enum"
+    },
+    "function/invalid/host-without-port.json": {
+      "instancePath": "/asks/hosts/0",
+      "keyword": "pattern"
+    },
+    "function/invalid/timeout-above-cap.json": {
+      "instancePath": "/timeout",
+      "keyword": "maximum"
+    },
+    "function/invalid/input-with-pattern.json": {
+      "instancePath": "/input/properties/codigo",
+      "keyword": "additionalProperties"
+    },
+    "function/invalid/file-outside-app.json": {
+      "instancePath": "/asks/files/0",
+      "keyword": "pattern"
+    },
+    "tool/invalid/query-and-function.json": {
+      "instancePath": "/query",
+      "keyword": "false schema"
+    },
+    "screen/invalid/notices-on-custom-view.json": {
+      "instancePath": "/notices",
+      "keyword": "false schema"
+    },
+    "screen/invalid/notices-pending-false.json": {
+      "instancePath": "/notices/pending",
+      "keyword": "const"
+    },
+    "screen/invalid/notices-unknown-event.json": {
+      "instancePath": "/notices/events/0",
+      "keyword": "enum"
+    },
+    "screen/invalid/currency-with-decimals.json": {
+      "instancePath": "/fields/0/decimals",
+      "keyword": "false schema"
+    },
+    "screen/invalid/currency-default-not-a-number.json": {
+      "instancePath": "/fields/0/default",
+      "keyword": "anyOf"
+    },
+    "screen/invalid/code-unknown-format.json": {
+      "instancePath": "/fields/0/formats/0",
+      "keyword": "enum"
+    },
+    "screen/invalid/code-repeated-format.json": {
+      "instancePath": "/fields/0/formats",
+      "keyword": "uniqueItems"
+    },
+    "screen/invalid/code-formats-empty.json": {
+      "instancePath": "/fields/0/formats",
+      "keyword": "minItems"
+    },
+    "screen/invalid/text-with-formats.json": {
+      "instancePath": "/fields/0/formats",
+      "keyword": "false schema"
+    },
+    "screen/invalid/location-with-max.json": {
+      "instancePath": "/fields/0/max",
+      "keyword": "false schema"
+    },
+    "screen/invalid/link-with-pattern.json": {
+      "instancePath": "/fields/0/pattern",
+      "keyword": "false schema"
+    },
+    "screen/invalid/nfc-lock-not-boolean.json": {
+      "instancePath": "/fields/0/lock",
+      "keyword": "type"
+    },
+    "screen/invalid/link-with-lock.json": {
+      "instancePath": "/fields/0/lock",
+      "keyword": "false schema"
+    },
+    "screen/invalid/file-with-max-mb.json": {
+      "instancePath": "/fields/0/max_mb",
+      "keyword": "false schema"
+    },
+    "screen/invalid/file-with-default.json": {
+      "instancePath": "/fields/0/default",
+      "keyword": "false schema"
+    },
+    "screen/invalid/photo-over-fifty.json": {
+      "instancePath": "/fields/0/max_count",
+      "keyword": "maximum"
+    },
+    "screen/invalid/photo-with-seconds.json": {
+      "instancePath": "/fields/0/max_seconds",
+      "keyword": "false schema"
+    },
+    "screen/invalid/video-over-2047-mb.json": {
+      "instancePath": "/fields/0/max_mb",
+      "keyword": "maximum"
+    },
+    "screen/invalid/video-with-count.json": {
+      "instancePath": "/fields/0/max_count",
+      "keyword": "false schema"
+    },
+    "screen/invalid/audio-over-an-hour.json": {
+      "instancePath": "/fields/0/max_seconds",
+      "keyword": "maximum"
+    },
+    "screen/invalid/scan-without-mode.json": {
+      "instancePath": "/fields/0",
+      "keyword": "required"
+    },
+    "screen/invalid/scan-two-files.json": {
+      "instancePath": "/fields/0/max_count",
+      "keyword": "const"
+    },
+    "screen/invalid/scan-mode-of-a-device.json": {
+      "instancePath": "/fields/0/mode",
+      "keyword": "enum"
+    },
+    "screen/invalid/reading-without-measure.json": {
+      "instancePath": "/fields/0",
+      "keyword": "required"
+    },
+    "screen/invalid/reading-unknown-measure.json": {
+      "instancePath": "/fields/0/measure",
+      "keyword": "enum"
+    },
+    "screen/invalid/reading-with-default.json": {
+      "instancePath": "/fields/0/default",
+      "keyword": "false schema"
+    },
+    "screen/invalid/bluetooth-without-characteristic.json": {
+      "instancePath": "/fields/0",
+      "keyword": "required"
+    },
+    "screen/invalid/bluetooth-bad-uuid.json": {
+      "instancePath": "/fields/0/service",
+      "keyword": "pattern"
+    },
+    "screen/invalid/bluetooth-serial-format.json": {
+      "instancePath": "/fields/0/format",
+      "keyword": "enum"
+    },
+    "screen/invalid/bluetooth-scale-zero.json": {
+      "instancePath": "/fields/0/scale",
+      "keyword": "not"
+    },
+    "screen/invalid/bluetooth-offset-too-far.json": {
+      "instancePath": "/fields/0/offset",
+      "keyword": "maximum"
+    },
+    "screen/invalid/serial-without-transport.json": {
+      "instancePath": "/fields/0",
+      "keyword": "required"
+    },
+    "screen/invalid/serial-pid-without-vid.json": {
+      "instancePath": "/fields/0",
+      "keyword": "dependentRequired"
+    },
+    "screen/invalid/serial-usb-with-device.json": {
+      "instancePath": "/fields/0/device",
+      "keyword": "false schema"
+    },
+    "screen/invalid/serial-bluetooth-with-baud.json": {
+      "instancePath": "/fields/0/baud",
+      "keyword": "false schema"
+    },
+    "screen/invalid/serial-odd-baud.json": {
+      "instancePath": "/fields/0/baud",
+      "keyword": "enum"
+    },
+    "screen/invalid/serial-text-with-unit.json": {
+      "instancePath": "/fields/0/unit",
+      "keyword": "false schema"
+    },
+    "screen/invalid/serial-request-not-hex.json": {
+      "instancePath": "/fields/0/request",
+      "keyword": "pattern"
+    },
+    "screen/invalid/expires-on-datetime.json": {
+      "instancePath": "/fields/0/expires",
+      "keyword": "false schema"
+    },
+    "screen/invalid/expires-over-a-year.json": {
+      "instancePath": "/fields/0/expires/notice_days",
+      "keyword": "maximum"
+    },
+    "screen/invalid/custom-type-with-formats.json": {
+      "instancePath": "/fields/0/formats",
+      "keyword": "false schema"
+    },
+    "field-type/invalid/serial-without-format.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "field-type/invalid/reading-without-measure.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "field-type/invalid/scan-without-mode.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "field-type/invalid/currency-with-pattern.json": {
+      "instancePath": "/pattern",
+      "keyword": "false schema"
+    },
+    "field-type/invalid/text-with-max-mb.json": {
+      "instancePath": "/max_mb",
+      "keyword": "false schema"
+    },
+    "app/invalid/currency-three-decimals.json": {
+      "instancePath": "/currency/decimals",
+      "keyword": "enum"
+    },
+    "app/invalid/currency-lower-case.json": {
+      "instancePath": "/currency/code",
+      "keyword": "pattern"
+    },
+    "app/invalid/currency-empty.json": {
+      "instancePath": "/currency",
+      "keyword": "minProperties"
+    },
+    "app/invalid/license-grace-over-90.json": {
+      "instancePath": "/license/grace_days",
+      "keyword": "maximum"
+    },
+    "app/invalid/license-allows-viewing.json": {
+      "instancePath": "/license/allowed_when_expired/0",
+      "keyword": "pattern"
+    },
+    "app/invalid/license-plan-excludes-a-field.json": {
+      "instancePath": "/license/plans/basico/0",
+      "keyword": "pattern"
+    },
+    "app/invalid/license-with-seats.json": {
+      "instancePath": "/license",
+      "keyword": "additionalProperties"
+    },
+    "license/invalid/envelope-without-signatures.json": {
+      "instancePath": "/signatures",
+      "keyword": "minItems"
+    },
+    "license/invalid/envelope-padded-base64.json": {
+      "instancePath": "/license",
+      "keyword": "pattern"
+    },
+    "license/invalid/descriptor-local-time.json": {
+      "instancePath": "/paid_until",
+      "keyword": "pattern"
+    },
+    "license/invalid/descriptor-grace-over-90.json": {
+      "instancePath": "/grace_days",
+      "keyword": "maximum"
+    },
+    "license/invalid/descriptor-view-allowed-when-expired.json": {
+      "instancePath": "/allowed_when_expired/0",
+      "keyword": "pattern"
+    },
+    "license/invalid/descriptor-without-host.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "license/invalid/descriptor-offer-over-100-mib.json": {
+      "instancePath": "/offer/bytes",
+      "keyword": "maximum"
+    },
+    "license/invalid/descriptor-offer-with-password.json": {
+      "instancePath": "/offer/url",
+      "keyword": "pattern"
+    },
+    "screen/invalid/keeping-empty.json": {
+      "instancePath": "/keeping",
+      "keyword": "minProperties"
+    },
+    "screen/invalid/keeping-freeze-without-values.json": {
+      "instancePath": "/keeping/freeze",
+      "keyword": "required"
+    },
+    "screen/invalid/keeping-delete-unknown.json": {
+      "instancePath": "/keeping/delete",
+      "keyword": "const"
+    },
+    "screen/invalid/keeping-retain-two-units.json": {
+      "instancePath": "/keeping/retain",
+      "keyword": "maxProperties"
+    },
+    "screen/invalid/keeping-retain-zero.json": {
+      "instancePath": "/keeping/retain/months",
+      "keyword": "minimum"
+    },
+    "screen/invalid/keeping-log-unknown.json": {
+      "instancePath": "/keeping/log/0",
+      "keyword": "enum"
+    },
+    "screen/invalid/keeping-on-custom-view.json": {
+      "instancePath": "/keeping",
+      "keyword": "false schema"
+    },
+    "load/invalid/accumulate-without-key.json": {
+      "instancePath": "/target",
+      "keyword": "required"
+    },
+    "load/invalid/pattern-with-folder.json": {
+      "instancePath": "/source/file_pattern",
+      "keyword": "pattern"
+    },
+    "load/invalid/key-of-five-fields.json": {
+      "instancePath": "/target/key",
+      "keyword": "maxItems"
+    },
+    "load/invalid/column-without-target.json": {
+      "instancePath": "/columns/0",
+      "keyword": "required"
+    },
+    "load/invalid/column-with-type.json": {
+      "instancePath": "/columns/0",
+      "keyword": "additionalProperties"
+    },
+    "load/invalid/unknown-mode.json": {
+      "instancePath": "/target/mode",
+      "keyword": "enum"
+    },
+    "load/invalid/own-table.json": {
+      "instancePath": "/target",
+      "keyword": "additionalProperties"
+    },
+    "source/invalid/password-in-file.json": {
+      "instancePath": "",
+      "keyword": "additionalProperties"
+    },
+    "source/invalid/connection-string-as-host.json": {
+      "instancePath": "/host",
+      "keyword": "pattern"
+    },
+    "source/invalid/password-in-user.json": {
+      "instancePath": "/user",
+      "keyword": "pattern"
+    },
+    "source/invalid/write-access.json": {
+      "instancePath": "",
+      "keyword": "additionalProperties"
+    },
+    "source/invalid/cloud-without-provider.json": {
+      "instancePath": "/auth",
+      "keyword": "required"
+    },
+    "source/invalid/provider-with-password.json": {
+      "instancePath": "/auth/provider",
+      "keyword": "false schema"
+    },
+    "source/invalid/region-outside-aws.json": {
+      "instancePath": "/auth/region",
+      "keyword": "false schema"
+    },
+    "source/invalid/aws-user-with-spaces.json": {
+      "instancePath": "/user",
+      "keyword": "pattern"
+    },
+    "query/invalid/source-not-an-id.json": {
+      "instancePath": "/source",
+      "keyword": "pattern"
+    },
+    "screen/invalid/exports-not-ids.json": {
+      "instancePath": "/exports/0",
+      "keyword": "pattern"
+    },
+    "screen/invalid/exports-on-capture.json": {
+      "instancePath": "/exports",
+      "keyword": "false schema"
+    },
+    "entry/invalid/form-without-fields.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "entry/invalid/form-with-signature.json": {
+      "instancePath": "/signature",
+      "keyword": "false schema"
+    },
+    "entry/invalid/hook-that-updates.json": {
+      "instancePath": "/writes",
+      "keyword": "const"
+    },
+    "entry/invalid/hook-with-uses.json": {
+      "instancePath": "/uses",
+      "keyword": "false schema"
+    },
+    "entry/invalid/hook-without-signature.json": {
+      "instancePath": "",
+      "keyword": "required"
+    },
+    "entry/invalid/expires-above-cap.json": {
+      "instancePath": "/expires",
+      "keyword": "pattern"
+    },
+    "entry/invalid/engine-column.json": {
+      "instancePath": "/fields/0",
+      "keyword": "not"
+    },
+    "entry/invalid/bad-pointer.json": {
+      "instancePath": "/values/a",
+      "keyword": "pattern"
+    },
+    "entry/invalid/hmac-without-header.json": {
+      "instancePath": "/signature",
+      "keyword": "required"
+    },
+    "entry/invalid/reads.json": {
+      "instancePath": "",
+      "keyword": "additionalProperties"
+    },
+    "screen/invalid/tracking-without-time.json": {"instancePath": "/tracking", "keyword": "required"},
+    "screen/invalid/tracking-period-zero.json": {"instancePath": "/tracking/delete_after_days", "keyword": "minimum"},
+    "screen/invalid/tracking-period-over-730.json": {"instancePath": "/tracking/delete_after_days", "keyword": "maximum"},
+    "screen/invalid/tracking-repeated-day.json": {"instancePath": "/tracking/schedule/0/days", "keyword": "uniqueItems"},
+    "screen/invalid/tracking-hour-not-possible.json": {"instancePath": "/tracking/schedule/0/to", "keyword": "pattern"},
+    "screen/invalid/tracking-schedule-empty.json": {"instancePath": "/tracking/schedule", "keyword": "minItems"},
+    "screen/invalid/tracking-fifteen-slots.json": {"instancePath": "/tracking/schedule", "keyword": "maxItems"},
+    "screen/invalid/tracking-on-custom-view.json": {"instancePath": "/tracking", "keyword": "false schema"}
+  }
+}

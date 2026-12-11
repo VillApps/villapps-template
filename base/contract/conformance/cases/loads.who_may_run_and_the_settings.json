@@ -1,0 +1,619 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "loads.who_may_run_and_the_settings",
+  "title": "The load is granted apart, a denied mapped field refuses it, and only the owner and administrators set how the file is written",
+  "description": "A group that writes the screen by hand is not granted its load; one that is granted it but is denied a mapped field is told which. Each person sees only their runs. The settings of this machine win over load.json, are checked like it and are not for a group.",
+  "requires": [
+    "loads",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_ld3",
+              "title": "Conf conf_ld3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/stock/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.stock",
+              "title": "Stock",
+              "table": "stock",
+              "fields": [
+                {
+                  "name": "code",
+                  "label": "Code",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "units",
+                  "label": "Units",
+                  "type": "integer"
+                },
+                {
+                  "name": "cost",
+                  "label": "Cost",
+                  "type": "decimal"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "code"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/loads/stock_file/load.json",
+            "json": {
+              "kind": "load",
+              "id": "app.stock_file",
+              "title": "Stock file",
+              "source": {
+                "file_pattern": "stock*.csv"
+              },
+              "target": {
+                "screen": "app.stock",
+                "mode": "accumulate",
+                "key": [
+                  "code"
+                ]
+              },
+              "columns": [
+                {
+                  "from": "Code",
+                  "to": "code",
+                  "required": true
+                },
+                {
+                  "from": "Units",
+                  "to": "units"
+                },
+                {
+                  "from": "Cost",
+                  "to": "cost"
+                }
+              ]
+            }
+          },
+          {
+            "path": "app/data/stock.csv",
+            "text": "code;Units;Cost\nA1;1.234;1,5\n"
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_ld3",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.stock.cost",
+            "effect": "deny"
+          }
+        ],
+        "groups": [
+          {
+            "id": "almacen",
+            "label": "Warehouse",
+            "grants": [
+              {
+                "group": "almacen",
+                "atom": "screen:app.stock",
+                "effect": "grant"
+              },
+              {
+                "group": "almacen",
+                "atom": "load:app.stock_file",
+                "effect": "grant"
+              }
+            ]
+          },
+          {
+            "id": "mostrador",
+            "label": "Counter",
+            "grants": [
+              {
+                "group": "mostrador",
+                "atom": "screen:app.stock",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "101",
+            "email": "ana@example.com",
+            "name": "Ana",
+            "group": "almacen"
+          },
+          {
+            "account": "102",
+            "email": "beto@example.com",
+            "name": "Beto",
+            "group": "mostrador"
+          },
+          {
+            "account": "103",
+            "email": "ada@example.com",
+            "name": "Ada",
+            "group": "admins"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI is told the field it lacks",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld3/loads"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/loads/0/runnable",
+            "equals": false
+          },
+          {
+            "pointer": "/loads/0/missing",
+            "equals": [
+              {
+                "atom": "field:app.stock.cost",
+                "rule": "denied"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "and may not even try it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/preview",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "nor run it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "the page of the owner is the ai group",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "who only writes by hand is not granted the load",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld3/loads",
+        "as": {
+          "account": "102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/loads",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "and cannot run it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs",
+        "body": {},
+        "as": {
+          "account": "102"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "nor for a group",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/settings",
+        "body": {},
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 403
+      }
+    },
+    {
+      "name": "the file is not written as load.json says",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/preview",
+        "body": {},
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "load_single_column"
+      }
+    },
+    {
+      "name": "nor does she choose which file or which columns are read",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/preview",
+        "body": {
+          "settings": {
+            "source": {
+              "file_pattern": "*"
+            }
+          }
+        },
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "the owner tries settings without saving them",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/preview",
+        "body": {
+          "settings": {
+            "format": {
+              "csv": {
+                "delimiter": ";"
+              },
+              "number": {
+                "decimal": ",",
+                "thousands": "."
+              }
+            },
+            "columns": {
+              "code": {
+                "from": "code"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/rows/0/values",
+            "equals": [
+              "A1",
+              1234,
+              "1.5"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a column no one declares",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/settings",
+        "body": {
+          "columns": {
+            "other": {
+              "from": "x"
+            }
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "load_field_unknown",
+        "present": [
+          {
+            "pointer": "/error/details/0/field",
+            "equals": "/columns/other"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same separator twice",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/settings",
+        "body": {
+          "format": {
+            "number": {
+              "decimal": ",",
+              "thousands": ","
+            }
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "load_format_invalid"
+      }
+    },
+    {
+      "name": "an administrator saves them",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/settings",
+        "body": {
+          "format": {
+            "csv": {
+              "delimiter": ";"
+            },
+            "number": {
+              "decimal": ",",
+              "thousands": "."
+            }
+          },
+          "columns": {
+            "code": {
+              "from": "code"
+            }
+          }
+        },
+        "as": {
+          "account": "103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/settings/format/csv/delimiter",
+            "equals": ";"
+          },
+          {
+            "pointer": "/declared/columns/code/from",
+            "equals": "Code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana runs it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs",
+        "body": {},
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 202,
+        "present": [
+          {
+            "pointer": "/started_by",
+            "equals": "person:101"
+          }
+        ],
+        "save": {
+          "run": "/id"
+        }
+      }
+    },
+    {
+      "name": "it waits for her",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs/{{run}}",
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "awaiting_confirmation"
+          },
+          {
+            "pointer": "/confirmable",
+            "equals": true
+          },
+          {
+            "pointer": "/counts/inserted",
+            "equals": 1
+          }
+        ],
+        "within_seconds": 30,
+        "save": {
+          "print": "/fingerprint"
+        }
+      }
+    },
+    {
+      "name": "her page cannot confirm",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs/{{run}}/confirm",
+        "body": {
+          "fingerprint": "{{print}}"
+        },
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "for the AI it does not exist",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "but the screen is taken",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld3/loads"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/loads/0/in_progress/state",
+            "equals": "awaiting_confirmation"
+          },
+          {
+            "pointer": "/loads/0/last_run",
+            "equals": null
+          },
+          {
+            "pointer": "/loads/0/settings",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "she cancels it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/runs/{{run}}/cancel",
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "cancelled"
+          },
+          {
+            "pointer": "/reason",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a name with a folder",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.stock_file/uploads?name=a%2Fb.csv",
+        "body": {},
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "load_upload_name_invalid"
+      }
+    },
+    {
+      "name": "an unknown load",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld3/loads/app.none/runs",
+        "body": {}
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    }
+  ]
+}

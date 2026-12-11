@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/row-rule.schema.json",
+  "title": "Row rule of a group on a capture screen",
+  "description": "Which records of one capture screen the people of one group created by the owner or an admin may see and change. It travels with that group's grants (GET and PUT /v1/apps/{app}/grants?group=<group>, key row_rules) and the database enforces it: the engine turns it on as row-level security only on the tables that have a rule. owner, admins and ai never have row rules (rule group_reserved): they see every record. A screen without a rule for a group is all records. view is what the group sees; edit is what it may create, edit and delete, and is never wider than view (rule row_rule_edit_wider_than_view). Two screens over the same table add up. Rules the schema cannot express are engine checks, each with its rule: the screen exists and is a capture screen (row_rule_shape), the field exists (row_rule_unknown_field) and is a choice or a single relation field (row_rule_field_type), every value is one of the choice options or a record id (row_rule_value_unknown). Shape errors are row_rule_shape, an empty values list row_rule_no_values, more than 200 values row_rule_too_many_values. This schema is self-contained (its group, screen and field definitions equal common.schema.json customGroup, atomId and fieldName) so the OpenAPI examples that use it can be checked on their own.",
+  "type": "object",
+  "required": [
+    "screen"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "group": {
+      "description": "The group the rule belongs to. In a grant set it is implied by the group of the set; when present it must be that group.",
+      "$ref": "#/$defs/customGroup"
+    },
+    "screen": {
+      "description": "The capture screen the rule applies to.",
+      "$ref": "#/$defs/atomId"
+    },
+    "view": {
+      "description": "Records the group sees. Absent: all.",
+      "$ref": "#/$defs/scope"
+    },
+    "edit": {
+      "description": "Records the group may create, edit and delete. Absent: the same as view. Creating a record that would fall outside edit is refused (403 permission_denied, rule row_rule_denied). When the group may create but view does not cover what it creates, the engine adds its own records to view, so a person always sees what they just created.",
+      "$ref": "#/$defs/scope"
+    }
+  },
+  "$defs": {
+    "scope": {
+      "description": "all: every record. own: the records the person created (created_by is person:<account>; records without an author or written by owner or ai are not anyone's own). An object: the records whose field holds one of the values, plus the person's own records when own is true.",
+      "oneOf": [
+        {
+          "const": "all"
+        },
+        {
+          "const": "own"
+        },
+        {
+          "$ref": "#/$defs/fieldScope"
+        }
+      ]
+    },
+    "fieldScope": {
+      "type": "object",
+      "required": [
+        "field",
+        "values"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "A choice field or a single relation field of the screen (a multi relation has no column of its own and cannot be used).",
+          "$ref": "#/$defs/fieldName"
+        },
+        "values": {
+          "description": "Choice options (text) or target record ids (integers), 1 to 200.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            ]
+          }
+        },
+        "own": {
+          "description": "Also the person's own records. Default false.",
+          "type": "boolean"
+        }
+      }
+    },
+    "customGroup": {
+      "description": "Same as common.schema.json#/$defs/customGroup.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,40}$",
+      "not": {
+        "enum": [
+          "owner",
+          "ai",
+          "admins"
+        ]
+      }
+    },
+    "atomId": {
+      "description": "Same as common.schema.json#/$defs/atomId.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$"
+    },
+    "fieldName": {
+      "description": "Same as common.schema.json#/$defs/fieldName.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,62}$",
+      "not": {
+        "enum": [
+          "id",
+          "created_at",
+          "updated_at",
+          "created_by",
+          "updated_by"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "screen",
+  "id": "app.pedidos",
+  "title": "Pedidos",
+  "table": "pedidos",
+  "fields": [
+    { "name": "cliente", "label": "Cliente", "type": "text", "required": true },
+    { "name": "encargado", "label": "Encargado", "type": "text" }
+  ],
+  "list": { "columns": ["cliente", "encargado"] },
+  "notices": { "events": ["create", "edit"], "to": "encargado" }
+}

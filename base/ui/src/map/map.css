@@ -1,0 +1,13 @@
+/* The map of a location field (base/ui/src/map). */
+.map-box { position: relative; inline-size: 100%; block-size: 320px; box-sizing: border-box; overflow: hidden; isolation: isolate; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+/* The buttons MapLibre draws inside the canvas (zoom) keep its size: the 44px of the window's buttons is not for them. */
+.map-box > .map-canvas button { min-height: 0; }
+/* With more weight than the MapLibre stylesheet, which arrives later and would leave it with the height of its content. */
+.map-box > .map-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.map-point { position: absolute; inset: 0; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 1px 4px var(--som); cursor: grab; }
+.map-marker-fixed .map-point { cursor: default; }
+.map-point-alone { inset: 0; margin: auto; inline-size: 14px; block-size: 14px; cursor: default; }
+.map-box > .map-message { position: absolute; z-index: 3; inset-block-start: 8px; inset-inline: 8px 48px; inline-size: fit-content; padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--muted); font-size: 0.75rem; line-height: 1.4; pointer-events: none; }
+.map-notice { position: absolute; z-index: 3; inset-inline: 8px; inset-block-end: 8px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 0.8rem; line-height: 1.5; }
+.map-notice > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.map-problem { color: var(--danger); }

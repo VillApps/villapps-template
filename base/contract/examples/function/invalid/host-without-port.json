@@ -1,0 +1,10 @@
+{
+  "kind": "function",
+  "id": "app.f",
+  "title": "F",
+  "asks": {
+    "hosts": [
+      "api.example.com"
+    ]
+  }
+}

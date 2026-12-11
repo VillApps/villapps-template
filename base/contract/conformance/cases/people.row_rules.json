@@ -1,0 +1,660 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.row_rules",
+  "title": "A row rule lets the group see only the tasks of project X, in the API, in queries and in the audit log",
+  "description": "captura sees only proyecto = X. The person gets those rows from the list, by id, from the engine screens and from a query the AI wrote (the database enforces the rule), cannot write outside it, and the audit log shows nothing of the other rows. The AI and the owner see every row. Wrong rules are refused with their rule.",
+  "requires": [
+    "row-rules",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p4",
+              "title": "Conf conf_p4",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p4",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "query:app.tareas_titulos",
+                "effect": "grant"
+              }
+            ],
+            "row_rules": [
+              {
+                "screen": "app.tareas",
+                "view": {
+                  "field": "proyecto",
+                  "values": [
+                    "X"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "list: only project X",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          },
+          {
+            "text": "Alfa X"
+          },
+          {
+            "text": "Beta X"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Gamma Y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "search does not find the other row",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records?search=Gamma",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ],
+        "absent": [
+          {
+            "text": "Gamma Y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "by id: the other row does not exist",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records/3",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "absent": [
+          {
+            "text": "Gamma Y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "engine screen: the same rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/full/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          }
+        ],
+        "absent": [
+          {
+            "text": "Gamma Y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a query of the AI: the database applies the rule",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p4/queries/app.tareas_titulos/run",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Alfa X"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Gamma Y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cannot create outside the rule",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "titulo": "Y de Ana",
+            "proyecto": "Y"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "row_rule_denied"
+      }
+    },
+    {
+      "name": "cannot edit the other row",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records/3",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "titulo": "Cambio"
+          }
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "cannot move a row out of the rule",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records/1",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "proyecto": "Y"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "row_rule_denied"
+      }
+    },
+    {
+      "name": "the audit log shows nothing of the other row",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/audit",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "Gamma Y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI sees every row",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/screens/app.tareas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "the rule as stored",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/grants?group=captura"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/row_rules/0/screen",
+            "equals": "app.tareas"
+          },
+          {
+            "pointer": "/row_rules/0/view",
+            "equals": {
+              "field": "proyecto",
+              "values": [
+                "X"
+              ]
+            }
+          }
+        ],
+        "save": {
+          "rev": "/revision"
+        }
+      }
+    },
+    {
+      "name": "edit wider than view",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p4/grants?group=captura",
+        "headers": {
+          "If-Match": "{{rev}}"
+        },
+        "body": {
+          "grants": [
+            {
+              "group": "captura",
+              "atom": "screen:app.tareas",
+              "effect": "grant"
+            },
+            {
+              "group": "captura",
+              "atom": "query:app.tareas_titulos",
+              "effect": "grant"
+            }
+          ],
+          "row_rules": [
+            {
+              "screen": "app.tareas",
+              "view": {
+                "field": "proyecto",
+                "values": [
+                  "X"
+                ]
+              },
+              "edit": "all"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "row_rule_edit_wider_than_view"
+      }
+    },
+    {
+      "name": "a text field cannot hold a rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p4/grants?group=captura",
+        "headers": {
+          "If-Match": "{{rev}}"
+        },
+        "body": {
+          "grants": [
+            {
+              "group": "captura",
+              "atom": "screen:app.tareas",
+              "effect": "grant"
+            },
+            {
+              "group": "captura",
+              "atom": "query:app.tareas_titulos",
+              "effect": "grant"
+            }
+          ],
+          "row_rules": [
+            {
+              "screen": "app.tareas",
+              "view": {
+                "field": "titulo",
+                "values": [
+                  "Alfa X"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "row_rule_field_type"
+      }
+    },
+    {
+      "name": "a value that is not an option",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p4/grants?group=captura",
+        "headers": {
+          "If-Match": "{{rev}}"
+        },
+        "body": {
+          "grants": [
+            {
+              "group": "captura",
+              "atom": "screen:app.tareas",
+              "effect": "grant"
+            },
+            {
+              "group": "captura",
+              "atom": "query:app.tareas_titulos",
+              "effect": "grant"
+            }
+          ],
+          "row_rules": [
+            {
+              "screen": "app.tareas",
+              "view": {
+                "field": "proyecto",
+                "values": [
+                  "Z"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "row_rule_value_unknown"
+      }
+    },
+    {
+      "name": "a field that does not exist",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p4/grants?group=captura",
+        "headers": {
+          "If-Match": "{{rev}}"
+        },
+        "body": {
+          "grants": [
+            {
+              "group": "captura",
+              "atom": "screen:app.tareas",
+              "effect": "grant"
+            },
+            {
+              "group": "captura",
+              "atom": "query:app.tareas_titulos",
+              "effect": "grant"
+            }
+          ],
+          "row_rules": [
+            {
+              "screen": "app.tareas",
+              "view": {
+                "field": "sucursal",
+                "values": [
+                  "Norte"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "row_rule_unknown_field"
+      }
+    },
+    {
+      "name": "the ai group's revision",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p4/grants"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "airev": "/revision"
+        }
+      }
+    },
+    {
+      "name": "the ai group has no row rules",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p4/grants",
+        "headers": {
+          "If-Match": "{{airev}}"
+        },
+        "body": {
+          "grants": [
+            {
+              "group": "ai",
+              "atom": "app:conf_p4",
+              "effect": "grant"
+            }
+          ],
+          "row_rules": [
+            {
+              "screen": "app.tareas",
+              "view": {
+                "field": "proyecto",
+                "values": [
+                  "X"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "group_reserved"
+      }
+    }
+  ]
+}

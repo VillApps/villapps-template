@@ -1,0 +1,7 @@
+{
+  "kind": "ai-step",
+  "id": "app.decidir",
+  "title": "Decidir",
+  "instructions": "Decide.",
+  "output": { "fields": { "nivel": { "type": "choice" } } }
+}

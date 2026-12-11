@@ -1,0 +1,265 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "functions.the_ai_and_the_page_cannot_approve",
+  "title": "Only the owner approves an action with code; the AI and the app page cannot",
+  "description": "An action with code dropped in app/ is listed pending approval with what the engine derived it asks for. The app page cannot approve, revoke or list it, and the owner's AI through an admin session (control_channel) gets owner_only. A fingerprint that is not the current one is refused with function_hash_stale; the engine screen approves the one it was shown. The local AI door (server mode) answers owner_only too and is covered by the engine's tests: a test engine's control channel is the harness (audience test), which may approve.",
+  "requires": [
+    "functions",
+    "account",
+    "test-account",
+    "test-admin"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_fn",
+              "title": "Conf conf_fn",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/marcar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.marcar",
+              "title": "Mark the chosen notes",
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.notas",
+                    "label": "Mark",
+                    "selection": "many"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.notas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/marcar/main.js",
+            "text": "export default async function (ctx) {\n  return { marked: ctx.selection.length };\n}\n"
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_fn",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a function dropped in app/ waits for the owner",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_fn/functions"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/functions/0/id",
+            "equals": "app.marcar"
+          },
+          {
+            "pointer": "/functions/0/state",
+            "equals": "pending_approval"
+          },
+          {
+            "pointer": "/functions/0/asks/writes/0/screen",
+            "equals": "app.notas"
+          },
+          {
+            "pointer": "/functions/0/ai_texts/title",
+            "equals": "Mark the chosen notes"
+          }
+        ],
+        "save": {
+          "hash": "/functions/0/hash"
+        }
+      }
+    },
+    {
+      "name": "the app page cannot approve",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_fn/functions/app.marcar/approve",
+        "body": {
+          "hash": "{{hash}}"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot revoke",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_fn/functions/app.marcar/revoke"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page does not list them",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_fn/functions"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the owner's AI through an admin session cannot approve",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_fn/functions/app.marcar/approve",
+        "body": {
+          "hash": "{{hash}}"
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the owner's AI through an admin session cannot revoke",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_fn/functions/app.marcar/revoke",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "still waiting",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_fn/functions"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/functions/0/state",
+            "equals": "pending_approval"
+          },
+          {
+            "pointer": "/functions/0/approval",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a stale fingerprint is refused",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_fn/functions/app.marcar/approve",
+        "body": {
+          "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "function_hash_stale"
+      }
+    },
+    {
+      "name": "the owner approves on the engine screen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_fn/functions/app.marcar/approve",
+        "body": {
+          "hash": "{{hash}}"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "approved"
+          },
+          {
+            "pointer": "/group",
+            "equals": "ai"
+          }
+        ]
+      }
+    }
+  ]
+}

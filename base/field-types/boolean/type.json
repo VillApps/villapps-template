@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.boolean",
+  "title": { "es": "Sí o no", "en": "Yes or no" },
+  "description": { "es": "Verdadero o falso.", "en": "True or false." },
+  "base": "boolean"
+}

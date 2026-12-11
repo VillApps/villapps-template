@@ -1,0 +1,223 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "notices.reminders_and_biometrics_are_declared_and_checked",
+  "title": "A screen declares reminders and phone confirmation, and a reminder that does not fit its field keeps the last valid version",
+  "description": "A capture screen declares notices.reminders (a date field in days with an hour, a datetime field in minutes) and no events, and biometrics.confirm. The served atom carries both as declared and no automatic notice is implied. Editing the screen so that a reminder counts back from a text field, and another counts a date field in hours, keeps the last valid version and the status names the file, the pointer and the rules (unknown_reference, reminder_invalid).",
+  "requires": [
+    "notices"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_rb",
+              "title": "Conf conf_rb",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/visitas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.visitas",
+              "title": "Visits",
+              "table": "visitas",
+              "fields": [
+                {
+                  "name": "cliente",
+                  "label": "Client",
+                  "type": "text"
+                },
+                {
+                  "name": "dia",
+                  "label": "Day",
+                  "type": "date"
+                },
+                {
+                  "name": "cita",
+                  "label": "Appointment",
+                  "type": "datetime"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "cliente",
+                  "dia"
+                ]
+              },
+              "notices": {
+                "reminders": [
+                  {
+                    "field": "dia",
+                    "before": {
+                      "days": 1
+                    },
+                    "at": "08:30"
+                  },
+                  {
+                    "field": "cita",
+                    "before": {
+                      "minutes": 30
+                    }
+                  }
+                ]
+              },
+              "biometrics": {
+                "confirm": [
+                  "edit",
+                  "delete"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_rb",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the served atom carries the reminders and the confirmation as declared",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_rb/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "reminders"
+          },
+          {
+            "text": "08:30"
+          },
+          {
+            "text": "biometrics"
+          },
+          {
+            "text": "confirm"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the screen is edited with reminders that do not fit their fields",
+      "change": {
+        "app": "conf_rb",
+        "path": "app/screens/visitas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.visitas",
+          "title": "Visits",
+          "table": "visitas",
+          "fields": [
+            {
+              "name": "cliente",
+              "label": "Client",
+              "type": "text"
+            },
+            {
+              "name": "dia",
+              "label": "Day",
+              "type": "date"
+            },
+            {
+              "name": "cita",
+              "label": "Appointment",
+              "type": "datetime"
+            }
+          ],
+          "list": {
+            "columns": [
+              "cliente",
+              "dia"
+            ]
+          },
+          "notices": {
+            "reminders": [
+              {
+                "field": "cliente",
+                "before": {
+                  "days": 1
+                }
+              },
+              {
+                "field": "dia",
+                "before": {
+                  "hours": 2
+                }
+              }
+            ]
+          },
+          "biometrics": {
+            "confirm": [
+              "edit",
+              "delete"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "the status names the file, the pointers and the rules",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_rb/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "app/screens/visitas/screen.json"
+          },
+          {
+            "text": "/notices/reminders/0/field"
+          },
+          {
+            "text": "unknown_reference"
+          },
+          {
+            "text": "/notices/reminders/1/before"
+          },
+          {
+            "text": "reminder_invalid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the served atom keeps the last valid version",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_rb/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "08:30"
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"hours\":2"
+          }
+        ]
+      }
+    }
+  ]
+}

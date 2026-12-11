@@ -1,0 +1,363 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "ai_with_person.a_proposal_of_a_change",
+  "title": "A proposed change says what changed since, and is replaced or discarded",
+  "description": "The AI proposes a change to a record; the person's own change shows as changed since; another proposal for the same record takes its place; it is saved only onto its record; a discarded one ends. A denied field and a malformed header are refused.",
+  "requires": [
+    "ai-with-person"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_awp2",
+              "title": "Conf conf_awp2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_awp2",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.notas.secreto",
+            "effect": "deny"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a record",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp2/screens/app.notas/records",
+        "body": {
+          "values": {
+            "texto": "uno"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "id": "/record/id"
+        }
+      }
+    },
+    {
+      "name": "another record",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp2/screens/app.notas/records",
+        "body": {
+          "values": {
+            "texto": "otro"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "other": "/record/id"
+        }
+      }
+    },
+    {
+      "name": "a denied field",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp2/proposals",
+        "body": {
+          "screen": "app.notas",
+          "values": {
+            "secreto": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "a change is proposed",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp2/proposals",
+        "body": {
+          "screen": "app.notas",
+          "record": "{{id}}",
+          "values": {
+            "texto": "dos"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/pending",
+            "equals": 1
+          }
+        ],
+        "save": {
+          "first": "/proposal"
+        }
+      }
+    },
+    {
+      "name": "the page reads the value before",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp2/proposals/{{first}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposal/before/texto",
+            "equals": "uno"
+          },
+          {
+            "pointer": "/proposal/changed",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person changes it",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_awp2/screens/app.notas/records/{{id}}",
+        "body": {
+          "values": {
+            "texto": "tres"
+          }
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "it says what changed",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp2/proposals/{{first}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposal/changed/0/field",
+            "equals": "texto"
+          },
+          {
+            "pointer": "/proposal/changed/0/current",
+            "equals": "tres"
+          }
+        ]
+      }
+    },
+    {
+      "name": "another takes its place",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp2/proposals",
+        "body": {
+          "screen": "app.notas",
+          "record": "{{id}}",
+          "values": {
+            "texto": "cuatro"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/replaced",
+            "equals": true
+          },
+          {
+            "pointer": "/pending",
+            "equals": 1
+          }
+        ],
+        "save": {
+          "second": "/proposal"
+        }
+      }
+    },
+    {
+      "name": "the first ended",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_awp2/proposals/{{first}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "proposal_unknown"
+      }
+    },
+    {
+      "name": "a malformed header",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_awp2/screens/app.notas/records/{{id}}",
+        "headers": {
+          "VillApps-Proposal": "no"
+        },
+        "body": {
+          "values": {
+            "texto": "cuatro"
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "not onto another record",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_awp2/screens/app.notas/records/{{other}}",
+        "headers": {
+          "VillApps-Proposal": "{{second}}"
+        },
+        "body": {
+          "values": {
+            "texto": "cuatro"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "proposal_gone"
+      }
+    },
+    {
+      "name": "the person saves it",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_awp2/screens/app.notas/records/{{id}}",
+        "headers": {
+          "VillApps-Proposal": "{{second}}"
+        },
+        "body": {
+          "values": {
+            "texto": "cuatro"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/texto",
+            "equals": "cuatro"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one more",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_awp2/proposals",
+        "body": {
+          "screen": "app.notas",
+          "values": {
+            "texto": "cinco"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "third": "/proposal"
+        }
+      }
+    },
+    {
+      "name": "discarded",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_awp2/proposals/{{third}}"
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "it ended",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_awp2/proposals/{{third}}"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "proposal_unknown"
+      }
+    }
+  ]
+}

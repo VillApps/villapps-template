@@ -1,0 +1,18 @@
+/* Chip: a tag (lower than a control) that wraps with its neighbors and keeps its gap in any direction. */
+.vp-chip { display: inline-flex; align-items: center; max-inline-size: 100%; min-inline-size: 0; margin-inline-end: var(--space-3); margin-block-end: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-size: var(--text-small); line-height: 1.5; vertical-align: middle; }
+.vp-chip-text { min-inline-size: 0; overflow-wrap: anywhere; padding-block: var(--space-1); padding-inline: var(--space-3); }
+.vp-chip-main, .vp-chip-remove { display: inline-flex; align-items: center; min-block-size: var(--space-6); min-inline-size: var(--space-6); margin: 0; border: none; background: transparent; color: inherit; font: inherit; font-weight: inherit; text-align: start; }
+.vp-chip-main { min-inline-size: 0; padding: 0; }
+.vp-chip-main .vp-chip-text { padding-block: var(--space-1); }
+.vp-chip-remove { justify-content: center; padding: 0 var(--space-3); font-size: var(--text-body); }
+.vp-chip-main:focus-visible, .vp-chip-remove:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* A selected chip is told apart by color, weight and a check mark, not by color alone. */
+.vp-chip-selected { background: var(--accent); color: var(--accent-text); border-color: var(--accent-line); font-weight: 700; }
+.vp-chip-selected .vp-chip-main::before { content: '\2713' / ''; padding-inline-start: var(--space-3); }
+.vp-chip-selected .vp-chip-main .vp-chip-text { padding-inline-start: var(--space-2); }
+@media (pointer: coarse) {
+  .vp-chip-main, .vp-chip-remove { min-block-size: var(--control-height); }
+  .vp-chip-remove { min-inline-size: var(--control-height); }
+}
+/* A chip alone (a status in a table cell) keeps no gap: the row stays as low as the others. */
+.vp-chip:only-child { margin: 0; }

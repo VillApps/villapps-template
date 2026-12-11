@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.photo",
+  "title": { "es": "Foto", "en": "Photo" },
+  "description": { "es": "Una o varias fotos, tomadas o elegidas.", "en": "One or more photos, taken or chosen." },
+  "base": "photo"
+}

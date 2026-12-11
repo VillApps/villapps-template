@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../schemas/tool.schema.json",
+  "kind": "tool",
+  "id": "app.notes_summary",
+  "title": { "en": "Notes summary", "es": "Resumen de notas" },
+  "description": {
+    "en": "Counts the notes in each status, optionally only those with at least a given priority. Use it before capturing or editing notes to see how many are open and how many are done.",
+    "es": "Cuenta las notas de cada estado, y si se quiere solo las que tienen al menos cierta prioridad. Úsala antes de capturar o editar notas para ver cuántas están abiertas y cuántas hechas."
+  },
+  "query": "app.notes_by_status",
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "tool:app.notes_summary",
+      "effect": "grant",
+      "note": { "en": "Lets your AI read the notes summary.", "es": "Deja que tu IA lea el resumen de notas." }
+    }
+  ]
+}

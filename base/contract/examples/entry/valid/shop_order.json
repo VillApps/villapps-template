@@ -1,0 +1,13 @@
+{
+  "kind": "entry",
+  "id": "app.shop_order",
+  "aliases": ["app.order_hook"],
+  "title": "Orders from the shop",
+  "mode": "hook",
+  "screen": "app.orders",
+  "writes": "create",
+  "values": { "total": "/total", "customer": "/customer/0/na~1me" },
+  "signature": { "scheme": "hmac-sha256", "header": "x-signature", "encoding": "base64", "prefix": "sha256=" },
+  "expires": "365d",
+  "limit_per_hour": 1000
+}

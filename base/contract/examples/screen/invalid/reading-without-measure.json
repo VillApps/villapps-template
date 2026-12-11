@@ -1,0 +1,18 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "reading"
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

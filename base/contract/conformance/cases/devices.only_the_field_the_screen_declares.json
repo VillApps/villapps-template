@@ -1,0 +1,377 @@
+{
+  "$schema": "../case.schema.json",
+  "requires": [
+    "devices"
+  ],
+  "id": "devices.only_the_field_the_screen_declares",
+  "title": "Only the device the field in force declares",
+  "description": "What the person may not capture, what is not a device field and what the page tries to choose by itself is refused before any device.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_dev_a",
+              "title": "Conf conf_dev_a",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pesos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pesos",
+              "title": "pesos",
+              "table": "pesos",
+              "allows": [
+                "create",
+                "edit"
+              ],
+              "fields": [
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                },
+                {
+                  "name": "peso",
+                  "label": "peso",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "vivo",
+                  "label": "vivo",
+                  "type": "serial",
+                  "mode": "listen",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "secreto",
+                  "label": "secreto",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "pulso",
+                  "label": "Pulse",
+                  "type": "bluetooth",
+                  "mode": "listen",
+                  "service": "180d",
+                  "characteristic": "2a37",
+                  "format": "uint8",
+                  "offset": 1
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nota"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/ocultos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.ocultos",
+              "title": "ocultos",
+              "table": "ocultos",
+              "allows": [
+                "create",
+                "edit"
+              ],
+              "fields": [
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                },
+                {
+                  "name": "peso",
+                  "label": "peso",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "vivo",
+                  "label": "vivo",
+                  "type": "serial",
+                  "mode": "listen",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "secreto",
+                  "label": "secreto",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "pulso",
+                  "label": "Pulse",
+                  "type": "bluetooth",
+                  "mode": "listen",
+                  "service": "180d",
+                  "characteristic": "2a37",
+                  "format": "uint8",
+                  "offset": 1
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nota"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/fijos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.fijos",
+              "title": "fijos",
+              "table": "fijos",
+              "allows": [
+                "delete"
+              ],
+              "fields": [
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                },
+                {
+                  "name": "peso",
+                  "label": "peso",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "vivo",
+                  "label": "vivo",
+                  "type": "serial",
+                  "mode": "listen",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "secreto",
+                  "label": "secreto",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "pulso",
+                  "label": "Pulse",
+                  "type": "bluetooth",
+                  "mode": "listen",
+                  "service": "180d",
+                  "characteristic": "2a37",
+                  "format": "uint8",
+                  "offset": 1
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nota"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_dev_a",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.pesos.secreto",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "screen:app.ocultos",
+            "effect": "deny"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a denied field",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/secreto/read"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "a denied screen",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.ocultos/fields/peso/read"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "a screen where nothing is captured",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.fijos/fields/peso/read"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "a field that is not of a device",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/nota/read"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "device_field_required"
+      }
+    },
+    {
+      "name": "a field that is not listened to",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/peso/listen"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "device_field_required"
+      }
+    },
+    {
+      "name": "an unknown field",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/nada/read"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "an unknown screen",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.nada/fields/peso/read"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "the page names no port",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/peso/read",
+        "body": {
+          "port": "/dev/cu.x"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "nor an empty device",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/peso/read",
+        "body": {
+          "device": ""
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "nor a line setting",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/devices/apps/conf_dev_a/screens/app.pesos/fields/vivo/listen?baud=9600"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "the location takes nothing",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/location",
+        "body": {
+          "app": "conf_dev_a"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    }
+  ]
+}

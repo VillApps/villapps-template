@@ -1,0 +1,1 @@
+{ "kind": "entry", "id": "app.x", "title": "X", "mode": "hook", "screen": "app.y", "values": { "a": "/a" }, "signature": { "scheme": "hmac-sha256" } }

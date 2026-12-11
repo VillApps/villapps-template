@@ -1,0 +1,93 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "engine.reports_the_contract_version",
+  "title": "GET /v1 reports the version of this contract",
+  "description": "The engine serves major 1 and reports the minor of the contract it implements, the one of openapi.yaml info.version (1.0.0: major 1, minor 0). It answers every audience, also before any app is approved.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_version",
+              "title": "Conf conf_version",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notes",
+              "title": "Notes",
+              "table": "notes",
+              "fields": [
+                {
+                  "name": "body",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "body"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the control channel reads version 1.0",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/api/major",
+            "equals": 1
+          },
+          {
+            "pointer": "/api/minor",
+            "equals": 0
+          },
+          {
+            "pointer": "/api/supported_majors",
+            "contains": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app page reads the same",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/api/major",
+            "equals": 1
+          },
+          {
+            "pointer": "/api/minor",
+            "equals": 0
+          }
+        ]
+      }
+    }
+  ]
+}

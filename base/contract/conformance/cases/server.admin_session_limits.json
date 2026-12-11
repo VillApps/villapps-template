@@ -1,0 +1,223 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "server.admin_session_limits",
+  "title": "What the owner's AI may do with an admin session, and a removed device",
+  "description": "Through an admin session the owner's AI (VillApps-Via: control_channel) cannot confirm or reject a system's changes that lose data, nor give itself grants while creating an instance (owner_only: they are the owner's acts on a screen), and it can propose an invitation (admin_device) that the owner approves. A session of a device whose installation left its account answers device_removed on /v1/admin.",
+  "requires": [
+    "admin",
+    "systems",
+    "test-admin",
+    "people",
+    "groups",
+    "account",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_srv",
+              "title": "Conf conf_srv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "nada",
+            "label": "No grants"
+          }
+        ],
+        "people": [
+          {
+            "account": "900103",
+            "email": "p900103@example.com",
+            "name": "Ciro",
+            "group": "nada"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI does not confirm a loss of data",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/confirm",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the AI does not reject it either",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/reject",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the AI does not give itself the photo's grants",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "instance": "clinica_a",
+          "ai_grants_from_photo": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "nor explicit grants",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "instance": "clinica_a",
+          "ai_grants": [
+            {
+              "group": "ai",
+              "atom": "app:clinica_a",
+              "effect": "grant"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "without grants the request goes on (here, no such system)",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "instance": "clinica_a"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "system_not_found"
+      }
+    },
+    {
+      "name": "the AI proposes an invitation",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_srv/invitation-proposals",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "contact_code": "VILLA-AAAA-BBBB",
+          "group": "nada"
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/proposal/state",
+            "equals": "pending"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a removed device's admin session",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/status",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true,
+          "removed": true
+        }
+      },
+      "then": {
+        "status": 401,
+        "error_code": "unauthenticated",
+        "rule": "device_removed"
+      }
+    }
+  ]
+}

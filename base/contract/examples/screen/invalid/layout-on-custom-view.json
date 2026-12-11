@@ -1,0 +1,17 @@
+{
+  "kind": "screen",
+  "id": "app.tablero",
+  "title": "Tablero",
+  "view": "custom",
+  "layout": {
+    "form": [
+      {
+        "block": "a",
+        "x": 0,
+        "y": 0,
+        "width": 4,
+        "height": 2
+      }
+    ]
+  }
+}

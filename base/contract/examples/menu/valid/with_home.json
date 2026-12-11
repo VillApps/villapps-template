@@ -1,0 +1,25 @@
+{
+  "kind": "menu",
+  "id": "app.main",
+  "entries": [
+    {
+      "label": "Gastos",
+      "screen": "app.gastos"
+    }
+  ],
+  "home": {
+    "accesses": [
+      {
+        "screen": "app.gastos",
+        "label": {
+          "es": "Gastos",
+          "en": "Expenses"
+        },
+        "icon": "money"
+      },
+      {
+        "screen": "app.clientes"
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "kind": "screen",
+  "id": "app.notas",
+  "title": "Notas",
+  "table": "notas",
+  "fields": [{"name": "texto", "label": "Texto", "type": "text"}, {"name": "estado", "label": "Estado", "type": "choice", "options": ["Abierta", "Cerrada"]}],
+  "list": {"columns": ["texto", "estado"]},
+  "keeping": {"freeze": {"field": "estado", "values": ["Cerrada"]}, "delete": "retire", "retain": {"years": 5}, "log": ["read", "print"]}
+}

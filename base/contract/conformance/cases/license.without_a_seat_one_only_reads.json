@@ -1,0 +1,459 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.without_a_seat_one_only_reads",
+  "title": "Whoever has no seat reads and does not write; moving the seat applies at once",
+  "description": "Two seats, the owner's and one person's; the other person only reads, until the license gives them the seat. Without one the owner does not write either, and still administers.",
+  "requires": [
+    "systems",
+    "license",
+    "test-license",
+    "test-account",
+    "people",
+    "groups",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lseat_sys",
+              "title": "Conf conf_lseat_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/ingresos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.ingresos",
+              "title": "Income",
+              "sql": "SELECT id, texto FROM reportes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/functions/cancelar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.cancelar",
+              "title": "Cancel an appointment",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.citas",
+                    "label": "Cancel",
+                    "selection": "one"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.citas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/cancelar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.update('app.citas', ctx.input.id, { estado: 'cancelled' });\n  return 'ok';\n}\n"
+          }
+        ],
+        "instance": {
+          "id": "conf_lseat",
+          "version": "1.0.0"
+        },
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lseat",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.citas",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "two seats, the owner and Ana",
+      "license": {
+        "app": "conf_lseat",
+        "descriptor": {
+          "issued": "2040-01-01T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "seats": 2,
+          "holders": [
+            900001,
+            900101
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/seats",
+            "equals": 2
+          },
+          {
+            "pointer": "/license/taken",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana writes",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lseat/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        },
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "Beto is told",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lseat/license",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/own_seat",
+            "equals": "without"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/license/holders"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Beto reads",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lseat/screens/app.citas/records",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Beto does not write",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lseat/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        },
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_no_seat"
+      }
+    },
+    {
+      "name": "Ana's seat goes to Beto",
+      "license": {
+        "app": "conf_lseat",
+        "descriptor": {
+          "issued": "2040-01-02T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "seats": 2,
+          "holders": [
+            900001,
+            900102
+          ]
+        }
+      }
+    },
+    {
+      "name": "Beto writes",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lseat/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        },
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "Ana does not",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lseat/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        },
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_no_seat"
+      }
+    },
+    {
+      "name": "the owner sees who holds them",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lseat/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/holders",
+            "contains": "900102"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/license/holders",
+            "contains": "900101"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner has no seat",
+      "license": {
+        "app": "conf_lseat",
+        "descriptor": {
+          "issued": "2040-01-03T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "seats": 2,
+          "holders": [
+            900101,
+            900102
+          ]
+        }
+      }
+    },
+    {
+      "name": "the owner does not write",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lseat/full/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_no_seat"
+      }
+    },
+    {
+      "name": "their AI does not either",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lseat/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_no_seat"
+      }
+    },
+    {
+      "name": "the owner still administers",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lseat/people"
+      },
+      "then": {
+        "status": 200
+      }
+    }
+  ]
+}

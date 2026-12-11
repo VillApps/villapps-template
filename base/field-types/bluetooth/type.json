@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.bluetooth",
+  "title": { "es": "Bluetooth", "en": "Bluetooth" },
+  "description": { "es": "Un valor de un aparato Bluetooth, leído, escuchado o tecleado.", "en": "A value from a Bluetooth device: read, listened to or typed." },
+  "base": "bluetooth"
+}

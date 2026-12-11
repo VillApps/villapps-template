@@ -1,0 +1,7 @@
+{
+  "kind": "ai-step",
+  "id": "app.numero",
+  "title": "Número",
+  "instructions": "Give a number.",
+  "output": { "type": "integer" }
+}

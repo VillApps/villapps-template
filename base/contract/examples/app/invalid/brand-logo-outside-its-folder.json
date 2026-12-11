@@ -1,0 +1,10 @@
+{
+  "kind": "app",
+  "id": "mi_app",
+  "title": "Mi app",
+  "language": "ar",
+  "api_version": "1.0",
+  "brand": {
+    "logo": "../logo.png"
+  }
+}

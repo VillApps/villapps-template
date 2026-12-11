@@ -1,0 +1,294 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "keeping.a_correction_is_another_record",
+  "title": "A frozen record is corrected by adding another one that points at it",
+  "description": "A note is frozen. The person adds a correction from the page and the AI another one from its connector: both are new records linked to the note, listed by their relation, and the audit log has each. The note does not change and cannot be deleted.",
+  "requires": [
+    "keeping"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_kp2",
+              "title": "Conf conf_kp2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "Abierta",
+                    "Cerrada"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              },
+              "keeping": {
+                "freeze": {
+                  "field": "estado",
+                  "values": [
+                    "Cerrada"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/adendas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.adendas",
+              "title": "Corrections",
+              "table": "adendas",
+              "fields": [
+                {
+                  "name": "motivo",
+                  "label": "Motivo",
+                  "type": "text"
+                },
+                {
+                  "name": "nota",
+                  "label": "Nota",
+                  "type": "relation",
+                  "relation": {
+                    "screen": "app.notas",
+                    "display": [
+                      "texto"
+                    ]
+                  }
+                }
+              ],
+              "list": {
+                "columns": [
+                  "motivo",
+                  "nota"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_kp2",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "Dose 5",
+              "estado": "Cerrada"
+            }
+          },
+          {
+            "screen": "app.notas",
+            "id": 2,
+            "values": {
+              "texto": "Other",
+              "estado": "Abierta"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the note is frozen",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp2/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "texto": "changed"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the person adds a correction",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp2/screens/app.adendas/records",
+        "body": {
+          "values": {
+            "motivo": "Dose 4",
+            "nota": 1
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/nota/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/record/nota/label",
+            "equals": "Dose 5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI adds another",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp2/screens/app.adendas/records",
+        "body": {
+          "values": {
+            "motivo": "Dose 3",
+            "nota": 1
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "and one to another note",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp2/screens/app.adendas/records",
+        "body": {
+          "values": {
+            "motivo": "Elsewhere",
+            "nota": 2
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "they are listed by the note they correct",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp2/screens/app.adendas/records?filter=%5B%7B%22field%22%3A%22nota%22%2C%22op%22%3A%22eq%22%2C%22value%22%3A1%7D%5D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 2
+          },
+          {
+            "text": "Dose 4"
+          },
+          {
+            "text": "Dose 3"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Elsewhere"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the audit log has them",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp2/audit?screen=app.adendas"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/2/action",
+            "equals": "create"
+          },
+          {
+            "pointer": "/entries/2/actor/via",
+            "equals": "app_page"
+          },
+          {
+            "pointer": "/entries/1/action",
+            "equals": "create"
+          },
+          {
+            "pointer": "/entries/1/actor/via",
+            "equals": "control_channel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the note did not change",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp2/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/texto",
+            "equals": "Dose 5"
+          },
+          {
+            "pointer": "/keeping/frozen_at"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and is not deleted",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp2/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    }
+  ]
+}

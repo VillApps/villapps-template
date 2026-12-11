@@ -1,0 +1,474 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/conformance/case.schema.json",
+  "title": "Conformance case",
+  "description": "One conformance case, as data. Given one or more apps (their atom files, the grants of the ai group and some records), the steps run in order against an engine started with --test-mode, only through its local API: a call step makes one request as an audience and checks the answer; a change step rewrites or removes one file of an app folder and waits until the engine has reloaded it. The runner gets window sessions from POST /v1/test/sessions; the ai and test audiences use the control channel. Before the steps it registers and approves every given app (unless approved is false) with the given grants, and loads the given records keeping their ids, as the person. Added within v1: a case may require engine capabilities (requires; a runner skips, and reports as skipped, a case whose capabilities GET /v1 does not announce, so cases of operations not built yet never count as failures), link a test account (given.account, through PUT /v1/test/account, before registering the apps), create groups with their grants and row rules and add people (given.apps[].groups and people, after the approval and the records, through the engine screen routes), call as a person of the app (when.as, a test session acting as that person) or, with server mode, as an admin session of an account (when.as_admin), start a new session for a call (when.fresh_session), and keep a value of an answer (then.save) to use it in a later step as {{name}} inside when.path, a when.headers value or a string of when.body. Added within v1 with licenses: a given app may be an instance (given.apps[].instance: the runner packs its files as the photo of a system, installs it and creates the instance) with an own layer (own_files), and two more steps, only for engines that announce test-license: license (the runner signs a descriptor with the test keys of fixtures/license and gives it to the instance) and clock (it sets the machine clock licenses read).",
+  "type": "object",
+  "required": ["id", "title", "given", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "../schemas/common.schema.json#/$defs/schemaPointer" },
+    "id": {
+      "description": "Unique case id, dotted: <area>.<name>. Matches the file name without .json.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "maxLength": 100
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": "string", "maxLength": 2000 },
+    "requires": {
+      "description": "Engine capabilities the case needs (values of GET /v1 capabilities, e.g. people, groups, row-rules, test-account, test-people). Absent: only the v1.0 capabilities.",
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" }
+    },
+    "covers": {
+      "description": "What the case holds the engine to: acceptance criteria, decision documents or contract rules.",
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "given": {
+      "type": "object",
+      "required": ["apps"],
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "A test account linked to the engine (PUT /v1/test/account) before the apps are registered: the owner's account.",
+          "type": "object",
+          "required": ["account", "email"],
+          "additionalProperties": false,
+          "properties": {
+            "account": { "$ref": "../schemas/common.schema.json#/$defs/accountId" },
+            "email": { "type": "string", "maxLength": 254 },
+            "name": { "$ref": "../schemas/common.schema.json#/$defs/personName" }
+          }
+        },
+        "apps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/givenApp" }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "givenApp": {
+      "description": "An app folder. Its id is the id in its app/app.json.",
+      "type": "object",
+      "required": ["files"],
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "The files of the app folder. Must include app/app.json. JSON atom files are valid against the schema of their kind.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/file" }
+        },
+        "instance": {
+          "description": "Added within v1 (needs systems in requires). The app is an instance: files (app/ and base/) are the photo of the system named by the id of app/app.json (the runner adds dist/index.html and manifest.json), installed through the control channel, and the instance is created with this id and then given grants, groups and people. Steps name the app by this id. Not together with dev_origin, approved or records (a licensed instance is born read-only).",
+          "type": "object",
+          "required": ["id", "version"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "../schemas/common.schema.json#/$defs/appId" },
+            "version": { "$ref": "../schemas/common.schema.json#/$defs/systemVersion" }
+          }
+        },
+        "own_files": {
+          "description": "Added within v1 (needs own-layer in requires). Only with instance: the files of its own layer (own/...), in a folder the runner sets with PUT .../own-layer as the owner. A change step whose path starts with own/ changes one of them.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/ownFile" }
+        },
+        "dev_origin": {
+          "description": "Dev origin registered and approved for the app. Default: chosen by the runner.",
+          "type": "string",
+          "pattern": "^http://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}$"
+        },
+        "approved": { "type": "boolean", "description": "Default true. false leaves the app waiting for approval." },
+        "grants": {
+          "description": "Grants of the ai group chosen at approval. Absent or empty: the AI has nothing.",
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/grant" }
+        },
+        "records": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/record" }
+        },
+        "groups": {
+          "description": "Groups created for the app (POST .../groups), each with its grants and row rules (PUT .../grants?group=<id>), after the approval and the records.",
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/givenGroup" }
+        },
+        "people": {
+          "description": "People added to the app by account id (POST .../people with account, test mode), after the groups. Needs given.account.",
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/givenPerson" }
+        }
+      },
+      "if": { "required": ["instance"] },
+      "then": { "properties": { "dev_origin": false, "approved": false, "records": false } },
+      "else": { "properties": { "own_files": false } }
+    },
+    "ownFile": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "$ref": "#/$defs/ownPath" },
+        "json": { "type": "object" },
+        "text": { "type": "string", "maxLength": 100000 }
+      },
+      "oneOf": [
+        { "required": ["json"], "properties": { "text": false } },
+        { "required": ["text"], "properties": { "json": false } }
+      ]
+    },
+    "ownPath": {
+      "description": "Path inside the own folder of an instance.",
+      "type": "string",
+      "pattern": "^own/[a-z0-9_][a-z0-9_./-]{0,200}$",
+      "not": { "pattern": "\\.\\." }
+    },
+    "givenGroup": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "../schemas/common.schema.json#/$defs/customGroup" },
+        "label": { "$ref": "../schemas/common.schema.json#/$defs/groupLabel" },
+        "grants": {
+          "description": "Grants of this group. Absent or empty: the group has nothing.",
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/groupGrant" }
+        },
+        "row_rules": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "../schemas/row-rule.schema.json" }
+        }
+      }
+    },
+    "groupGrant": {
+      "type": "object",
+      "required": ["group", "atom", "effect"],
+      "additionalProperties": false,
+      "properties": {
+        "group": { "$ref": "../schemas/common.schema.json#/$defs/customGroup" },
+        "atom": { "$ref": "../schemas/common.schema.json#/$defs/atomRef" },
+        "effect": { "enum": ["grant", "deny"] }
+      }
+    },
+    "givenPerson": {
+      "type": "object",
+      "required": ["account", "email", "group"],
+      "additionalProperties": false,
+      "properties": {
+        "account": { "$ref": "../schemas/common.schema.json#/$defs/accountId" },
+        "email": { "type": "string", "maxLength": 254 },
+        "name": { "$ref": "../schemas/common.schema.json#/$defs/personName" },
+        "group": { "$ref": "../schemas/common.schema.json#/$defs/group" }
+      }
+    },
+    "file": {
+      "description": "A file of an app folder: JSON (an atom) or text (for example a .sql file).",
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "$ref": "#/$defs/filePath" },
+        "json": { "type": "object" },
+        "text": { "type": "string", "maxLength": 100000 }
+      },
+      "oneOf": [
+        { "required": ["json"], "properties": { "text": false } },
+        { "required": ["text"], "properties": { "json": false } }
+      ]
+    },
+    "filePath": {
+      "description": "Path relative to the app folder.",
+      "type": "string",
+      "pattern": "^(app|base)/[a-z0-9_][a-z0-9_./-]{0,200}$",
+      "not": { "pattern": "\\.\\." }
+    },
+    "grant": {
+      "type": "object",
+      "required": ["group", "atom", "effect"],
+      "additionalProperties": false,
+      "properties": {
+        "group": { "const": "ai" },
+        "atom": { "$ref": "../schemas/common.schema.json#/$defs/atomRef" },
+        "effect": { "enum": ["grant", "deny"] }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["screen", "id", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "screen": { "$ref": "../schemas/common.schema.json#/$defs/atomId" },
+        "id": { "type": "integer", "minimum": 1 },
+        "values": {
+          "description": "Field name → value, written as in WriteValues of openapi.yaml.",
+          "type": "object",
+          "propertyNames": { "$ref": "../schemas/common.schema.json#/$defs/fieldName" }
+        }
+      }
+    },
+    "step": {
+      "oneOf": [
+        { "$ref": "#/$defs/callStep" },
+        { "$ref": "#/$defs/changeStep" },
+        { "$ref": "#/$defs/licenseStep" },
+        { "$ref": "#/$defs/clockStep" }
+      ]
+    },
+    "callStep": {
+      "type": "object",
+      "required": ["when", "then"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "when": { "$ref": "#/$defs/when" },
+        "then": { "$ref": "#/$defs/then" }
+      }
+    },
+    "changeStep": {
+      "type": "object",
+      "required": ["change"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "change": {
+          "description": "Rewrite (json or text) or remove one file of a given app; the runner waits until the engine has reloaded the folder.",
+          "type": "object",
+          "required": ["app", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "app": { "$ref": "../schemas/common.schema.json#/$defs/appId" },
+            "path": { "anyOf": [{ "$ref": "#/$defs/filePath" }, { "$ref": "#/$defs/ownPath" }] },
+            "json": { "type": "object" },
+            "text": { "type": "string", "maxLength": 100000 },
+            "remove": { "const": true }
+          },
+          "oneOf": [
+            { "required": ["json"] },
+            { "required": ["text"] },
+            { "required": ["remove"] }
+          ]
+        }
+      }
+    },
+    "licenseStep": {
+      "description": "Added within v1 (needs test-license in requires). The runner completes descriptor, signs its bytes and sends the envelope to PUT /v1/test/apps/{app}/license.",
+      "type": "object",
+      "required": ["license"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "license": {
+          "type": "object",
+          "required": ["app", "descriptor"],
+          "additionalProperties": false,
+          "properties": {
+            "app": { "$ref": "../schemas/common.schema.json#/$defs/appId" },
+            "descriptor": {
+              "description": "Keys of schemas/license.schema.json#/$defs/descriptor that win over the runner's: v 1, system, version and manifest (SHA-256) of the photo the runner packed, business 41, business_name, host (the engine's, from GET .../license), app, plan full, included all, allowed_when_expired none, seats 5, holders (given.account, if any), grace_days 7, reason paid and pay_url.",
+              "type": "object",
+              "required": ["issued", "paid_until", "refresh_by"],
+              "propertyNames": { "enum": ["v", "system", "version", "manifest", "business", "business_name", "host", "app", "plan", "included", "allowed_when_expired", "seats", "holders", "paid_until", "refresh_by", "grace_days", "issued", "reason", "pay_url"] }
+            },
+            "sign": {
+              "description": "Test keys that sign. Default tl1.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["tl1", "tl2"] }
+            },
+            "tamper": {
+              "description": "After signing, the bytes are changed (one seat more): the signature no longer covers them.",
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "description": "Default: status 200.",
+          "$ref": "#/$defs/then"
+        }
+      }
+    },
+    "clockStep": {
+      "description": "Added within v1 (needs test-license in requires). PUT /v1/test/license-clock; its answer must be 200.",
+      "type": "object",
+      "required": ["clock"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "clock": {
+          "type": "object",
+          "required": ["now"],
+          "additionalProperties": false,
+          "properties": { "now": { "type": ["string", "null"], "format": "date-time" } }
+        }
+      }
+    },
+    "when": {
+      "description": "One request.",
+      "type": "object",
+      "required": ["audience", "method", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "description": "Who calls. An audience the operation does not list is only used to check its refusal: then.status 403 with error_code audience_denied (added within v1).",
+          "enum": ["person-trusted", "person", "ai", "test", "network"]
+        },
+        "as": {
+          "description": "person and person-trusted: call as this person of the app (a test session with account, acting as through the network door: person is via app_page, person-trusted is via engine_screen). group, when given, is the group the case expects the person to be in. Sessions are kept per audience, app and account.",
+          "type": "object",
+          "required": ["account"],
+          "additionalProperties": false,
+          "properties": {
+            "account": { "$ref": "../schemas/common.schema.json#/$defs/accountId" },
+            "group": { "$ref": "../schemas/common.schema.json#/$defs/group" }
+          }
+        },
+        "as_admin": {
+          "description": "Added within v1 (server mode, capability test-admin). person-trusted and ai: call as an admin session of this account through the network door, from a device that is (admin_device true) or is not an admin device of the engine (a test session from POST /v1/test/admin-sessions; person-trusted is via engine_screen, ai is via control_channel). The session is not checked when created, so the route under test refuses it. Not together with as.",
+          "type": "object",
+          "required": ["account", "admin_device"],
+          "additionalProperties": false,
+          "properties": {
+            "account": { "$ref": "../schemas/common.schema.json#/$defs/accountId" },
+            "admin_device": { "type": "boolean" },
+            "removed": {
+              "description": "Added within v1: the device's installation left its account, as the 5-minute check finds it (createTestAdminSession with removed).",
+              "type": "boolean"
+            }
+          }
+        },
+        "fresh_session": {
+          "description": "Get a new session for this call (and the next ones of the same audience, app and account) instead of reusing the kept one; for example after the kept one was revoked.",
+          "type": "boolean"
+        },
+        "session_app": {
+          "description": "person and person-trusted: the app the window session is bound to. Default: the first given app.",
+          "$ref": "../schemas/common.schema.json#/$defs/appId"
+        },
+        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "path": {
+          "description": "Request path with literal values, optionally with a query string. It must match an operation of openapi.yaml.",
+          "type": "string",
+          "pattern": "^/v1(/[^?#\\s]*)?(\\?[^#\\s]*)?$",
+          "maxLength": 500
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "body": {}
+      }
+    },
+    "then": {
+      "description": "What the answer must be.",
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "description": "The HTTP status, or the statuses any of which is acceptable.",
+          "oneOf": [
+            { "$ref": "#/$defs/httpStatus" },
+            { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/httpStatus" } }
+          ]
+        },
+        "error_code": {
+          "description": "error.code of the answer (a value of ErrorCode in openapi.yaml).",
+          "type": "string",
+          "pattern": "^[a-z][a-z_]{0,62}$"
+        },
+        "rule": {
+          "description": "A rule that some entry of error.details must carry.",
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z_ ]{0,62}$"
+        },
+        "present": {
+          "description": "What must be in the answer.",
+          "type": "array",
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/presentAssertion" }
+        },
+        "absent": {
+          "description": "What must not be in the answer.",
+          "type": "array",
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/absentAssertion" }
+        },
+        "within_seconds": {
+          "description": "Added within v1: for what the engine does by itself after answering (an action run started by a saved change), the runner repeats this call every 200 ms until the answer matches or this many seconds pass; the last answer is the one judged.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "save": {
+          "description": "Values of the answer kept for later steps: name → JSON Pointer into the body. A later step writes {{name}} in when.path, a when.headers value or a string of when.body; a whole-string {{name}} in the body takes the value with its JSON type.",
+          "type": "object",
+          "maxProperties": 10,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,30}$" },
+          "additionalProperties": { "$ref": "#/$defs/pointer" }
+        }
+      }
+    },
+    "httpStatus": { "type": "integer", "minimum": 100, "maximum": 599 },
+    "pointer": {
+      "description": "JSON Pointer (RFC 6901) into the JSON body of the answer. \"\" is the whole body.",
+      "type": "string",
+      "pattern": "^(/[^/]*)*$",
+      "maxLength": 300
+    },
+    "presentAssertion": {
+      "description": "{pointer}: the pointer resolves. {pointer, equals}: the value there equals this (JSON equality; null included). {pointer, contains}: the array there has an element equal to this. {text}: the raw body contains this text.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pointer": { "$ref": "#/$defs/pointer" },
+        "equals": {},
+        "contains": {},
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+      },
+      "oneOf": [
+        { "required": ["pointer"], "properties": { "text": false }, "not": { "required": ["equals", "contains"] } },
+        { "required": ["text"], "properties": { "pointer": false, "equals": false, "contains": false } }
+      ]
+    },
+    "absentAssertion": {
+      "description": "{pointer}: the pointer does not resolve. {pointer, contains}: no element of the array there equals this (also true when the pointer does not resolve). {text}: the raw body does not contain this text anywhere.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pointer": { "$ref": "#/$defs/pointer" },
+        "contains": {},
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+      },
+      "oneOf": [
+        { "required": ["pointer"], "properties": { "text": false } },
+        { "required": ["text"], "properties": { "pointer": false, "contains": false } }
+      ]
+    }
+  }
+}

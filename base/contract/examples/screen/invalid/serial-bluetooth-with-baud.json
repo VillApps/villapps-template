@@ -1,0 +1,22 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "serial",
+      "transport": "bluetooth_classic",
+      "mode": "read",
+      "format": "text",
+      "baud": 9600
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

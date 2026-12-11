@@ -1,0 +1,9 @@
+{
+  "kind": "entry",
+  "id": "app.contact_us",
+  "title": "Contact us",
+  "mode": "form",
+  "screen": "app.contacts",
+  "fields": ["name", "message"],
+  "uses": 500
+}

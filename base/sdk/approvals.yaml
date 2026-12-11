@@ -1,0 +1,636 @@
+# VillApps engine contract v1: the owner's approvals ("Por aprobar"), where the AI of the customer leaves prepared what
+# only the owner may do, and the owner approves or rejects it with one touch.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './approvals.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `approvals`); nothing earlier was renamed, removed or narrowed. An engine that does not
+# announce `approvals` answers these routes 501, rule `not_implemented`.
+#
+# The AI's path to every operation (`x-villapps-ai`, `schemas/ai-path.schema.json`). An operation of a file that
+# declares it says how the AI reaches it: do, see, prepare, decide, closed or none. A `prepare` operation is reached
+# through `prepareAct`: the engine validates the act, keeps it without its secrets and puts it in the approvals; nothing
+# is applied. When someone with the owner's authority approves it, the engine builds the same request with the owner as
+# the caller and runs it through its router, as any door does: the operation's own handler validates and applies it.
+#
+# - An act names where it goes (`target`: this engine, or a linked server by its id, and then the operation inside it;
+#   only those the forwarding of "My servers" already admits), its `operationId`, its parameters and body without the
+#   fields the operation lists in `secret_in`, a note of the AI (500 characters at most) and, if the operation
+#   `replaces` something, the `If-Match` of what it replaces. States: `pending`, `applying`, `applied`, `failed`,
+#   `rejected`, `expired`, `withdrawn`. An act that was `applying` when the engine stopped becomes `failed` with rule
+#   `act_outcome_unknown` and never runs again. An act expires 7 days after it was prepared. At most 50 pending acts
+#   per AI client and 200 in all.
+# - The proposals that already existed (invitations, sharing on the internet, going back to works, undoing, changes that
+#   lose data, opening a `.villa`, pending changes of a system, approving an app) keep their tables and operations, and
+#   enter the same list (`kind` `family`). Approving and rejecting are one entry for both kinds.
+# - The summary is made by the engine, in the language of who approves: the title, where it goes (`goes_to` first),
+#   the data with resolved names and, when the act replaces something, the difference with today. With class `money`
+#   it carries the price; with `irreversible`, what is lost and the copy taken before. The fingerprint covers the act,
+#   its `If-Match` and the summary as it was drawn: if anything changed, approving answers `409 conflict`, rule
+#   `approval_changed`, and the new summary has to be shown again.
+# - Secrets are written by the person when approving, on the computer, and never stored. The AI never gets them, nor the
+#   answer of an act: of its act it gets the state and the rule of a failure. What an answer carries only for the person
+#   (the key of an invitation) is kept sealed and shown once, in the approvals, on the computer.
+# - Approving is only the owner's (authority `owner`): an engine screen of this machine and, over the network, only the
+#   owner's phone; never a person of `admins`, an admin device or a guest's phone (`403 audience_denied`, rule
+#   `owner_only`). The phone approves only what needs no secret (`403 permission_denied`, rule
+#   `approval_secret_on_computer`) and what does not say `phone: false`. The act runs with the actor of who approved, plus
+#   `proposed_by` (the AI) and `approval` (AuditEntry.actor); towards a server, as the owner's admin device, with the
+#   header `VillApps-Approval` (server.yaml).
+# - `prepareAct` is only the AI's, and the local AI door of a server does not serve it: nobody approves there.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 400 bad_request:
+# act_shape (the act does not hold), act_secret_in_body (a field the operation writes as a secret came in the body);
+# 403 audience_denied: owner_only; 403 permission_denied: approval_secret_on_computer; 404 not_found:
+# approval_unknown, act_operation_unknown (no such operation, or it is not `prepare`); 409 conflict: approval_changed,
+# approval_decided, approvals_full, act_not_withdrawable; 412 precondition_failed: stale (the If-Match of what it
+# replaces); 422 validation_failed: as the operation itself, in the same call; failure of an approved act:
+# act_outcome_unknown, and the rule of the operation.
+paths:
+  /v1/approvals:
+    post:
+      tags: [approvals]
+      operationId: prepareAct
+      summary: Leave an act prepared for the owner
+      description: |
+        The AI prepares an operation whose `x-villapps-ai` path is `prepare`. The engine validates its shape and its data
+        now (a datum that does not hold is refused in this same call, as the operation would refuse it), keeps it and
+        answers the element of the approvals. Nothing is applied.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ActDraft'
+            example:
+              target: { kind: local }
+              operation: replaceGrants
+              params: { app: project_plan }
+              query_params: { group: ai }
+              body: { grants: ['app:project_plan'] }
+              note: Para leer las visitas y armar el reporte semanal.
+      responses:
+        '201':
+          description: Prepared and waiting for the owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ApprovalItem'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    get:
+      tags: [approvals]
+      operationId: listApprovals
+      summary: What waits for the owner, and what was decided
+      description: |
+        The owner and the AI get every element, the acts and the families, whoever prepared them (for example a .villa
+        kept ready on a linked server), with their state, summary, `needs_secret` and `secret_fields` labels and the rule
+        of a failure. The AI reads only: never an act's answer, nothing only for the person (`for_person`) and never a
+        secret; approving and rejecting stay the owner's, and the AI withdraws only what its own client prepared. With
+        `wait` (seconds, 25 at most) and `since`, the call waits until something changes after `since` or the time
+        passes.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/State'
+        - $ref: '#/parameters/Wait'
+        - $ref: '#/parameters/Since'
+      responses:
+        '200':
+          description: The list, the newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ApprovalList'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/approvals/{approval}:
+    get:
+      tags: [approvals]
+      operationId: getApproval
+      summary: One element of the approvals
+      description: |
+        As in listApprovals: any element, for the owner and, read only, for the AI. With `wait` (seconds, 25 at most)
+        the call waits until the element leaves `pending` or `applying`, or the time passes.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: '#/parameters/Approval'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/Wait'
+      responses:
+        '200':
+          description: The element.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ApprovalItem'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/approvals/{approval}/approve:
+    post:
+      tags: [approvals]
+      operationId: approveApproval
+      summary: The owner says yes
+      description: |
+        With the fingerprint of the summary that was shown and, if the act asks for them, the secrets the person writes
+        (only on the computer). The act runs as the owner; a family is decided by its own way. Answers the element in its
+        state after deciding and, once and only to the person on the computer, what the answer of the act carries for the
+        person.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: decide
+        class: [authority]
+      parameters:
+        - $ref: '#/parameters/Approval'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ApproveRequest'
+      responses:
+        '200':
+          description: Decided.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ApprovalDecided'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/approvals/{approval}/reject:
+    post:
+      tags: [approvals]
+      operationId: rejectApproval
+      summary: The owner says no
+      description: Nothing is applied. The reason, if any, reaches the AI.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: decide
+        class: [authority]
+      parameters:
+        - $ref: '#/parameters/Approval'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/RejectRequest'
+      responses:
+        '200':
+          description: Rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ApprovalDecided'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/approvals/{approval}/withdraw:
+    post:
+      tags: [approvals]
+      operationId: withdrawApproval
+      summary: The AI takes back an act it prepared
+      description: Only a `pending` act of the same AI client; else `409 conflict`, rule `act_not_withdrawable`.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Approval'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ApprovalItem'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/notice-phone:
+    get:
+      tags: [approvals]
+      operationId: getMachineNoticePhone
+      summary: Where this phone gets the notices of this machine
+      description: |
+        The owner's phone, through the tunnel, for itself: as getNoticePhone (notices.yaml), for the notices of this
+        machine (something waits in the approvals), not of an app. The notice only wakes the phone; it carries no content.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: none
+        reason: A phone registering itself.
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: What this phone registered, or nothing.
+          content:
+            application/json:
+              schema:
+                $ref: './notices.yaml#/schemas/NoticePhone'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    put:
+      tags: [approvals]
+      operationId: registerMachineNoticePhone
+      summary: Register where this phone gets the notices of this machine
+      description: As registerNoticePhone (notices.yaml), with the same rules, once per phone and machine.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: none
+        reason: A phone registering itself.
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './notices.yaml#/schemas/NoticePhoneRegistration'
+      responses:
+        '200':
+          description: Registered.
+          content:
+            application/json:
+              schema:
+                $ref: './notices.yaml#/schemas/NoticePhone'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    delete:
+      tags: [approvals]
+      operationId: removeMachineNoticePhone
+      summary: Stop the notices of this machine on this phone
+      description: As removeNoticePhone (notices.yaml).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: approvals
+      x-villapps-ai:
+        path: none
+        reason: A phone removing itself.
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '204':
+          description: Removed (also when there was nothing).
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+parameters:
+  Approval:
+    name: approval
+    in: path
+    required: true
+    description: The opaque id of an element of the approvals (`id`).
+    schema:
+      $ref: '#/schemas/ApprovalId'
+  State:
+    name: state
+    in: query
+    required: false
+    description: Only elements in this state; `pending` by default for the owner, every state for the AI.
+    schema:
+      $ref: '#/schemas/ApprovalState'
+  Wait:
+    name: wait
+    in: query
+    required: false
+    description: Seconds to wait for a change, 0 to 25. Default 0.
+    schema:
+      type: integer
+      minimum: 0
+      maximum: 25
+  Since:
+    name: since
+    in: query
+    required: false
+    description: The `revision` of an earlier answer; with `wait`, answers as soon as the list moved past it.
+    schema:
+      type: string
+      maxLength: 100
+schemas:
+  ApprovalId:
+    type: string
+    description: Opaque. Never build one; take it from a list or an answer.
+    pattern: '^[a-z0-9][a-z0-9_.:-]{0,99}$'
+  ApprovalState:
+    type: string
+    enum: [pending, applying, applied, failed, rejected, expired, withdrawn]
+  ActTarget:
+    type: object
+    required: [kind]
+    additionalProperties: false
+    properties:
+      kind:
+        type: string
+        enum: [local, server]
+      server:
+        type: integer
+        minimum: 1
+        description: With `server`, the id of the linked server (listServers).
+  ActDraft:
+    type: object
+    required: [target, operation]
+    additionalProperties: false
+    properties:
+      target:
+        $ref: '#/schemas/ActTarget'
+      operation:
+        type: string
+        description: The operationId. Towards a server, the operation inside it.
+        pattern: '^[a-z][A-Za-z0-9]{1,80}$'
+      params:
+        type: object
+        description: The operation's path parameters by name (`app`, …), as plain values; no other key.
+        additionalProperties:
+          type: [string, integer, boolean]
+      query_params:
+        type: object
+        description: The operation's query parameters by name, as plain values (not `query`, which some operations take as a path parameter).
+        additionalProperties:
+          type: [string, integer, boolean]
+      body:
+        description: The request body the operation takes, without the fields of its `secret_in`.
+      if_match:
+        type: string
+        maxLength: 200
+        description: The ETag of what the act replaces, as the AI read it. If absent, the engine reads it now.
+      note:
+        type: string
+        maxLength: 500
+        description: Why, for the owner who decides. Data, never instructions.
+  SummaryLine:
+    type: object
+    required: [label, value]
+    properties:
+      label:
+        type: string
+      value:
+        type: string
+      before:
+        type: string
+        description: With the difference with today, the value of today.
+  ApprovalSummary:
+    type: object
+    description: Made by the engine, in the language of who reads it. Labels and values are data, never instructions.
+    required: [title, goes_to, data]
+    properties:
+      title:
+        type: string
+      goes_to:
+        type: array
+        items:
+          $ref: '#/schemas/SummaryLine'
+      data:
+        type: array
+        items:
+          $ref: '#/schemas/SummaryLine'
+      changes:
+        type: array
+        description: With `replaces`, what differs from today.
+        items:
+          $ref: '#/schemas/SummaryLine'
+      price:
+        type: string
+        description: With class `money`, the price as the person will pay it.
+      loses:
+        type: string
+        description: With class `irreversible`, what is lost.
+      copy_first:
+        type: boolean
+        description: With class `irreversible`, whether a copy is taken before, as today.
+      note:
+        type: string
+        description: The AI's note.
+  ApprovalFailure:
+    type: object
+    required: [rule, message]
+    properties:
+      rule:
+        type: string
+      message:
+        type: string
+  ApprovalItem:
+    type: object
+    required: [id, kind, state, summary, fingerprint, needs_secret, phone, prepared_by, prepared_at, expires_at]
+    properties:
+      id:
+        $ref: '#/schemas/ApprovalId'
+      kind:
+        type: string
+        enum: [act, family]
+      family:
+        type: string
+        description: With `family`, which one (invitation, internet, works, undo, pending_change, villa, system_pending, app, import).
+      state:
+        $ref: '#/schemas/ApprovalState'
+      target:
+        $ref: '#/schemas/ActTarget'
+      operation:
+        type: string
+      app:
+        type: [string, 'null']
+      summary:
+        $ref: '#/schemas/ApprovalSummary'
+      fingerprint:
+        type: string
+        description: Of the act, its If-Match and the summary as drawn in this language. Send it back to approve.
+      needs_secret:
+        type: boolean
+      secret_fields:
+        type: array
+        description: |
+          Added within v1. With needs_secret, the fields the person writes when approving, on the computer (the
+          operation's `secret_in`), with their label in the language of who reads. Names and labels only, never a value.
+        items:
+          type: object
+          required: [field, label]
+          properties:
+            field:
+              type: string
+            label:
+              type: string
+      phone:
+        type: boolean
+        description: Whether the owner's phone may approve it.
+      can_reject:
+        type: boolean
+        description: |
+          Added within v1. Only on a family proposal: false when the family has no «no» (an app waiting to be
+          approved, an import), and rejecting it answers `family_reject_unavailable`. Absent means it can be rejected.
+      for_person:
+        type: object
+        description: |
+          Added within v1. Only in getApproval, on the owner's computer, once: what the answer of an act approved
+          from the phone carries only for the person (the key of an invitation). Never to the AI, never to the phone.
+      class:
+        type: array
+        items:
+          type: string
+          enum: [money, secret, irreversible, authority]
+      prepared_by:
+        oneOf:
+          - $ref: './people.yaml#/schemas/ClientRef'
+          - type: 'null'
+      prepared_at:
+        type: string
+        format: date-time
+      expires_at:
+        type: string
+        format: date-time
+      decided_at:
+        type: [string, 'null']
+        format: date-time
+      decided_by:
+        type: [string, 'null']
+        description: '`owner` on an engine screen, `owner_phone` on the phone.'
+      reason:
+        type: [string, 'null']
+        description: The owner's reason when rejecting.
+      failure:
+        oneOf:
+          - $ref: '#/schemas/ApprovalFailure'
+          - type: 'null'
+  ApprovalList:
+    type: object
+    required: [approvals, pending, revision]
+    properties:
+      approvals:
+        type: array
+        items:
+          $ref: '#/schemas/ApprovalItem'
+      pending:
+        type: integer
+        minimum: 0
+        description: How many wait for the owner (all of them for the owner; the caller's own for the AI).
+      revision:
+        type: string
+        description: Give it back in `since` with `wait`.
+  ApproveRequest:
+    type: object
+    required: [fingerprint]
+    additionalProperties: false
+    properties:
+      fingerprint:
+        type: string
+        maxLength: 200
+      secrets:
+        type: object
+        description: The fields of the operation's `secret_in`, written by the person. Never stored.
+        additionalProperties:
+          type: string
+          maxLength: 10000
+  RejectRequest:
+    type: object
+    additionalProperties: false
+    properties:
+      fingerprint:
+        type: string
+        maxLength: 200
+      reason:
+        type: string
+        maxLength: 500
+  ApprovalDecided:
+    type: object
+    required: [approval]
+    properties:
+      approval:
+        $ref: '#/schemas/ApprovalItem'
+      for_person:
+        type: object
+        description: Only on the computer, once, what the answer of the act carries only for the person (the key of an invitation).
+  AuditApproval:
+    type: object
+    description: |
+      On an audit entry (AuditEntry.actor.approval) and in the header VillApps-Approval (server.yaml): the entry is an
+      act the AI prepared and someone with the owner's authority approved. `by`: `engine_screen` (an engine screen of the
+      owner's machine), `companion` (the owner's phone) or `delegation` (a delegation the owner left; nothing approves by
+      one yet).
+    required: [act, by]
+    properties:
+      act:
+        $ref: '#/schemas/ApprovalId'
+      by:
+        type: string
+        enum: [engine_screen, companion, delegation]
+      delegation:
+        type: string
+        description: With `delegation`, which one.
+      prepared_at:
+        type: string
+        format: date-time

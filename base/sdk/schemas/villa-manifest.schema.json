@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/villa-manifest.schema.json",
+  "title": "manifest.json, the last entry of a new .villa",
+  "description": "Added within v1. The size and SHA-256 of every entry between villa.json and itself, in the order they come, and the SHA-256 of villa.json. A reader takes nothing of the file as good until this manifest matches all of it: an entry whose size or hash does not match is villa_entry_mismatch (naming it), an entry the manifest does not list is villa_unexpected_entry, a listed entry that did not come is villa_damaged. Entries are, in this order: photo/manifest.json, the other files of the photo (photo/app/, photo/base/, photo/dist/), state/owner.json when the owner decided something of the app (added within v1, villa.yaml), and in mode data data/records/<screen>/<n:06>.jsonl.gz, data/engine/audit/<n:06>.jsonl.gz, data/engine/creations/<n:06>.jsonl.gz and, for an instance with an own layer (added within v1), data/engine/own_layer/<n:06>.jsonl.gz, then added within v1 and only when there is any, data/engine/load_omitted/<n:06>.jsonl.gz (and, added within v1, data/engine/audit_chain/<n:06>.jsonl.gz and data/engine/names/<n:06>.jsonl.gz), with parts numbered from 000001 without gaps. Added within v1: then, only if the app has files, data/engine/file_links/<n:06>.jsonl.gz and data/files/<sha256>, one entry per content, whose SHA-256 is its name. Added within v1: before the files and only when there is any, data/engine/tracking_routes/<n:06>.jsonl.gz, data/engine/tracking_segments/<n:06>.jsonl.gz and data/engine/tracking_off/<n:06>.jsonl.gz.",
+  "type": "object",
+  "required": ["formato", "algorithm", "villa_json", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "formato": { "const": 1 },
+    "algorithm": { "const": "sha256" },
+    "villa_json": { "description": "SHA-256 of villa.json's bytes.", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "audit_chain": {
+      "description": "Added within v1. The tail of the audit chain the file brings (data/engine/audit_chain/): the number and the hash of its last link, seq 0 and hash 64 zeros when the log is empty. Absent in mode app and in files written before.",
+      "type": "object",
+      "required": ["seq", "hash"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": { "type": "integer", "minimum": 0 },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 99998,
+      "items": {
+        "type": "object",
+        "required": ["path", "size", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "description": "UTF-8, at most 512 bytes, forward slashes, no backslash or .. segment.", "type": "string", "minLength": 1, "maxLength": 512 },
+          "size": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/engine-backup.schema.json",
+  "title": "motor.json, the index of a whole-engine backup",
+  "description": "Added within v1. A whole-engine backup is the folder <folder>/motor-AAAAMMDD-HHMMSSZ/ with one .villa per app (with its data, encrypted with the backup passphrase) and this index. It lists every app and instance of the engine, without identity: no account, key, machine name or person. An app that could not be backed up is listed with file null and the reason in skipped.",
+  "type": "object",
+  "required": ["formato", "motor", "escrito_en", "apps"],
+  "additionalProperties": false,
+  "properties": {
+    "formato": { "const": 1 },
+    "motor": { "description": "Version of the engine that wrote it.", "type": "string", "minLength": 1, "maxLength": 64 },
+    "escrito_en": { "description": "RFC 3339, UTC.", "type": "string", "format": "date-time" },
+    "apps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "uid", "title", "system", "system_version", "file", "size", "sha256", "skipped"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/appId" },
+          "uid": { "description": "The app's uid (engine.meta app_uid); null when the app was not running.", "type": ["string", "null"] },
+          "title": { "description": "The app's title, as text or a map by language." },
+          "system": { "description": "For an instance, its system.", "type": ["string", "null"] },
+          "system_version": { "description": "For an instance, its system version.", "type": ["string", "null"] },
+          "file": { "description": "The app's .villa inside the folder; null when it was not backed up.", "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*\\.villa$" },
+          "size": { "type": ["integer", "null"], "minimum": 0 },
+          "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+          "skipped": { "description": "Why it was not backed up: not_running or failed.", "enum": ["not_running", "failed", null] }
+        }
+      }
+    }
+  }
+}

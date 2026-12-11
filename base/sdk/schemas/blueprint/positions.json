@@ -1,0 +1,26 @@
+{
+  "$id": "villapps/blueprint/positions",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/posiciones/<pr-id>.yaml: the place of the figures the owner moved or added; the app arranges the rest. `figura` is a fi-id, or the pr-id of a \"Desencadena\" (trigger); `x` is measured from the edge where reading starts.",
+  "type": "object",
+  "required": ["version", "proceso", "lugares"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "proceso": { "type": "string", "pattern": "^pr-[0-9a-z]{8}$" },
+    "lugares": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "required": ["figura", "x", "y"],
+        "additionalProperties": false,
+        "properties": {
+          "figura": { "type": "string", "pattern": "^(fi|pr)-[0-9a-z]{8}$" },
+          "x": { "type": "integer", "minimum": 0, "maximum": 16000, "multipleOf": 8 },
+          "y": { "type": "integer", "minimum": 0, "maximum": 16000, "multipleOf": 8 }
+        }
+      }
+    }
+  }
+}

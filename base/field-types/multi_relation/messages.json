@@ -1,0 +1,8 @@
+{
+  "es": { "field.multi.selected": "Elegidos", "field.multi.remove": "Quitar {label}" },
+  "en": { "field.multi.selected": "Selected", "field.multi.remove": "Remove {label}" },
+  "zh-CN": { "field.multi.selected": "已选", "field.multi.remove": "移除 {label}" },
+  "ru": { "field.multi.selected": "Выбрано", "field.multi.remove": "Убрать {label}" },
+  "hi": { "field.multi.selected": "चुने गए", "field.multi.remove": "{label} हटाएँ" },
+  "ar": { "field.multi.selected": "المختارة", "field.multi.remove": "إزالة {label}" }
+}

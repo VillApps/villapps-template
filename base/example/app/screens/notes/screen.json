@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../../schemas/screen.schema.json",
+  "kind": "screen",
+  "id": "app.notes",
+  "title": { "en": "Notes", "es": "Notas" },
+  "table": "notes",
+  "fields": [
+    { "name": "title", "label": { "en": "Title", "es": "Título" }, "type": "text", "required": true, "max": 120 },
+    { "name": "body", "label": { "en": "Details", "es": "Detalle" }, "type": "text", "max": 2000 },
+    {
+      "name": "status",
+      "label": { "en": "Status", "es": "Estado" },
+      "type": "choice",
+      "options": ["open", "done"],
+      "default": "open",
+      "required": true
+    },
+    { "name": "priority", "label": { "en": "Priority", "es": "Prioridad" }, "type": "integer", "min": 1, "max": 5 },
+    { "name": "cost", "label": { "en": "Cost", "es": "Costo" }, "type": "decimal", "decimals": 2, "min": 0 },
+    { "name": "due", "label": { "en": "Due date", "es": "Para cuándo" }, "type": "date" },
+    { "name": "remind_at", "label": { "en": "Remind at", "es": "Recordar a las" }, "type": "datetime" },
+    { "name": "pinned", "label": { "en": "Pinned", "es": "Fijada" }, "type": "boolean", "default": false },
+    {
+      "name": "related",
+      "label": { "en": "Related note", "es": "Nota relacionada" },
+      "type": "relation",
+      "relation": { "screen": "app.notes", "display": ["title"] }
+    }
+  ],
+  "list": {
+    "columns": ["id", "title", "status", "priority", "due", "pinned"],
+    "order": { "column": "id", "dir": "desc" },
+    "search": ["title", "body"],
+    "totals": ["cost"]
+  }
+}

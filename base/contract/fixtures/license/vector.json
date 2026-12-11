@@ -1,0 +1,56 @@
+{
+ "nota": "Solo pruebas. Semillas públicas a propósito: nunca firman nada de producción. `license` es base64url sin relleno de los bytes exactos del descriptor; cada `sig` es Ed25519 sobre esos bytes, en base64.",
+ "tl1": {
+  "seed": "c5ea797a94ecc5dff3d7320af61385227550406e309fa8508cc436b04e685e84",
+  "public": "788c033686f19fcab8fa1886b5e62613fd3d30080312cd4b1f143999aefad0ae"
+ },
+ "tl2": {
+  "seed": "3532f792465c1a8e2889f41353a886dab00b4371f23a5824798497049790ef89",
+  "public": "dc24f8a5d86de0f3476628d50ba0571e88204f525e3c5f94915a0d02010b752b"
+ },
+ "descriptor": {
+  "v": 1,
+  "system": "clinica_demo",
+  "version": "1.0.0",
+  "manifest": "3b1f0c9a5d2e4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+  "business": 41,
+  "business_name": "Consultorio de prueba",
+  "host": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "app": "clinica_centro",
+  "plan": "basico",
+  "included": [
+   "screen:app.pacientes",
+   "screen:app.citas",
+   "query:app.agenda_del_dia",
+   "function:app.cancelar_cita"
+  ],
+  "allowed_when_expired": [
+   "action:app.citas.edit",
+   "function:app.cancelar_cita"
+  ],
+  "seats": 2,
+  "holders": [
+   1203,
+   1210
+  ],
+  "paid_until": "2026-12-31T00:00:00Z",
+  "refresh_by": "2027-01-02T18:00:00Z",
+  "grace_days": 7,
+  "issued": "2026-11-28T18:00:00Z",
+  "reason": "paid",
+  "pay_url": "https://villapps.com/negocio/41"
+ },
+ "envelope": {
+  "license": "eyJ2IjoxLCJzeXN0ZW0iOiJjbGluaWNhX2RlbW8iLCJ2ZXJzaW9uIjoiMS4wLjAiLCJtYW5pZmVzdCI6IjNiMWYwYzlhNWQyZTRmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZTgiLCJidXNpbmVzcyI6NDEsImJ1c2luZXNzX25hbWUiOiJDb25zdWx0b3JpbyBkZSBwcnVlYmEiLCJob3N0IjoiZDc1YTk4MDE4MmIxMGFiN2Q1NGJmZWQzYzk2NDA3M2EwZWUxNzJmM2RhYTYyMzI1YWYwMjFhNjhmNzA3NTExYSIsImFwcCI6ImNsaW5pY2FfY2VudHJvIiwicGxhbiI6ImJhc2ljbyIsImluY2x1ZGVkIjpbInNjcmVlbjphcHAucGFjaWVudGVzIiwic2NyZWVuOmFwcC5jaXRhcyIsInF1ZXJ5OmFwcC5hZ2VuZGFfZGVsX2RpYSIsImZ1bmN0aW9uOmFwcC5jYW5jZWxhcl9jaXRhIl0sImFsbG93ZWRfd2hlbl9leHBpcmVkIjpbImFjdGlvbjphcHAuY2l0YXMuZWRpdCIsImZ1bmN0aW9uOmFwcC5jYW5jZWxhcl9jaXRhIl0sInNlYXRzIjoyLCJob2xkZXJzIjpbMTIwMywxMjEwXSwicGFpZF91bnRpbCI6IjIwMjYtMTItMzFUMDA6MDA6MDBaIiwicmVmcmVzaF9ieSI6IjIwMjctMDEtMDJUMTg6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6NywiaXNzdWVkIjoiMjAyNi0xMS0yOFQxODowMDowMFoiLCJyZWFzb24iOiJwYWlkIiwicGF5X3VybCI6Imh0dHBzOi8vdmlsbGFwcHMuY29tL25lZ29jaW8vNDEifQ",
+  "signatures": [
+   {
+    "key": "tl1",
+    "sig": "2D/9g3Nj3MX9qmkJeC5KUsFcXMX9Lck76L+6Pac+eW0s+DuElx1/9fWxXuew4ClErZ/oeqyzWtnFdsecynjNDA=="
+   },
+   {
+    "key": "tl2",
+    "sig": "1U6C9PZo0suDkoqRPbRpFoWhx4kqYtU9D6Xok3TAIhGcTu16Q2A+c5mz4CtskPk0BpRopFOc3e3T4OC+KLxnCA=="
+   }
+  ]
+ }
+}

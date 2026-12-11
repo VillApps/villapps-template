@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/villa.schema.json",
+  "title": "villa.json, the first entry of a new .villa",
+  "description": "Added within v1. Says what the file is before anything else is read: the format, the mode (app alone or with data), the app and its uid, the system when it is an instance, the engine that wrote it and the oldest engine that can open it, the template version, where it came from and, in the mode with data, how many records of each kind it carries. A reader refuses a newer formato (rule villa_format_newer) or a motor_minimo newer than itself (villa_needs_engine, naming both versions) before reading anything else. Its SHA-256 is in manifest.json.",
+  "type": "object",
+  "required": ["formato", "modo", "app", "system", "motor", "motor_minimo", "template_version", "origen", "escrito_en", "conteos"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "formato": { "description": "Version of this format; this one is 1.", "const": 1 },
+    "modo": { "description": "app: the app alone, without data. data: with its records, audit log and creations.", "enum": ["app", "data"] },
+    "app": {
+      "type": "object",
+      "required": ["id", "uid", "title", "language", "api_version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+        "uid": {
+          "description": "The app's identity across engines (engine.meta['app_uid'], uuid v4 in lowercase). The same uid updates the app; another one only opens as a new app.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "title": {
+          "description": "As in app/app.json: a text or a map of language to text.",
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 200 },
+            { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "language": { "type": "string", "minLength": 1, "maxLength": 35 },
+        "api_version": { "type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)$" }
+      }
+    },
+    "system": {
+      "description": "The system this app is an instance of; null for a free app (its photo then names the app id as system).",
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]{0,40}$"
+    },
+    "licensed": {
+      "description": "Added within v1 (license.yaml). Present only in the file of a licensed instance, whose motor_minimo is then at least the first engine with licenses: it opens only as an instance, licensed and not activated unless that engine already has its license (and only that instance, not the others of its system), never over an app registered from a folder nor as one (rule license_instance_only). Absent otherwise.",
+      "const": true
+    },
+    "motor": { "description": "Version of the engine that wrote the file (MAJOR.MINOR.PATCH).", "type": "string", "minLength": 5, "maxLength": 64 },
+    "motor_minimo": { "description": "The oldest engine that opens the file: the newest function of the format the file uses.", "type": "string", "minLength": 5, "maxLength": 64 },
+    "template_version": { "description": "Version of the template's base (base/manifest.json version).", "type": "string", "minLength": 1, "maxLength": 64 },
+    "origen": {
+      "type": "object",
+      "required": ["commit", "base_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "commit": { "description": "The git commit of the app's folder when it was exported; null without git or for an instance.", "type": ["string", "null"], "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "base_sha256": { "description": "SHA-256 of base/manifest.json as it is in the photo.", "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "production": {
+      "description": "Added within v1. Present when the app was in production: its photo is the one of photo/, and the app opens in production. Absent or null: in works. A file that carries it names in motor_minimo an engine that knows it.",
+      "type": ["object", "null"],
+      "required": ["fingerprint", "since"],
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": { "description": "The photo's fingerprint (app-state.yaml).", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "since": { "type": "string", "format": "date-time" }
+      }
+    },
+    "escrito_en": { "description": "When the file was written (RFC 3339).", "type": "string", "format": "date-time" },
+    "conteos": {
+      "description": "Mode data: how many records of each kind the file carries. Empty in mode app. Added within v1: with files, engine.files (contents) and engine.file_links (their links). Added within v1: with routes, engine.tracking_routes, engine.tracking_segments and engine.tracking_off.",
+      "type": "object",
+      "maxProperties": 10000,
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    }
+  }
+}

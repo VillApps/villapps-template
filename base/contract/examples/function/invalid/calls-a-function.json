@@ -1,0 +1,10 @@
+{
+  "kind": "function",
+  "id": "app.f",
+  "title": "F",
+  "asks": {
+    "calls": [
+      "function:app.otra"
+    ]
+  }
+}

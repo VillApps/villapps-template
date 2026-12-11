@@ -1,0 +1,109 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "keeping.the_ai_does_not_export_the_data_of_an_app_that_notes_reads",
+  "title": "The AI does not take out with data an app that notes its reads",
+  "description": "An app whose screen declares log: [read], granted whole to the AI. Exporting it with data is refused to the AI with 403 and rule villa_reads_logged: the file would deliver every record without an entry, and the entries the AI never sees.",
+  "requires": [
+    "keeping",
+    "villa"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_kp6",
+              "title": "Conf conf_kp6",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "Abierta",
+                    "Cerrada"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              },
+              "keeping": {
+                "log": [
+                  "read"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_kp6",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "First",
+              "estado": "Abierta"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "refused",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp6/villa",
+        "body": {
+          "mode": "data"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "villa_reads_logged"
+      }
+    },
+    {
+      "name": "the records are still there for it, noted",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp6/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 200
+      }
+    }
+  ]
+}

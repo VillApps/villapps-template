@@ -1,0 +1,13 @@
+{
+  "kind": "tool",
+  "id": "app.project_summary",
+  "title": "Resumen",
+  "description": "Returns the open tasks.",
+  "query": "app.project_phases",
+  "grants": [
+    {
+      "group": "ai",
+      "atom": "tool:app.project_summary"
+    }
+  ]
+}

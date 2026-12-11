@@ -1,0 +1,167 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "notices.pending_needs_what_is_waiting",
+  "title": "notices.pending works with the pending of the screen, and without it the last valid version is kept",
+  "description": "A capture screen declares pending and notices.pending: its notices say so. Editing it so that pending goes away but notices.pending stays keeps the last valid version, and the status names the file, the pointer and the rule notices_pending_without_pending.",
+  "requires": [
+    "notices"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_np",
+              "title": "Conf conf_np",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/cobros/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.cobros",
+              "title": "Payments",
+              "table": "cobros",
+              "fields": [
+                {
+                  "name": "cliente",
+                  "label": "Client",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "Waiting",
+                    "Paid"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "cliente",
+                  "estado"
+                ]
+              },
+              "pending": {
+                "field": "estado",
+                "equals": "Waiting"
+              },
+              "notices": {
+                "pending": true
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_np",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the owner sees that the screen notices what is waiting",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_np/notices/screens"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screens/0/pending",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the screen loses pending and keeps notices.pending",
+      "change": {
+        "app": "conf_np",
+        "path": "app/screens/cobros/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.cobros",
+          "title": "Payments",
+          "table": "cobros",
+          "fields": [
+            {
+              "name": "cliente",
+              "label": "Client",
+              "type": "text"
+            },
+            {
+              "name": "estado",
+              "label": "State",
+              "type": "choice",
+              "options": [
+                "Waiting",
+                "Paid"
+              ]
+            }
+          ],
+          "list": {
+            "columns": [
+              "cliente",
+              "estado"
+            ]
+          },
+          "notices": {
+            "pending": true
+          }
+        }
+      }
+    },
+    {
+      "name": "the status names the file, the pointer and the rule",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_np/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "app/screens/cobros/screen.json"
+          },
+          {
+            "text": "/notices/pending"
+          },
+          {
+            "text": "notices_pending_without_pending"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the served atom keeps the last valid version",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_np/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Waiting"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "function",
+  "id": "app.f",
+  "title": "F",
+  "input": {
+    "type": "object",
+    "properties": {
+      "codigo": {
+        "type": "string",
+        "pattern": "^[0-9]+$"
+      }
+    }
+  }
+}

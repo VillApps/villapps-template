@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/field-type.schema.json",
+  "title": "Field-type atom (app/field-types/<name>/type.json or base/field-types/<name>/type.json)",
+  "description": "A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with \"type\": \"<this id>\". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).",
+  "type": "object",
+  "required": ["kind", "id", "title", "base"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "field-type" },
+    "id": { "$ref": "common.schema.json#/$defs/atomId" },
+    "aliases": { "$ref": "common.schema.json#/$defs/aliases" },
+    "title": { "$ref": "common.schema.json#/$defs/localizedTitle" },
+    "description": { "$ref": "common.schema.json#/$defs/localizedDescription" },
+    "base": { "$ref": "common.schema.json#/$defs/baseFieldType" },
+    "pattern": { "$ref": "common.schema.json#/$defs/pattern" },
+    "min": { "type": "number", "description": "Smallest allowed value (integer, decimal, currency)." },
+    "max": { "type": "number", "description": "Largest allowed value (integer, decimal, currency), or maximum length in characters (text)." },
+    "options": { "$ref": "common.schema.json#/$defs/options" },
+    "decimals": { "$ref": "common.schema.json#/$defs/decimals" },
+    "formats": { "$ref": "common.schema.json#/$defs/codeFormats" },
+    "lock": { "$ref": "common.schema.json#/$defs/nfcLock" },
+    "max_mb": { "$ref": "common.schema.json#/$defs/maxMb" },
+    "max_seconds": { "$ref": "common.schema.json#/$defs/maxSeconds" },
+    "max_count": { "$ref": "common.schema.json#/$defs/maxCount" },
+    "mode": { "$ref": "common.schema.json#/$defs/fieldMode" },
+    "measure": { "$ref": "common.schema.json#/$defs/readingMeasure" },
+    "service": { "$ref": "common.schema.json#/$defs/bluetoothUuid" },
+    "characteristic": { "$ref": "common.schema.json#/$defs/bluetoothUuid" },
+    "format": { "type": "string", "description": "Added within v1. bluetooth (bluetoothFormat) and serial (serialFormat): how what the device sends becomes a value." },
+    "byte_order": { "$ref": "common.schema.json#/$defs/byteOrder" },
+    "offset": { "$ref": "common.schema.json#/$defs/byteOffset" },
+    "scale": { "$ref": "common.schema.json#/$defs/readScale" },
+    "unit": { "$ref": "common.schema.json#/$defs/readUnit" },
+    "device": { "$ref": "common.schema.json#/$defs/deviceName" },
+    "transport": { "$ref": "common.schema.json#/$defs/serialTransport" },
+    "vid": { "$ref": "common.schema.json#/$defs/usbId" },
+    "pid": { "$ref": "common.schema.json#/$defs/usbId" },
+    "baud": { "$ref": "common.schema.json#/$defs/serialBaud" },
+    "bits": { "$ref": "common.schema.json#/$defs/serialBits" },
+    "parity": { "$ref": "common.schema.json#/$defs/serialParity" },
+    "stop": { "$ref": "common.schema.json#/$defs/serialStop" },
+    "end": { "$ref": "common.schema.json#/$defs/serialEnd" },
+    "request": { "$ref": "common.schema.json#/$defs/serialRequest" },
+    "prefix": { "$ref": "common.schema.json#/$defs/serialPrefix" },
+    "decimal": { "$ref": "common.schema.json#/$defs/decimalMark" },
+    "expires": { "$ref": "common.schema.json#/$defs/expires" }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "text" } } },
+      "then": { "properties": { "min": false, "options": false, "decimals": false, "max": { "type": "integer", "minimum": 1 } } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "choice" } } },
+      "then": {
+        "description": "A choice built on top of the base needs its options. The base type itself (id base.choice, the file that registers the screen code of the choice type) has none: each field declares its own.",
+        "properties": { "options": true, "min": false, "max": false, "pattern": false, "decimals": false },
+        "if": { "required": ["id"], "properties": { "id": { "type": "string", "not": { "pattern": "^base\\." } } } },
+        "then": { "required": ["options"], "properties": { "options": true } }
+      }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "integer" } } },
+      "then": { "properties": { "pattern": false, "options": false, "decimals": false, "min": { "type": "integer" }, "max": { "type": "integer" } } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "decimal" } } },
+      "then": { "properties": { "pattern": false, "options": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["date", "datetime", "boolean", "relation", "multi_relation"] } } },
+      "then": { "properties": { "min": false, "max": false, "pattern": false, "options": false, "decimals": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "currency" } } },
+      "then": { "properties": { "pattern": false, "options": false, "decimals": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["code", "location", "nfc", "link"] } } },
+      "then": { "properties": { "min": false, "max": false, "pattern": false, "options": false, "decimals": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["file", "photo", "video", "audio", "scan", "reading", "bluetooth", "serial"] } } },
+      "then": { "properties": { "min": false, "max": false, "pattern": false, "options": false, "decimals": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "code" } } },
+      "else": { "properties": { "formats": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "nfc" } } },
+      "else": { "properties": { "lock": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["photo", "video", "audio", "scan"] } } },
+      "else": { "properties": { "max_mb": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["video", "audio"] } } },
+      "else": { "properties": { "max_seconds": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "photo" } } },
+      "else": {
+        "if": { "required": ["base"], "properties": { "base": { "const": "scan" } } },
+        "then": { "properties": { "max_count": { "const": 1 } } },
+        "else": { "properties": { "max_count": false } }
+      }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "scan" } } },
+      "then": {
+        "properties": { "mode": { "enum": ["space", "object"] } },
+        "if": { "required": ["id"], "properties": { "id": { "type": "string", "not": { "pattern": "^base\\." } } } },
+        "then": { "required": ["mode"], "properties": { "mode": true } }
+      },
+      "else": {
+        "if": { "required": ["base"], "properties": { "base": { "enum": ["bluetooth", "serial"] } } },
+        "then": { "properties": { "mode": { "enum": ["read", "listen"] } } },
+        "else": { "properties": { "mode": false } }
+      }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "reading" } } },
+      "then": {
+        "properties": { "measure": true },
+        "if": { "required": ["id"], "properties": { "id": { "type": "string", "not": { "pattern": "^base\\." } } } },
+        "then": { "required": ["measure"], "properties": { "measure": true } }
+      },
+      "else": { "properties": { "measure": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "bluetooth" } } },
+      "then": {
+        "properties": { "format": { "$ref": "common.schema.json#/$defs/bluetoothFormat" } },
+        "if": { "required": ["id"], "properties": { "id": { "type": "string", "not": { "pattern": "^base\\." } } } },
+        "then": { "required": ["service", "characteristic", "mode", "format"], "properties": { "service": true, "characteristic": true, "mode": true, "format": true } }
+      },
+      "else": { "properties": { "service": false, "characteristic": false, "byte_order": false, "offset": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "serial" } } },
+      "then": { "$ref": "common.schema.json#/$defs/serialLine",
+        "properties": { "format": { "$ref": "common.schema.json#/$defs/serialFormat" } },
+        "if": { "required": ["id"], "properties": { "id": { "type": "string", "not": { "pattern": "^base\\." } } } },
+        "then": { "required": ["transport", "mode", "format"], "properties": { "transport": true, "mode": true, "format": true } }
+      },
+      "else": { "properties": { "transport": false, "vid": false, "pid": false, "baud": false, "bits": false, "parity": false, "stop": false, "end": false, "request": false, "prefix": false, "decimal": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["bluetooth", "serial"] } } },
+      "else": { "properties": { "format": false, "scale": false, "unit": false, "device": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "date" } } },
+      "else": { "properties": { "expires": false } }
+    }
+  ]
+}

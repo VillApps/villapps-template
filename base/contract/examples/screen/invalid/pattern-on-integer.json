@@ -1,0 +1,19 @@
+{
+  "kind": "screen",
+  "id": "app.tareas",
+  "title": "Tareas",
+  "table": "tareas",
+  "fields": [
+    {
+      "name": "prioridad",
+      "label": "Prioridad",
+      "type": "integer",
+      "pattern": "^[0-9]+$"
+    }
+  ],
+  "list": {
+    "columns": [
+      "prioridad"
+    ]
+  }
+}

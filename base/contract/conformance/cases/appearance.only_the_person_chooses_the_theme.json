@@ -1,0 +1,265 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "appearance.only_the_person_chooses_the_theme",
+  "title": "The windows' theme is the person's: system at first, chosen on an engine screen, refused to the AI and the page",
+  "description": "A new engine follows the system. Only the person, on an engine screen, reads and changes the appearance of the windows of this machine (light, dark or system); the AI, the page of an app and the test channel are refused, and a theme that is not one of the three is a bad request.",
+  "given": {
+    "apps": [
+      {
+        "grants": [],
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_apr1",
+              "title": "Conf conf_apr1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a new engine follows the system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/appearance"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "system"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not read it",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/appearance"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the page does not read it",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/appearance"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI does not change it",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "dark"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the page does not change it",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "dark"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the test channel does not change it",
+      "when": {
+        "audience": "test",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "dark"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nothing changed",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/appearance"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "system"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person chooses dark",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "dark"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "dark"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dark is kept",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/appearance"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "dark"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a theme that is not one of the three",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "blue"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "still dark",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/appearance"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "dark"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person chooses light",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "light"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "light"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and back to the system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/appearance",
+        "body": {
+          "theme": "system"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/theme",
+            "equals": "system"
+          }
+        ]
+      }
+    }
+  ]
+}

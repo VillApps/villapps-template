@@ -1,0 +1,37 @@
+{
+  "kind": "screen",
+  "id": "app.equipos",
+  "title": "Equipos",
+  "table": "equipos",
+  "fields": [
+    {
+      "name": "codigo",
+      "label": "Código",
+      "type": "code",
+      "required": true
+    },
+    {
+      "name": "nombre",
+      "label": "Nombre",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "list": {
+    "columns": [
+      "nombre"
+    ]
+  },
+  "joins": [
+    {
+      "table": "clientes",
+      "via": "cliente",
+      "columns": [
+        {
+          "name": "zona",
+          "field": "zona"
+        }
+      ]
+    }
+  ]
+}

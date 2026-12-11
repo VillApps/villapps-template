@@ -1,0 +1,381 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.sharing_and_invitation_never_to_the_ai",
+  "title": "Sharing says what it needs, and only a person on the engine screen gets an invitation text",
+  "description": "An AI and the app page asking for the invitation text are refused with invitation_person_only; the AI can only propose, and the proposal waits for a person. Sharing does not turn on without a published page and says why; without sharing there is no invitation. Turning sharing on and issuing a real invitation need the account server and are covered by the runtime probe with a local account server.",
+  "requires": [
+    "sharing",
+    "people",
+    "page",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p5",
+              "title": "Conf conf_p5",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p5",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI cannot get an invitation",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_p5/people/900101/invitation"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "invitation_person_only",
+        "absent": [
+          {
+            "text": "VILLAPPS-INVITE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app page cannot get an invitation",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p5/people/900101/invitation"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "invitation_person_only",
+        "absent": [
+          {
+            "text": "VILLAPPS-INVITE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI proposes; nothing is invited",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_p5/invitation-proposals",
+        "body": {
+          "contact_code": "VILLA-ABCD-EFGH",
+          "group": "captura",
+          "name": "Beto",
+          "note": "Help with the tasks"
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/proposal/state",
+            "equals": "pending"
+          }
+        ],
+        "absent": [
+          {
+            "text": "VILLAPPS-INVITE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person sees the proposal",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p5/invitation-proposals"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/proposals/0/state",
+            "equals": "pending"
+          },
+          {
+            "pointer": "/proposals/0/group",
+            "equals": "captura"
+          },
+          {
+            "pointer": "/proposals/0/proposed_by"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sharing needs a published page",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_p5/sharing",
+        "body": {
+          "on": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "sharing_needs_page"
+      }
+    },
+    {
+      "name": "still off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p5/sharing"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/on",
+            "equals": false
+          },
+          {
+            "pointer": "/page/published",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI may read the sharing state",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p5/sharing"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/on",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "no invitation while sharing is off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_p5/people/900101/invitation"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "sharing_off",
+        "absent": [
+          {
+            "text": "VILLAPPS-INVITE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "publishing without a build says why",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_p5/page"
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "page_invalid"
+      }
+    },
+    {
+      "name": "the proposal is in the audit log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p5/audit?action=invitation_proposed"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "invitation_proposed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI never reads administration entries",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p5/audit"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "invitation_proposed"
+          }
+        ]
+      }
+    }
+  ]
+}

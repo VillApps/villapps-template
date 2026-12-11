@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "host": {
+    "name": "dueña@example.com"
+  },
+  "app": {
+    "id": "project_plan",
+    "title": "Plan del proyecto"
+  },
+  "account": "48213",
+  "installation_key": "q3Zt0b9nY5mKXv2cP8wLrA4sJ6dH1fE7uG0iN3oQ5tB=",
+  "addresses": [
+    "192.168.1.20"
+  ],
+  "port": 54680,
+  "fingerprint": "3F9A1C0BE27D4E58A6B2C9D0E1F2A3B4C5D6E7F8091A2B3C4D5E6F708192A3B4",
+  "key": "Zk3sY8pQ2wN6rT0vB4xM7cH1jL5gF9dA2eK6uI0oP3q",
+  "expires_at": "2026-11-30T18:00:00Z"
+}

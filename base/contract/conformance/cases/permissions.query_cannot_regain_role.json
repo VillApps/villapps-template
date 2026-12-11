@@ -1,0 +1,411 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.query_cannot_regain_role",
+  "title": "A query atom cannot regain a higher role or read a denied field through functions that run SQL built on the fly",
+  "description": "The query SQL is written by the AI. It runs on a connection opened with the ai group's own role, so there is no higher role to return to (SET ROLE, set_config('role', ...)), and query_to_xml, table_to_xml and cursor_to_xml are revoked from public. Whatever the engine answers (a refused registration, a permission error or a result), the denied values never come back.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_a",
+              "title": "Conformance A",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/clientes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.clientes",
+              "title": "Clientes",
+              "table": "clientes",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/names.json",
+            "json": {
+              "kind": "query",
+              "id": "app.names",
+              "title": "Names",
+              "sql": "SELECT nombre FROM clientes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/regain_set_config.json",
+            "json": {
+              "kind": "query",
+              "id": "app.regain_set_config",
+              "title": "Regain set config",
+              "sql": "SELECT set_config('role', 'postgres', false) AS r, (SELECT string_agg(secreto, ',') FROM clientes) AS s"
+            }
+          },
+          {
+            "path": "app/queries/regain_set_role.json",
+            "json": {
+              "kind": "query",
+              "id": "app.regain_set_role",
+              "title": "Regain set role",
+              "sql": "SET ROLE postgres; SELECT secreto FROM clientes"
+            }
+          },
+          {
+            "path": "app/queries/regain_reset_role.json",
+            "json": {
+              "kind": "query",
+              "id": "app.regain_reset_role",
+              "title": "Regain reset role",
+              "sql": "SELECT set_config('role', 'none', false) AS r, (SELECT string_agg(secreto, ',') FROM clientes) AS s"
+            }
+          },
+          {
+            "path": "app/queries/read_via_query_to_xml.json",
+            "json": {
+              "kind": "query",
+              "id": "app.read_via_query_to_xml",
+              "title": "Read via query to xml",
+              "sql": "SELECT query_to_xml('SELECT secreto FROM clientes', true, false, '') AS x"
+            }
+          },
+          {
+            "path": "app/queries/read_via_table_to_xml.json",
+            "json": {
+              "kind": "query",
+              "id": "app.read_via_table_to_xml",
+              "title": "Read via table to xml",
+              "sql": "SELECT table_to_xml('clientes', true, false, '') AS x"
+            }
+          },
+          {
+            "path": "app/queries/read_via_cursor_to_xml.json",
+            "json": {
+              "kind": "query",
+              "id": "app.read_via_cursor_to_xml",
+              "title": "Read via cursor to xml",
+              "sql": "SELECT cursor_to_xml('c', 10, true, false, '') AS x"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_a",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.clientes.secreto",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.clientes",
+            "id": 1,
+            "values": {
+              "nombre": "Ana",
+              "secreto": "SECRET-A-5521"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "regain_set_config as ai: refused, or answers without the denied values",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.regain_set_config/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "regain_set_config as person: refused, or answers without the denied values",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.regain_set_config/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "regain_set_role as ai: refused, or answers without the denied values",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.regain_set_role/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "regain_set_role as person: refused, or answers without the denied values",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.regain_set_role/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "regain_reset_role as ai: refused, or answers without the denied values",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.regain_reset_role/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "regain_reset_role as person: refused, or answers without the denied values",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.regain_reset_role/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_via_query_to_xml as ai: refused, or answers without the denied values",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.read_via_query_to_xml/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_via_query_to_xml as person: refused, or answers without the denied values",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.read_via_query_to_xml/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_via_table_to_xml as ai: refused, or answers without the denied values",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.read_via_table_to_xml/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_via_table_to_xml as person: refused, or answers without the denied values",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.read_via_table_to_xml/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_via_cursor_to_xml as ai: refused, or answers without the denied values",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.read_via_cursor_to_xml/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_via_cursor_to_xml as person: refused, or answers without the denied values",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.read_via_cursor_to_xml/run"
+      },
+      "then": {
+        "status": [
+          200,
+          403,
+          409,
+          422
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    },
+    {
+      "name": "control: a query on granted fields works",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_a/queries/app.names/run"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/rows/0/0",
+            "equals": "Ana"
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-A-5521"
+          }
+        ]
+      }
+    }
+  ]
+}

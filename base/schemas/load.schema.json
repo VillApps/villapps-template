@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/load.schema.json",
+  "title": "Load atom, a load of Excel or CSV into a capture screen (app/loads/<name>/load.json)",
+  "description": "Added within v1 (capability loads). How a file is read into the table of one capture screen. This file only declares: previewing it writes nothing and running it is one transaction (loads.yaml). The type of each column is the type of its target field. Conversion is strict: without a declared format only what is unambiguous gets in (1234.56, -500, ISO yyyy-mm-dd dates, native Excel dates, yes/no words); everything else is a rejection that names what to declare. Reference load:<id>.",
+  "type": "object",
+  "required": ["kind", "id", "title", "source", "target", "columns"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "load" },
+    "id": { "$ref": "common.schema.json#/$defs/atomId" },
+    "aliases": { "$ref": "common.schema.json#/$defs/aliases" },
+    "title": { "$ref": "common.schema.json#/$defs/localizedTitle" },
+    "description": { "$ref": "common.schema.json#/$defs/localizedDescription" },
+    "source": { "$ref": "#/$defs/loadSource" },
+    "format": { "$ref": "#/$defs/format" },
+    "target": {
+      "description": "Where the rows go.",
+      "type": "object",
+      "required": ["screen", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "screen": {
+          "description": "A capture screen of the app (engine checks: rule unknown_reference if it does not exist, load_target_not_capture if it has its own view). For a table that people do not see, use a screen with hidden: true.",
+          "$ref": "common.schema.json#/$defs/atomId"
+        },
+        "mode": {
+          "description": "replace: the table ends up with the rows of the file. accumulate: new rows are added and the ones already there by the key are updated; nothing else is touched.",
+          "enum": ["replace", "accumulate"]
+        },
+        "key": {
+          "description": "Fields that identify a row, required by accumulate and ignored by replace. Each one must be the target of a column (engine check, rule load_key_not_mapped).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/fieldName" }
+        }
+      },
+      "if": { "properties": { "mode": { "const": "accumulate" } }, "required": ["mode"] },
+      "then": { "properties": { "key": true }, "required": ["key"] }
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": { "$ref": "#/$defs/column" }
+    },
+    "cleaning": {
+      "description": "Rows left out before converting; the 200000-row cap counts after this.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "drop_empty_rows": { "type": "boolean", "description": "Default false." },
+        "drop_rows_with": {
+          "description": "Rows whose cell in that file column is one of these values, without counting case or outer spaces (TOTAL, Subtotal).",
+          "type": "object",
+          "required": ["column", "values"],
+          "additionalProperties": false,
+          "properties": {
+            "column": { "$ref": "#/$defs/header" },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": { "type": "string", "minLength": 1, "maxLength": 60 }
+            }
+          }
+        }
+      }
+    },
+    "suggested_grants": { "$ref": "common.schema.json#/$defs/suggestedGrants" }
+  },
+  "$defs": {
+    "header": {
+      "description": "A header of the file, exactly as it is written there (outer spaces trimmed).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "filePattern": {
+      "description": "Name of the file inside app/data/ with its extension, where * stands for anything and case does not count. No folders. The newest match is read.",
+      "type": "string",
+      "pattern": "^[^/\\\\]{1,120}$",
+      "not": { "type": "string", "pattern": "\\.\\." }
+    },
+    "sheet": {
+      "description": "XLSX only: the sheet by position from 1 or by its exact name. Default: the first one.",
+      "anyOf": [
+        { "type": "integer", "minimum": 1, "maximum": 1000 },
+        { "type": "string", "minLength": 1, "maxLength": 120 }
+      ]
+    },
+    "headerRow": {
+      "description": "Row of the headers, from 1 (default 1). If that row is empty, the next one with content.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "loadSource": {
+      "description": "Which file, which sheet and in which row the headers are.",
+      "type": "object",
+      "required": ["file_pattern"],
+      "additionalProperties": false,
+      "properties": {
+        "file_pattern": { "$ref": "#/$defs/filePattern" },
+        "sheet": { "$ref": "#/$defs/sheet" },
+        "header_row": { "$ref": "#/$defs/headerRow" }
+      }
+    },
+    "csvFormat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delimiter": {
+          "description": "One character, default a comma; never a quote or a line break (engine check, rule load_format_invalid).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        },
+        "encoding": {
+          "description": "A WHATWG encoding label (utf-8, windows-1252, utf-16le...), default utf-8 (engine check, rule load_format_invalid).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      }
+    },
+    "numberFormat": {
+      "description": "How numbers are written. decimal and thousands may not be the same character, counting decimal as . when absent (engine check, rule load_format_invalid).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decimal": { "enum": [".", ","] },
+        "thousands": { "description": "Grouping character; the empty text means no grouping.", "enum": [".", ",", " ", "'", ""] },
+        "parentheses_negative": { "type": "boolean", "description": "(500.00) is -500.00. Default true." },
+        "trailing_sign": { "type": "boolean", "description": "500- is -500. Default false." },
+        "percent": { "type": "boolean", "description": "15% is 0.15. Default false." }
+      }
+    },
+    "booleanFormat": {
+      "description": "Words added to the built-in ones (yes/no, si/no, true/false, 1/0...), without counting case. The same word may not be in both lists (engine check, rule load_format_invalid).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "true_values": { "$ref": "#/$defs/words" },
+        "false_values": { "$ref": "#/$defs/words" }
+      }
+    },
+    "words": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 40 }
+    },
+    "format": {
+      "description": "How the whole file is read. A column can differ.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "csv": { "$ref": "#/$defs/csvFormat" },
+        "number": { "$ref": "#/$defs/numberFormat" },
+        "boolean": { "$ref": "#/$defs/booleanFormat" }
+      }
+    },
+    "dateFormats": {
+      "description": "Date formats, tried in order. Tokens yyyy yy mm m mmm mmmm dd d hh h mi ss ap; any other character that is not a letter is literal (dd-mmm-yyyy reads 04-mar-2026). mm is the month and mi the minutes; yy is 1950 to 2049; excel reads the serial number of Excel. A pattern needs year, month and day, names each part once, and ap, mi or ss need an hour (engine check, rule load_date_pattern_invalid).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": { "type": "string", "minLength": 1, "maxLength": 40 }
+    },
+    "column": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "$ref": "#/$defs/header" },
+        "to": {
+          "description": "A field of the target screen (engine checks: rule load_field_unknown; load_field_not_loadable for a multi_relation, which is not a column; attachment_person_only for a field of files, which only a person uploads; load_column_repeated when two columns name the same field). A relation receives the id of the related record as a whole number.",
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "required": { "type": "boolean", "description": "An empty cell rejects its row. Default false; the field's own rules apply anyway." },
+        "formats": { "$ref": "#/$defs/dateFormats" },
+        "number": { "$ref": "#/$defs/numberFormat" },
+        "boolean": { "$ref": "#/$defs/booleanFormat" }
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "scan",
+      "mode": "object",
+      "max_count": 2
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

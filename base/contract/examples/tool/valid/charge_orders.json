@@ -1,0 +1,7 @@
+{
+  "kind": "tool",
+  "id": "app.charge_orders",
+  "title": "Charge orders",
+  "description": "Charges the orders whose ids it receives and says which ones were charged. Use it only when the person asks to charge.",
+  "function": "app.cobrar_pedidos"
+}

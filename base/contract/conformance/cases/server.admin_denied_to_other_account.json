@@ -1,0 +1,348 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "server.admin_denied_to_other_account",
+  "title": "Only the account linked to the server administers it",
+  "description": "An admin session of another account than the one linked to the engine is refused on every /v1/admin route with admin_wrong_account; the linked account from its admin device is let in. Real admin sessions of another account are already refused at POST /v1/network/admin-sessions (proof_wrong_account), checked by the runtime probe with a second machine and the account server.",
+  "requires": [
+    "admin",
+    "systems",
+    "test-admin"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_srv",
+              "title": "Conf conf_srv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "status",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/status",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/log?lines=10",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "apps and instances",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/apps",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "installed systems",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/systems",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "install a photo",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        },
+        "body": {
+          "folder": "/tmp/none"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "create an instance",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        },
+        "body": {
+          "instance": "clinica_a"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "update a system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/update",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        },
+        "body": {
+          "version": "1.0.1"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "pending changes of a system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/systems/clinica/pending",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "confirm changes that lose data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/confirm",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "reject changes that lose data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/reject",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "stop an app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/apps/conf_srv/stop",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "restart an app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/apps/conf_srv/restart",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "stop the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/stop",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "restart the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/restart",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "the AI through another account's engine, likewise",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/admin/engine/restart",
+        "as_admin": {
+          "account": "900002",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admin_wrong_account"
+      }
+    },
+    {
+      "name": "the linked account's admin device is let in",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/status",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/account",
+            "equals": "900001"
+          }
+        ]
+      }
+    }
+  ]
+}

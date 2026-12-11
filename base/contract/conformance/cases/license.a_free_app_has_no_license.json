@@ -1,0 +1,191 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.a_free_app_has_no_license",
+  "title": "A free app has no license, also when its card carries the block",
+  "description": "The license block in an app registered from a folder does nothing and is a warning; nothing is refused, the status has no license and activating it is refused.",
+  "requires": [
+    "license"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lfree",
+              "title": "Conf conf_lfree",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lfree",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "no license",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lfree/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the status has none, and the block is a warning",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lfree/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "license_needs_system"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/license"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page writes",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lfree/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "the AI writes",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lfree/screens/app.reportes/records",
+        "body": {
+          "values": {
+            "texto": "one"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "there is nothing to activate",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lfree/license/activate",
+        "body": {
+          "code": "AAAAAAAAAAAAAAAA"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "license_not_licensed"
+      }
+    }
+  ]
+}

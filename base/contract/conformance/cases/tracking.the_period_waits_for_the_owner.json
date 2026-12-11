@@ -1,0 +1,306 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "tracking.the_period_waits_for_the_owner",
+  "title": "Nothing is deleted until the owner accepts exactly the declared period",
+  "description": "The declared period waits for the owner's yes, given only on an engine screen and only for the declared days; the AI and the app page cannot give it. Without it the daily deletion takes nothing; with it, it runs; withdrawing it stops it and keeps the last deletion.",
+  "requires": [
+    "tracking",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_tk3",
+              "title": "Conf conf_tk3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/puntos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.puntos",
+              "title": "Points",
+              "table": "puntos",
+              "fields": [
+                {
+                  "name": "donde",
+                  "label": "Where",
+                  "type": "location"
+                },
+                {
+                  "name": "quien",
+                  "label": "Who",
+                  "type": "text"
+                },
+                {
+                  "name": "cuando",
+                  "label": "When",
+                  "type": "datetime"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "quien"
+                ]
+              },
+              "allows": [
+                "delete"
+              ],
+              "tracking": {
+                "point": "donde",
+                "person": "quien",
+                "time": "cuando",
+                "delete_after_days": 30
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_tk3",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lejos",
+            "grants": []
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "lejos"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "without the yes, nothing is in force",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_tk3/tracking"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screens/0/title",
+            "equals": "Points"
+          },
+          {
+            "pointer": "/screens/0/retention/accepted",
+            "equals": null
+          },
+          {
+            "pointer": "/screens/0/retention/in_force",
+            "equals": null
+          },
+          {
+            "pointer": "/screens/0/retention/needs_yes",
+            "equals": true
+          },
+          {
+            "pointer": "/screens/0/retention/last_sweep",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "and the daily deletion takes nothing",
+      "when": {
+        "audience": "test",
+        "method": "POST",
+        "path": "/v1/test/apps/conf_tk3/tracking/sweep",
+        "body": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/points",
+            "equals": 0
+          },
+          {
+            "pointer": "/routes",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not accept it",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_tk3/tracking/app.puntos/retention",
+        "body": {
+          "days": 30
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor the app page",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_tk3/tracking/app.puntos/retention",
+        "body": {
+          "days": 30
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "other days are refused",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_tk3/tracking/app.puntos/retention",
+        "body": {
+          "days": 31
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "tracking_retention_changed"
+      }
+    },
+    {
+      "name": "days out of range",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_tk3/tracking/app.puntos/retention",
+        "body": {
+          "days": 0
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "minimum"
+      }
+    },
+    {
+      "name": "the owner accepts the declared period",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_tk3/tracking/app.puntos/retention",
+        "body": {
+          "days": 30
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screen",
+            "equals": "app.puntos"
+          },
+          {
+            "pointer": "/retention/accepted",
+            "equals": 30
+          },
+          {
+            "pointer": "/retention/in_force",
+            "equals": 30
+          },
+          {
+            "pointer": "/retention/needs_yes",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the daily deletion runs",
+      "when": {
+        "audience": "test",
+        "method": "POST",
+        "path": "/v1/test/apps/conf_tk3/tracking/sweep",
+        "body": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/at",
+            "equals": "2030-01-01T00:00:00Z"
+          },
+          {
+            "pointer": "/points",
+            "equals": 0
+          },
+          {
+            "pointer": "/routes",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner withdraws it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_tk3/tracking/app.puntos/retention",
+        "body": {
+          "days": null
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/retention/accepted",
+            "equals": null
+          },
+          {
+            "pointer": "/retention/in_force",
+            "equals": null
+          },
+          {
+            "pointer": "/retention/needs_yes",
+            "equals": true
+          }
+        ]
+      }
+    }
+  ]
+}

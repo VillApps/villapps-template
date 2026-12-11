@@ -1,0 +1,10 @@
+{
+  "kind": "query",
+  "id": "app.project_phases",
+  "title": {
+    "es": "Fases por tarea",
+    "en": "Phases per task"
+  },
+  "sql": "select t.id, t.titulo, a.fase, count(*) as actividades\nfrom tareas t join actividades a on a.tarea = t.id\nwhere t.estado <> 'Resuelto'\ngroup by t.id, t.titulo, a.fase\norder by t.id desc",
+  "max_rows": 5000
+}

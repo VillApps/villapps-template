@@ -1,0 +1,513 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "pieces.home_counts_per_caller",
+  "title": "The home page gives each caller their accesses and their pending numbers",
+  "description": "Accesses to screens the caller may not open are left out; the count of pending is the total of the list its filter opens, with the caller's own rows.",
+  "requires": [
+    "screen-pieces",
+    "groups",
+    "people",
+    "row-rules",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_piezas",
+              "title": "Conf pieces",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/clientes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.clientes",
+              "title": {
+                "en": "Customers",
+                "es": "Clientes"
+              },
+              "table": "clientes",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text"
+                },
+                {
+                  "name": "zona",
+                  "label": "Zone",
+                  "type": "choice",
+                  "options": [
+                    "Norte",
+                    "Sur"
+                  ]
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": {
+                "en": "Orders",
+                "es": "Pedidos"
+              },
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "folio",
+                  "label": "Number",
+                  "type": "text"
+                },
+                {
+                  "name": "cliente",
+                  "label": "Customer",
+                  "type": "relation",
+                  "relation": {
+                    "screen": "app.clientes",
+                    "display": [
+                      "nombre"
+                    ]
+                  }
+                },
+                {
+                  "name": "madre",
+                  "label": "Parent",
+                  "type": "relation",
+                  "relation": {
+                    "screen": "app.pedidos",
+                    "display": [
+                      "folio"
+                    ]
+                  }
+                },
+                {
+                  "name": "vence",
+                  "label": "Due",
+                  "type": "date",
+                  "expires": {
+                    "notice_days": 3
+                  }
+                },
+                {
+                  "name": "dia",
+                  "label": "Day",
+                  "type": "date"
+                },
+                {
+                  "name": "lugar",
+                  "label": "Place",
+                  "type": "location"
+                },
+                {
+                  "name": "region",
+                  "label": "Region",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "folio",
+                  "zona",
+                  "secreto"
+                ],
+                "hierarchy": "madre",
+                "order": {
+                  "column": "folio"
+                }
+              },
+              "joins": [
+                {
+                  "via": "cliente",
+                  "columns": [
+                    {
+                      "name": "zona",
+                      "field": "zona"
+                    },
+                    {
+                      "name": "secreto",
+                      "field": "secreto"
+                    }
+                  ]
+                }
+              ],
+              "details": [
+                {
+                  "screen": "app.renglones",
+                  "by": "pedido"
+                }
+              ],
+              "pending": {
+                "field": "vence",
+                "due": true
+              }
+            }
+          },
+          {
+            "path": "app/screens/renglones/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.renglones",
+              "title": "Lines",
+              "table": "renglones",
+              "fields": [
+                {
+                  "name": "pedido",
+                  "label": "Order",
+                  "type": "relation",
+                  "relation": {
+                    "screen": "app.pedidos",
+                    "display": [
+                      "folio"
+                    ]
+                  }
+                },
+                {
+                  "name": "que",
+                  "label": "What",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "que"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/menus/main.json",
+            "json": {
+              "kind": "menu",
+              "id": "app.main",
+              "entries": [
+                {
+                  "label": "Orders",
+                  "screen": "app.pedidos"
+                }
+              ],
+              "home": {
+                "accesses": [
+                  {
+                    "screen": "app.pedidos",
+                    "icon": "box"
+                  },
+                  {
+                    "screen": "app.renglones"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_piezas",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.clientes.secreto",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.clientes",
+            "id": 1,
+            "values": {
+              "nombre": "Ana",
+              "zona": "Norte",
+              "secreto": "TOP-1"
+            }
+          },
+          {
+            "screen": "app.clientes",
+            "id": 2,
+            "values": {
+              "nombre": "Beto",
+              "zona": "Sur",
+              "secreto": "TOP-2"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "folio": "P1",
+              "cliente": 1,
+              "vence": "2026-02-27",
+              "lugar": "19.4326,-99.1332",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 2,
+            "values": {
+              "folio": "P2",
+              "cliente": 2,
+              "madre": 1,
+              "vence": "2026-03-04",
+              "lugar": "19.4416,-99.1332",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 3,
+            "values": {
+              "folio": "P3",
+              "cliente": 1,
+              "vence": "2026-03-01",
+              "region": "Y"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 4,
+            "values": {
+              "folio": "P4",
+              "vence": "2026-12-31",
+              "region": "X"
+            }
+          },
+          {
+            "screen": "app.renglones",
+            "id": 1,
+            "values": {
+              "pedido": 1,
+              "que": "LINE-A"
+            }
+          },
+          {
+            "screen": "app.renglones",
+            "id": 2,
+            "values": {
+              "pedido": 3,
+              "que": "LINE-B"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "screen:app.clientes",
+                "effect": "grant"
+              }
+            ],
+            "row_rules": [
+              {
+                "screen": "app.pedidos",
+                "view": {
+                  "field": "region",
+                  "values": [
+                    "X"
+                  ]
+                }
+              },
+              {
+                "screen": "app.clientes",
+                "view": {
+                  "field": "zona",
+                  "values": [
+                    "Norte"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_piezas/home?today=2026-03-01"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/declared",
+            "equals": true
+          },
+          {
+            "pointer": "/accesses/0/screen",
+            "equals": "app.pedidos"
+          },
+          {
+            "pointer": "/accesses/0/label",
+            "equals": "Orders"
+          },
+          {
+            "pointer": "/accesses/0/icon",
+            "equals": "box"
+          },
+          {
+            "pointer": "/accesses/1/screen",
+            "equals": "app.renglones"
+          },
+          {
+            "pointer": "/accesses/1/icon",
+            "equals": null
+          },
+          {
+            "pointer": "/pending/0/screen",
+            "equals": "app.pedidos"
+          },
+          {
+            "pointer": "/pending/0/count",
+            "equals": 3
+          },
+          {
+            "pointer": "/pending/0/filter/0/op",
+            "equals": "validity"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_piezas/home?today=2026-03-01"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/pending/0/count",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "another today",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_piezas/home?today=2026-12-31"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/pending/0/count",
+            "equals": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "the list that the filter opens",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_piezas/screens/app.pedidos/records?today=2026-03-01&filter=%5B%7B%22field%22%3A%22vence%22%2C%22op%22%3A%22validity%22%2C%22value%22%3A%22attention%22%7D%5D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "a person: their rows and their accesses",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_piezas/home?today=2026-03-01",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/pending/0/count",
+            "equals": 2
+          },
+          {
+            "pointer": "/accesses/0/screen",
+            "equals": "app.pedidos"
+          }
+        ],
+        "absent": [
+          {
+            "text": "app.renglones"
+          }
+        ]
+      }
+    },
+    {
+      "name": "today that is not a day",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_piezas/home?today=ayer"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/ai-path.schema.json",
+  "title": "The AI's path to an operation (x-villapps-ai)",
+  "description": "Added within v1. Each operation of a file that declares x-villapps-ai in any of its operations says how the AI of the customer reaches it: do (it calls it, with what the ai group was granted), see (it reads it, minus secret_out), prepare (it leaves the act in the owner's approvals and nothing is applied until the owner says yes), decide (the owner's yes: approving or rejecting in the approvals, or an operation of a proposal family that already existed, named in family), closed (never the AI's; only the owner closes one, with the reason and where it is written) or none (not an act of a person: a test route, a network entry, a device acting on itself, the window's side). It is not an audience: x-villapps-audience and x-villapps-authority still say who may call the operation. Rules the schema cannot express, checked by the engine's tests: a write whose audience does not list ai is never do (barring the few exceptions the engine lists, none today); a read (GET) is see or none; a prepare lists person-trusted in its audience; secret_in names fields of the request body and goes_to fields of that same body.",
+  "type": "object",
+  "required": ["path"],
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "enum": ["do", "see", "prepare", "decide", "closed", "none"]
+    },
+    "class": {
+      "type": "array",
+      "description": "What makes the operation one of the owner's exceptions, for the whole operation: money, secret, irreversible (deletes what cannot come back) or authority (changes what the AI may do, its clients or a delegation). Forces prepare, decide or closed; no delegation approves it.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["money", "secret", "irreversible", "authority"] }
+    },
+    "family": {
+      "type": "string",
+      "description": "With decide: the proposal family that already existed (invitations, internet, works, undo, pending changes, villa, system pending, app approval) whose yes this is.",
+      "pattern": "^[a-z][a-z_]{0,40}$"
+    },
+    "decided_by": {
+      "const": "owner",
+      "description": "With closed: only the owner closes an operation to the AI."
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "With closed and none: why."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "With closed: where the owner's decision is written (a path of the business repository)."
+    },
+    "secret_in": {
+      "type": "array",
+      "description": "Fields of the request body the person writes when approving, on the computer: never stored, never the AI's. Only where no surface of the AI reads that secret afterwards, but for the key of an action with code, whose summary says which action will use it.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" }
+    },
+    "goes_to": {
+      "type": "array",
+      "description": "With secret_in: the fields of the body that say where the secret goes; the summary shows them first.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" }
+    },
+    "secret_out": {
+      "type": "array",
+      "description": "JSON Pointers of the response that never reach the AI: the engine removes them for the ai audience.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(/[^/]+)+$" }
+    },
+    "replaces": {
+      "type": "string",
+      "description": "The operationId of the read whose result this act replaces: the summary shows the difference with today and the act carries its If-Match.",
+      "pattern": "^[a-z][A-Za-z0-9]{1,80}$"
+    },
+    "through": {
+      "type": "string",
+      "description": "The AI reaches what this operation gives by another one (a whole record, by getRecord under its grants). With through, a do or see need not list ai in its audience: the named operation does.",
+      "pattern": "^[a-z][A-Za-z0-9]{1,80}$"
+    },
+    "phone": {
+      "const": false,
+      "description": "Approved only on the computer, never on the owner's phone."
+    },
+    "title": {
+      "type": "object",
+      "description": "With prepare: the title of the act in the approvals; the other four languages come from the catalogs.",
+      "required": ["es", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "es": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "en": { "type": "string", "minLength": 1, "maxLength": 120 }
+      }
+    }
+  },
+  "dependentRequired": {
+    "goes_to": ["secret_in"]
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "path": { "const": "closed" } } },
+      "then": { "required": ["decided_by", "reason", "source"] },
+      "else": { "not": { "anyOf": [{ "required": ["decided_by"] }, { "required": ["source"] }] } }
+    },
+    {
+      "if": { "properties": { "path": { "const": "none" } } },
+      "then": { "required": ["reason"] }
+    },
+    {
+      "if": { "properties": { "path": { "enum": ["do", "see", "prepare", "decide"] } } },
+      "then": { "not": { "required": ["reason"] } }
+    },
+    {
+      "if": { "properties": { "path": { "const": "prepare" } } },
+      "then": { "required": ["title"] },
+      "else": { "not": { "required": ["title"] } }
+    },
+    {
+      "if": { "required": ["class"] },
+      "then": { "properties": { "path": { "enum": ["prepare", "decide", "closed"] } } }
+    },
+    {
+      "if": { "anyOf": [{ "required": ["secret_in"] }, { "required": ["phone"] }] },
+      "then": { "properties": { "path": { "enum": ["prepare", "decide"] } } }
+    },
+    {
+      "if": { "required": ["family"] },
+      "then": { "properties": { "path": { "const": "decide" } } }
+    },
+    {
+      "if": { "anyOf": [{ "required": ["replaces"] }] },
+      "then": { "properties": { "path": { "const": "prepare" } } }
+    }
+  ]
+}

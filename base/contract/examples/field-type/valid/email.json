@@ -1,0 +1,8 @@
+{
+  "kind": "field-type",
+  "id": "app.email",
+  "title": "Email",
+  "base": "text",
+  "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+  "max": 254
+}

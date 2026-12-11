@@ -1,0 +1,182 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.fixed_filter_on_denied_field",
+  "title": "A declared fixed list filter on a denied field answers 403 naming the field",
+  "description": "Applying the filter silently would let a caller probe the denied field by which records show up.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_e",
+              "title": "Conformance E",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/facturas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.facturas",
+              "title": "Facturas",
+              "table": "facturas",
+              "fields": [
+                {
+                  "name": "folio",
+                  "label": "Number",
+                  "type": "text"
+                },
+                {
+                  "name": "costo_interno",
+                  "label": "Internal cost",
+                  "type": "decimal"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "folio"
+                ],
+                "filter": [
+                  {
+                    "field": "costo_interno",
+                    "op": "gt",
+                    "value": 100
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_e",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.facturas.costo_interno",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.facturas",
+            "id": 1,
+            "values": {
+              "folio": "F-1",
+              "costo_interno": "50"
+            }
+          },
+          {
+            "screen": "app.facturas",
+            "id": 2,
+            "values": {
+              "folio": "F-2",
+              "costo_interno": "500"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "ai",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_e/screens/app.facturas/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "fixed_filter_denied_field",
+        "present": [
+          {
+            "pointer": "/error/details/0/field",
+            "equals": "costo_interno"
+          }
+        ],
+        "absent": [
+          {
+            "text": "F-2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "app page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_e/screens/app.facturas/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "fixed_filter_denied_field",
+        "present": [
+          {
+            "pointer": "/error/details/0/field",
+            "equals": "costo_interno"
+          }
+        ],
+        "absent": [
+          {
+            "text": "F-2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai, with a search",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_e/screens/app.facturas/records?search=F"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "fixed_filter_denied_field",
+        "present": [
+          {
+            "pointer": "/error/details/0/field",
+            "equals": "costo_interno"
+          }
+        ],
+        "absent": [
+          {
+            "text": "F-2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "control: the full record screen applies the filter with the owner's rights",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_e/full/screens/app.facturas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/folio",
+            "equals": "F-2"
+          }
+        ]
+      }
+    }
+  ]
+}

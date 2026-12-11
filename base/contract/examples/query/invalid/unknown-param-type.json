@@ -1,0 +1,12 @@
+{
+  "kind": "query",
+  "id": "app.events_after",
+  "title": "Eventos nuevos",
+  "sql": "select * from eventos where id > $1",
+  "params": [
+    {
+      "name": "after_id",
+      "type": "bigint"
+    }
+  ]
+}

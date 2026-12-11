@@ -1,0 +1,71 @@
+{
+  "kind": "screen",
+  "id": "app.puntos",
+  "title": "Puntos",
+  "table": "puntos",
+  "allows": [
+    "delete"
+  ],
+  "fields": [
+    {
+      "name": "donde",
+      "label": "Dónde",
+      "type": "location",
+      "required": true
+    },
+    {
+      "name": "quien",
+      "label": "Quién",
+      "type": "text"
+    },
+    {
+      "name": "cuando",
+      "label": "Cuándo",
+      "type": "datetime"
+    },
+    {
+      "name": "visita",
+      "label": "Visita",
+      "type": "relation",
+      "relation": {
+        "screen": "app.visitas",
+        "display": [
+          "cliente"
+        ]
+      }
+    }
+  ],
+  "list": {
+    "columns": [
+      "quien",
+      "cuando",
+      "donde"
+    ]
+  },
+  "tracking": {
+    "point": "donde",
+    "person": "quien",
+    "job": "visita",
+    "schedule": [
+      {
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "from": "08:00",
+        "to": "18:00"
+      },
+      {
+        "days": [
+          "sat"
+        ],
+        "from": "20:00",
+        "to": "24:00"
+      }
+    ],
+    "delete_after_days": 90
+  }
+}

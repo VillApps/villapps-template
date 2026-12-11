@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/app.schema.json",
+  "title": "App atom (app/app.json)",
+  "description": "The app's card: its id on this engine, its name, its default language and the minimum minor version of the local API it needs. Exactly one per app folder, at app/app.json.",
+  "type": "object",
+  "required": ["kind", "id", "title", "language", "api_version"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "app" },
+    "id": { "$ref": "common.schema.json#/$defs/appId" },
+    "title": { "$ref": "common.schema.json#/$defs/localizedTitle" },
+    "description": { "$ref": "common.schema.json#/$defs/localizedDescription" },
+    "language": {
+      "description": "Default language of the app: texts without this language fall back to it, and engine messages use it when the caller sends no Accept-Language.",
+      "$ref": "common.schema.json#/$defs/languageTag"
+    },
+    "api_version": {
+      "description": "Minimum version of the local API this app needs, \"1.<minor>\". The engine refuses to load an app that needs a newer minor than it serves (rule api_version_unsupported).",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,3})$"
+    },
+    "home": {
+      "description": "Screen opened first. Default: the first screen of the main menu; added within v1: when the main menu declares home, the home page.",
+      "$ref": "common.schema.json#/$defs/atomId"
+    },
+    "currency": {
+      "description": "Added within v1 (capability field-types-2). How currency fields are shown in this app: the currency (ISO 4217; without it, $) and 0 or 2 decimals (default 2). It changes only how a value is shown: currency is always stored with two decimals. A code outside the engine's table keeps the last valid file (rule unknown_currency).",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "common.schema.json#/$defs/currencyCode" },
+        "decimals": { "enum": [0, 2] }
+      }
+    },
+    "suggested_grants": { "$ref": "common.schema.json#/$defs/suggestedGrants" },
+    "brand": {
+      "description": "Added within v1 (app-state.yaml, capability screen-pieces). The brand of the app's owner: company name, accent colour and logo, each optional. It shows under the VillApps brand, which is always on top and cannot be removed. The brand the owner sets wins over this one as a whole, and no edit of this file changes it (getBrand, setBrand).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "company": { "$ref": "#/$defs/company" },
+        "color": { "description": "Accent of the app: buttons, focus, links, chips and the first two series of the charts. The text over it is chosen by contrast and the dark theme uses a lighter variant.", "$ref": "#/$defs/color" },
+        "second_color": { "description": "Second tone of the gradient. Default: derived from color.", "$ref": "#/$defs/color" },
+        "logo": {
+          "description": "Name of a file in app/brand/ (a regular file, no link; rule brand_logo_missing). PNG, JPEG, WebP or SVG told by its content, whatever its extension says and, unless it is SVG, with a whole header that tells its size (rule brand_logo_type), up to 2 MB, 2097152 bytes, and 4096 pixels a side (rule brand_logo_too_large). An SVG is refused (rule brand_logo_svg_unsafe, with the reason in the message) unless it is UTF-8 and, without its XML declaration, comments and doctype, one svg element, and when it has a script, foreignObject, handler or listener element, an on* attribute or the text javascript:, in any case; also refused: a reference to anything outside the file (only #fragment and data: images that are not SVG), entities, processing instructions, elements of another vocabulary that run or load (HTML), a declared encoding other than UTF-8, and one nested or grown past what a logo needs (256 levels, 200000 nodes). A file that breaks a rule keeps the app's last valid version, with the diagnostic on /brand/logo.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$"
+        }
+      }
+    },
+    "license": { "$ref": "#/$defs/license" }
+  },
+  "$defs": {
+    "company": { "description": "As it must be seen, not translated.", "type": "string", "minLength": 1, "maxLength": 60 },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "license": {
+      "description": "Added within v1 (license.yaml): what the maker of a system declares for selling it with a license. It does nothing in an app registered from a folder (warning license_needs_system); in the photo of a system it makes its instances licensed. It only declares: the license server registers it with each version of the system, and the engine enforces the signed license, never this file. A reference to an atom the system does not have is a warning (license_unknown_atom). An own layer cannot carry it (layer_license_key).",
+      "type": "object",
+      "required": ["grace_days"],
+      "additionalProperties": false,
+      "properties": {
+        "grace_days": {
+          "description": "Days everything still works, with a warning, after the license ends.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "allowed_when_expired": {
+          "description": "What still works once expired (cancelling, closing, what the law obliges to record): actions that write, functions, tools and AI steps. Viewing, querying, exporting and backing up always work and are not listed.",
+          "type": "array",
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/allowedRef" }
+        },
+        "plans": {
+          "description": "By plan name, the atoms that plan leaves out. A plan with an empty list, or that is not named here, leaves out nothing.",
+          "type": "object",
+          "maxProperties": 20,
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,40}$" },
+          "additionalProperties": {
+            "type": "array",
+            "maxItems": 2000,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/plannedRef" }
+          }
+        }
+      }
+    },
+    "allowedRef": {
+      "description": "An action that writes, a function, a tool or an AI step.",
+      "type": "string",
+      "pattern": "^((function|tool|ai-step):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}|action:[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}\\.(create|edit|delete))$"
+    },
+    "plannedRef": {
+      "description": "What a plan may leave out: a screen, a query, a tool, a function, an AI step, a load, an external source or an entry from the internet (with its screen out, a load and an entry are out too; with its source out, so is a query that reads it).",
+      "type": "string",
+      "pattern": "^(screen|query|tool|function|ai-step|load|source|entry):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$"
+    }
+  }
+}

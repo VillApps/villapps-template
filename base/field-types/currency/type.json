@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.currency",
+  "title": { "es": "Moneda", "en": "Currency" },
+  "description": { "es": "Importe exacto con dos decimales; se ve con la moneda de la app.", "en": "Exact amount with two decimals; shown with the app currency." },
+  "base": "currency"
+}

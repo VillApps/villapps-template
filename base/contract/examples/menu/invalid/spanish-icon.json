@@ -1,0 +1,11 @@
+{
+  "kind": "menu",
+  "id": "app.main",
+  "entries": [
+    {
+      "label": "Inicio",
+      "icon": "inicio",
+      "screen": "app.project_plan"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "text",
+      "formats": [
+        "qr"
+      ]
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

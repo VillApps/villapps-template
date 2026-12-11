@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.decimal",
+  "title": { "es": "Decimal", "en": "Decimal" },
+  "description": { "es": "Número exacto con decimales fijos; se guarda como texto exacto.", "en": "Exact number with fixed decimals; kept as exact text." },
+  "base": "decimal"
+}

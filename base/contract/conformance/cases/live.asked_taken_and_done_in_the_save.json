@@ -1,0 +1,413 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "live.asked_taken_and_done_in_the_save",
+  "title": "The AI asks the owner for a code, one holder takes it and the save ends it",
+  "description": "Only the AI asks. The owner sees the request with their holder, takes it, and another holder can neither take it nor fulfil it. A save without the asked field is refused with nothing written; the one with it ends the request in the same save, and the AI reads done with the record. Repeating it is live_request_final.",
+  "requires": [
+    "live-capture"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lv",
+              "title": "Conf conf_lv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/entregas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.entregas",
+              "title": "Deliveries",
+              "table": "entregas",
+              "fields": [
+                {
+                  "name": "cliente",
+                  "label": "Client",
+                  "type": "text"
+                },
+                {
+                  "name": "codigo",
+                  "label": "Code",
+                  "type": "code"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "cliente",
+                  "codigo"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lv",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a person does not ask",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/live-requests",
+        "body": {
+          "screen": "app.entregas",
+          "field": "codigo"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a field of another kind is not asked for",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/live-requests",
+        "body": {
+          "screen": "app.entregas",
+          "field": "cliente"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "live_field_invalid"
+      }
+    },
+    {
+      "name": "a target who may not do it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/live-requests",
+        "body": {
+          "screen": "app.entregas",
+          "field": "codigo",
+          "to": "person:987654"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "live_target_invalid"
+      }
+    },
+    {
+      "name": "whom the AI may ask, with no record yet",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/live-requests/targets?screen=app.entregas&field=codigo"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/targets/0/to",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/truncated",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the list is refused as asking",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/live-requests/targets?screen=app.entregas&field=cliente"
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "live_field_invalid"
+      }
+    },
+    {
+      "name": "a person does not list whom to ask",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/live-requests/targets?screen=app.entregas&field=codigo"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI asks the owner",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/live-requests",
+        "body": {
+          "screen": "app.entregas",
+          "field": "codigo"
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "pending"
+          },
+          {
+            "pointer": "/to",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/kind",
+            "equals": "code"
+          },
+          {
+            "pointer": "/record",
+            "equals": null
+          }
+        ],
+        "save": {
+          "id": "/id"
+        }
+      }
+    },
+    {
+      "name": "the owner's page needs its holder",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/live-requests"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "the owner sees it",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/live-requests?holder=7d1f6a0c-5b2e-4f3a-8c9d-1e2f3a4b5c6d"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/requests/0/state",
+            "equals": "pending"
+          },
+          {
+            "pointer": "/poll_ms",
+            "equals": 4000
+          }
+        ]
+      }
+    },
+    {
+      "name": "one holder takes it",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/live-requests/{{id}}/take",
+        "body": {
+          "holder": "7d1f6a0c-5b2e-4f3a-8c9d-1e2f3a4b5c6d"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "taken"
+          },
+          {
+            "pointer": "/taken_by_me",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "another holder comes late",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/live-requests/{{id}}/take",
+        "body": {
+          "holder": "1b2c3d4e-5f60-4a7b-9c8d-0e1f2a3b4c5d"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "live_request_taken"
+      }
+    },
+    {
+      "name": "the other holder does not fulfil it",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/screens/app.entregas/records",
+        "headers": {
+          "VillApps-Live-Request": "{{id}};holder=1b2c3d4e-5f60-4a7b-9c8d-0e1f2a3b4c5d"
+        },
+        "body": {
+          "values": {
+            "codigo": "750"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "live_request_not_yours"
+      }
+    },
+    {
+      "name": "a save without the asked field",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/screens/app.entregas/records",
+        "headers": {
+          "VillApps-Live-Request": "{{id}};holder=7d1f6a0c-5b2e-4f3a-8c9d-1e2f3a4b5c6d"
+        },
+        "body": {
+          "values": {
+            "cliente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "live_field_missing"
+      }
+    },
+    {
+      "name": "nothing was written",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/screens/app.entregas/records"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "Ana"
+          },
+          {
+            "text": "750"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a header that does not fit its form",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/screens/app.entregas/records",
+        "headers": {
+          "VillApps-Live-Request": "{{id}}"
+        },
+        "body": {
+          "values": {
+            "codigo": "750"
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "invalid_header"
+      }
+    },
+    {
+      "name": "the save with the asked field",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/screens/app.entregas/records",
+        "headers": {
+          "VillApps-Live-Request": "{{id}};holder=7d1f6a0c-5b2e-4f3a-8c9d-1e2f3a4b5c6d"
+        },
+        "body": {
+          "values": {
+            "cliente": "Ana",
+            "codigo": "750"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "the AI reads that it is done",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_lv/live-requests?screen=app.entregas"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/requests/0/state",
+            "equals": "done"
+          },
+          {
+            "pointer": "/requests/0/taken_by_me",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "it is not fulfilled twice",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lv/screens/app.entregas/records",
+        "headers": {
+          "VillApps-Live-Request": "{{id}};holder=7d1f6a0c-5b2e-4f3a-8c9d-1e2f3a4b5c6d"
+        },
+        "body": {
+          "values": {
+            "codigo": "751"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "live_request_final"
+      }
+    }
+  ]
+}

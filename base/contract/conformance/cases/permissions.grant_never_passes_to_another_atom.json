@@ -1,0 +1,384 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.grant_never_passes_to_another_atom",
+  "title": "A grant follows only its own atom: it never passes to the screen that later names its dormant reference",
+  "description": "The person grants only an empty screen; the screen next to it holds data and is not granted. By editing the files, the data screen is renamed with an alias, the granted screen is removed (its grant goes dormant) and the renamed screen then declares the dormant reference in its aliases, or takes it as its id while keeping the other table. Neither the AI nor the app page ever reach that data, and the grants screen never lists that grant as active on another atom: a grant follows only the renames the engine applied to that same atom (same table, same history). Denies keep following by any name.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_g",
+              "title": "Conformance G",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/a/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.a",
+              "title": "app.a",
+              "table": "ta",
+              "fields": [
+                {
+                  "name": "dato",
+                  "label": "Data",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "dato"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/b/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.b",
+              "title": "app.b",
+              "table": "tb",
+              "fields": [
+                {
+                  "name": "dato",
+                  "label": "Data",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "dato"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "screen:app.a",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.b",
+            "id": 1,
+            "values": {
+              "dato": "B-CONF-G-1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the granted empty screen is open to the AI",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.a/records"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the data screen is not granted",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.b/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rename the data screen with an alias: the new file names the old one",
+      "change": {
+        "app": "conf_g",
+        "path": "app/screens/x/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.x",
+          "title": "app.x",
+          "table": "tb",
+          "fields": [
+            {
+              "name": "dato",
+              "label": "Data",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "dato"
+            ]
+          },
+          "aliases": [
+            "app.b"
+          ]
+        }
+      }
+    },
+    {
+      "name": "remove the old data screen file",
+      "change": {
+        "app": "conf_g",
+        "path": "app/screens/b/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "the renamed data screen is still not granted",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.x/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove the granted screen (empty: applies by itself, its grant goes dormant)",
+      "change": {
+        "app": "conf_g",
+        "path": "app/screens/a/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "the data screen declares the dormant reference in its aliases",
+      "change": {
+        "app": "conf_g",
+        "path": "app/screens/x/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.x",
+          "title": "app.x",
+          "table": "tb",
+          "fields": [
+            {
+              "name": "dato",
+              "label": "Data",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "dato"
+            ]
+          },
+          "aliases": [
+            "app.b",
+            "app.a"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the AI does not get the data screen",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.x/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nor does the app page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.x/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the grants screen keeps the grant dormant under its own reference and never active on the data screen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "screen:app.a",
+              "effect": "grant",
+              "state": "dormant"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "screen:app.x",
+              "effect": "grant",
+              "state": "active"
+            }
+          },
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "screen:app.a",
+              "effect": "grant",
+              "state": "active"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "the data screen takes the dormant reference as its id, keeping its table",
+      "change": {
+        "app": "conf_g",
+        "path": "app/screens/a/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.a",
+          "title": "app.a",
+          "table": "tb",
+          "fields": [
+            {
+              "name": "dato",
+              "label": "Data",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "dato"
+            ]
+          },
+          "aliases": [
+            "app.x"
+          ]
+        }
+      }
+    },
+    {
+      "name": "remove the file of the previous id",
+      "change": {
+        "app": "conf_g",
+        "path": "app/screens/x/screen.json",
+        "remove": true
+      }
+    },
+    {
+      "name": "the AI does not get the data under the dormant reference either",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.a/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nor does the app page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/screens/app.a/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "absent": [
+          {
+            "text": "B-CONF-G-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the grants screen lists no grant on it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_g/grants"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "screen:app.a",
+              "effect": "grant",
+              "state": "active"
+            }
+          },
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "screen:app.a",
+              "effect": "grant",
+              "state": "dormant"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

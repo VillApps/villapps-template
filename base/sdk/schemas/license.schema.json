@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/license.schema.json",
+  "title": "License of a system: signed envelope and descriptor",
+  "description": "Added within v1 (license.yaml). The license server answers an envelope ($defs/envelope): the exact bytes of a descriptor and the Ed25519 signatures over those bytes as they travel. The engine verifies the bytes it received and serializes nothing again. This schema takes either one: what has signatures is an envelope, anything else a descriptor ($defs/descriptor). fixtures/license has a signed example with test keys.",
+  "type": "object",
+  "if": { "required": ["signatures"] },
+  "then": { "$ref": "#/$defs/envelope" },
+  "else": { "$ref": "#/$defs/descriptor" },
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "required": ["license", "signatures"],
+      "properties": {
+        "license": {
+          "description": "base64url, without padding, of the exact bytes of the descriptor (UTF-8 JSON).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1048576,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "signatures": {
+          "description": "One per signing key. One valid signature of a key the engine has is enough; those of unknown keys are ignored.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["key", "sig"],
+            "properties": {
+              "key": {
+                "description": "Key id: l1 and l2 in production; tl1 and tl2 only on an engine compiled for license tests.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]{0,15}$"
+              },
+              "sig": {
+                "description": "base64 of the 64 bytes of the Ed25519 signature over the bytes of license.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{86}==$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "descriptor": {
+      "description": "What the license says. The engine ignores keys it does not know.",
+      "type": "object",
+      "required": ["v", "system", "version", "manifest", "business", "business_name", "host", "app", "plan", "included", "allowed_when_expired", "seats", "holders", "paid_until", "refresh_by", "grace_days", "issued", "reason", "pay_url"],
+      "properties": {
+        "v": { "const": 1 },
+        "system": { "$ref": "common.schema.json#/$defs/systemId" },
+        "version": {
+          "description": "Version of the photo the lists were made with.",
+          "$ref": "common.schema.json#/$defs/systemVersion"
+        },
+        "manifest": {
+          "description": "SHA-256 of the manifest.json of the registered photo the lists were made with; null when the version that runs is not registered (then allowed_when_expired is empty). allowed_when_expired counts only while the photo that runs has this manifest.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "business": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "business_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "host": {
+          "description": "Installation public key (hex) of the engine it is for.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "app": {
+          "description": "Id of the instance it is for.",
+          "$ref": "common.schema.json#/$defs/appId"
+        },
+        "plan": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "included": {
+          "description": "all, or the system's atoms the plan includes: screens, queries, tools, functions, AI steps, loads, external sources and entries from the internet. With a list, every other atom of the system of those classes is outside the plan (fails closed); fields and actions follow their screen, an entry and a load are also outside the plan when their screen is, and a query when the source it reads is. Origin own never counts.",
+          "oneOf": [
+            { "const": "all" },
+            {
+              "type": "array",
+              "maxItems": 10000,
+              "items": { "$ref": "app.schema.json#/$defs/plannedRef" }
+            }
+          ]
+        },
+        "allowed_when_expired": {
+          "type": "array",
+          "maxItems": 500,
+          "items": { "$ref": "app.schema.json#/$defs/allowedRef" }
+        },
+        "seats": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "holders": {
+          "description": "Account ids with a seat.",
+          "type": "array",
+          "maxItems": 10000,
+          "items": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        },
+        "paid_until": { "$ref": "#/$defs/instant" },
+        "refresh_by": { "$ref": "#/$defs/instant" },
+        "grace_days": { "type": "integer", "minimum": 0, "maximum": 90 },
+        "issued": { "$ref": "#/$defs/instant" },
+        "reason": {
+          "description": "paid, trial, courtesy, payment_failed, suspended or cancelled. Open list: the engine shows one it does not know as none.",
+          "type": "string",
+          "pattern": "^[a-z][a-z_]{0,40}$"
+        },
+        "pay_url": { "type": "string", "pattern": "^https://", "maxLength": 1000 },
+        "offer": {
+          "description": "Added within v1: a published version of the system higher than the one the instance runs. The engine downloads the photo, checks it and installs it; the owner applies it (license.yaml). A malformed one is ignored and the license still counts.",
+          "type": "object",
+          "required": ["version", "manifest", "url", "sha256", "bytes"],
+          "properties": {
+            "version": { "$ref": "common.schema.json#/$defs/systemVersion" },
+            "manifest": {
+              "description": "SHA-256 of the manifest.json of the photo.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "url": {
+              "description": "Where the packed photo is: the gzip-compressed tar archive installSystemPhoto takes. https only, without user or password.",
+              "type": "string",
+              "pattern": "^https://[^\\s@/?#]+([/?#]\\S*)?$",
+              "maxLength": 1000
+            },
+            "sha256": {
+              "description": "SHA-256 of that archive.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "bytes": {
+              "description": "Size of that archive, at most 100 MiB.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 104857600
+            }
+          }
+        },
+        "seat_url": {
+          "description": "Added within v1: the page where whoever has a seat stops their personal charge. Only while the seats cover accounts. A malformed one is ignored.",
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 1000
+        },
+        "control": {
+          "description": "Added within v1: the business owner, the closing and the blocks (license.yaml, The business owner). Only for a business with an account that administers it. An engine that does not know the key ignores it, and so is a malformed one: the license still counts.",
+          "type": "object",
+          "required": ["seq", "owner", "closed", "blocked_accounts", "blocked_installations"],
+          "properties": {
+            "seq": {
+              "description": "Opaque seal of this content; the account server answers it on a light route, and an engine that stores another one refreshes the license.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "owner": {
+              "description": "Account id that administers the business: its superadmin on every instance whose license names it.",
+              "type": "integer", "minimum": 1, "maximum": 9007199254740991
+            },
+            "closed": {
+              "description": "The whole business is closed: nobody but the owner enters through the network door.",
+              "type": "boolean"
+            },
+            "blocked_accounts": {
+              "description": "Accounts that do not enter through the network door of this instance. Never the owner.",
+              "type": "array", "maxItems": 200, "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+            },
+            "blocked_installations": {
+              "description": "Installation public keys (hex) of the guest engines that do not enter.",
+              "type": "array", "maxItems": 200, "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    "instant": {
+      "description": "RFC 3339 instant in UTC.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  }
+}

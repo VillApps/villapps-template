@@ -1,0 +1,475 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "pieces.the_owners_brand_wins_whole",
+  "title": "The owner's brand wins whole and a logo is only an image",
+  "description": "The brand of the files with its logo, the owner's, who may set it, and a logo that is refused by its content.",
+  "requires": [
+    "screen-pieces",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_marca",
+              "title": "Conf conf_marca",
+              "language": "en",
+              "api_version": "1.0",
+              "brand": {
+                "company": "From the files",
+                "color": "#112233",
+                "logo": "l.svg"
+              }
+            }
+          },
+          {
+            "path": "app/brand/l.svg",
+            "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 9 9\"><path d=\"M0 0h9v9z\"/></svg>"
+          },
+          {
+            "path": "app/screens/gastos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.gastos",
+              "title": "Gastos",
+              "table": "gastos",
+              "fields": [
+                {
+                  "name": "fecha",
+                  "label": "Fecha",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "nota",
+                  "label": "Nota",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secreto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "fecha"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_marca",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.gastos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI reads it",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/brand"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/origin",
+            "equals": "app"
+          },
+          {
+            "pointer": "/company",
+            "equals": "From the files"
+          },
+          {
+            "pointer": "/logo/type",
+            "equals": "image/svg+xml"
+          },
+          {
+            "pointer": "/logo/sha256",
+            "equals": "46501dfed8de9985ec4388804ea270cea77514a4233f83024ba6f42269c8aa37"
+          },
+          {
+            "pointer": "/changed_at",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a guest sees the logo",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/brand/logo",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the logo has not changed",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/brand/logo",
+        "headers": {
+          "If-None-Match": "\"46501dfed8de9985ec4388804ea270cea77514a4233f83024ba6f42269c8aa37\""
+        }
+      },
+      "then": {
+        "status": 304
+      }
+    },
+    {
+      "name": "the AI does not ask for the image",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/brand/logo"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI does not set it",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "body": {
+          "company": "X"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor the page",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "body": {
+          "company": "X"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor a guest",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "company": "X"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a color that is not one",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "body": {
+          "color": "red"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "pattern"
+      }
+    },
+    {
+      "name": "an unknown key",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "body": {
+          "slogan": "x"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "a logo that is not an image",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand/logo",
+        "body": {
+          "not": "an image"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "brand_logo_type"
+      }
+    },
+    {
+      "name": "an SVG that runs code",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand/logo",
+        "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"x()\"/>",
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "brand_logo_svg_unsafe"
+      }
+    },
+    {
+      "name": "a logo of the owner, with the rest as in the files",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand/logo",
+        "body": "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>",
+        "headers": {
+          "Content-Type": "application/octet-stream"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/origin",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/company",
+            "equals": "From the files"
+          },
+          {
+            "pointer": "/logo/sha256",
+            "equals": "c93d3514feb5f23e7d77daed8f603228a9462e261f2a408d61e541efa42672a0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner's, whole, keeping the logo",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "body": {
+          "company": "Lucero",
+          "logo": "keep"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/origin",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/company",
+            "equals": "Lucero"
+          },
+          {
+            "pointer": "/color",
+            "equals": null
+          },
+          {
+            "pointer": "/logo/sha256",
+            "equals": "c93d3514feb5f23e7d77daed8f603228a9462e261f2a408d61e541efa42672a0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI edits the folder",
+      "change": {
+        "app": "conf_marca",
+        "path": "app/app.json",
+        "json": {
+          "kind": "app",
+          "id": "conf_marca",
+          "title": "Conf conf_marca",
+          "language": "en",
+          "api_version": "1.0"
+        }
+      }
+    },
+    {
+      "name": "the owner's stays",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/brand"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/origin",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/company",
+            "equals": "Lucero"
+          },
+          {
+            "pointer": "/logo/sha256",
+            "equals": "c93d3514feb5f23e7d77daed8f603228a9462e261f2a408d61e541efa42672a0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "without logo",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_marca/brand",
+        "body": {
+          "color": "#e2001a"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/company",
+            "equals": null
+          },
+          {
+            "pointer": "/color",
+            "equals": "#e2001a"
+          },
+          {
+            "pointer": "/logo",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "no logo to show",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/brand/logo"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "drop it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_marca/brand"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/origin",
+            "equals": "none"
+          },
+          {
+            "pointer": "/company",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "audited",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_marca/audit?limit=1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "brand_reset"
+          },
+          {
+            "pointer": "/entries/0/after/@keys",
+            "equals": "color"
+          }
+        ]
+      }
+    }
+  ]
+}

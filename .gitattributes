@@ -1,0 +1,7 @@
+# The bytes of base/ are the same on every system (Windows too): the fingerprints in base/manifest.json are computed
+# over them. `-text` turns off every line-ending conversion (core.autocrlf included).
+base/** -text
+# LICENSE keeps the exact bytes of the official text on every system (a test compares its sha256).
+LICENSE -text
+# NOTICE keeps its line ending on every system (a test compares its exact text).
+NOTICE -text

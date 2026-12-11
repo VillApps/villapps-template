@@ -1,0 +1,348 @@
+{
+  "$schema": "../case.schema.json",
+  "requires": [
+    "devices"
+  ],
+  "id": "devices.only_the_window_of_this_machine",
+  "title": "Only the window of this machine reaches a device",
+  "description": "The AI never opens a device. The page and the engine screens reach the engine of this machine, which in test mode has no devices and says so.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_dev",
+              "title": "Conf conf_dev",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pesos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pesos",
+              "title": "pesos",
+              "table": "pesos",
+              "allows": [
+                "create",
+                "edit"
+              ],
+              "fields": [
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                },
+                {
+                  "name": "peso",
+                  "label": "peso",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "vivo",
+                  "label": "vivo",
+                  "type": "serial",
+                  "mode": "listen",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "secreto",
+                  "label": "secreto",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "pulso",
+                  "label": "Pulse",
+                  "type": "bluetooth",
+                  "mode": "listen",
+                  "service": "180d",
+                  "characteristic": "2a37",
+                  "format": "uint8",
+                  "offset": 1
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nota"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/ocultos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.ocultos",
+              "title": "ocultos",
+              "table": "ocultos",
+              "allows": [
+                "create",
+                "edit"
+              ],
+              "fields": [
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                },
+                {
+                  "name": "peso",
+                  "label": "peso",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "vivo",
+                  "label": "vivo",
+                  "type": "serial",
+                  "mode": "listen",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "secreto",
+                  "label": "secreto",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "pulso",
+                  "label": "Pulse",
+                  "type": "bluetooth",
+                  "mode": "listen",
+                  "service": "180d",
+                  "characteristic": "2a37",
+                  "format": "uint8",
+                  "offset": 1
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nota"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/fijos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.fijos",
+              "title": "fijos",
+              "table": "fijos",
+              "allows": [
+                "delete"
+              ],
+              "fields": [
+                {
+                  "name": "nota",
+                  "label": "Note",
+                  "type": "text"
+                },
+                {
+                  "name": "peso",
+                  "label": "peso",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "vivo",
+                  "label": "vivo",
+                  "type": "serial",
+                  "mode": "listen",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "secreto",
+                  "label": "secreto",
+                  "type": "serial",
+                  "mode": "read",
+                  "transport": "usb",
+                  "format": "number",
+                  "unit": "kg"
+                },
+                {
+                  "name": "pulso",
+                  "label": "Pulse",
+                  "type": "bluetooth",
+                  "mode": "listen",
+                  "service": "180d",
+                  "characteristic": "2a37",
+                  "format": "uint8",
+                  "offset": 1
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nota"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_dev",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.pesos.secreto",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "screen:app.ocultos",
+            "effect": "deny"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI does not read",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev/screens/app.pesos/fields/peso/read"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "devices_local_only"
+      }
+    },
+    {
+      "name": "the AI does not listen",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/devices/apps/conf_dev/screens/app.pesos/fields/vivo/listen"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "devices_local_only"
+      }
+    },
+    {
+      "name": "the AI does not ask for the location",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/devices/location"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "devices_local_only"
+      }
+    },
+    {
+      "name": "the page reaches the serial port of this machine",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev/screens/app.pesos/fields/peso/read"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "devices_unavailable"
+      }
+    },
+    {
+      "name": "the page reaches the Bluetooth of this machine",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/devices/apps/conf_dev/screens/app.pesos/fields/pulso/listen"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "devices_unavailable"
+      }
+    },
+    {
+      "name": "the page reaches the location of this machine",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/devices/location"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "devices_unavailable"
+      }
+    },
+    {
+      "name": "the engine screen reaches the serial port of this machine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/devices/apps/conf_dev/screens/app.pesos/fields/peso/read"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "devices_unavailable"
+      }
+    },
+    {
+      "name": "the engine screen reaches the Bluetooth of this machine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/devices/apps/conf_dev/screens/app.pesos/fields/pulso/listen"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "devices_unavailable"
+      }
+    },
+    {
+      "name": "the engine screen reaches the location of this machine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/devices/location"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "devices_unavailable"
+      }
+    }
+  ]
+}

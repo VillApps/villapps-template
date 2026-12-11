@@ -1,0 +1,4 @@
+/* Empty screen piece: title and action stacked, aligned to the start (reads the same in left-to-right and right-to-left, and at 390px). */
+.empty-piece { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); min-inline-size: 0; }
+.empty-piece > * { min-inline-size: 0; max-inline-size: 100%; }
+.empty-piece > p { margin: 0; overflow-wrap: anywhere; }

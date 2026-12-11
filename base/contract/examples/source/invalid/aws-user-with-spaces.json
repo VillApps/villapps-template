@@ -1,0 +1,17 @@
+{
+  "kind": "source",
+  "id": "app.erp",
+  "title": {
+    "es": "ERP",
+    "en": "ERP"
+  },
+  "type": "postgres",
+  "host": "db.empresa.com",
+  "port": 5432,
+  "database": "erp",
+  "user": "un lector",
+  "auth": {
+    "method": "cloud_token",
+    "provider": "aws"
+  }
+}

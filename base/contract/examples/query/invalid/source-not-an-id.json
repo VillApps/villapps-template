@@ -1,0 +1,7 @@
+{
+  "kind": "query",
+  "id": "app.erp_pedidos",
+  "title": "Pedidos del ERP",
+  "sql": "SELECT id, total FROM pedidos",
+  "source": "source:app.erp"
+}

@@ -1,0 +1,6 @@
+{
+  "kind": "query",
+  "id": "project_phases",
+  "title": "Fases",
+  "sql": "select 1"
+}

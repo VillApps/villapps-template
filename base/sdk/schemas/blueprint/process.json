@@ -1,0 +1,35 @@
+{
+  "$id": "villapps/blueprint/process",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/procesos/<pr-id>.yaml: a process of the business. Its state is not stored: it is derived from its parts.",
+  "type": "object",
+  "required": [
+    "version", "id", "nombre", "meta", "area", "categoria", "participan", "antes", "cambia_segun_caso",
+    "desencadena", "parte_de", "alternativa_a", "fuera", "orden"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^pr-[0-9a-z]{8}$" },
+    "nombre": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "meta": { "type": ["string", "null"], "maxLength": 140 },
+    "area": { "type": "string", "pattern": "^ar-[0-9a-z]{8}$" },
+    "categoria": { "type": ["string", "null"], "maxLength": 40 },
+    "participan": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
+    "antes": { "type": ["string", "null"], "maxLength": 280 },
+    "cambia_segun_caso": { "type": "boolean" },
+    "desencadena": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^pr-[0-9a-z]{8}$" } },
+    "parte_de": { "type": ["string", "null"], "pattern": "^pr-[0-9a-z]{8}$" },
+    "alternativa_a": { "type": ["string", "null"], "pattern": "^pr-[0-9a-z]{8}$" },
+    "fuera": {
+      "type": ["object", "null"],
+      "required": ["estado", "razon"],
+      "additionalProperties": false,
+      "properties": {
+        "estado": { "enum": ["suspendido", "rechazado"] },
+        "razon": { "type": "string", "minLength": 1, "maxLength": 140 }
+      }
+    },
+    "orden": { "type": "integer", "minimum": 0, "maximum": 100000 }
+  }
+}

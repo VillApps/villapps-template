@@ -1,0 +1,521 @@
+# VillApps engine contract v1: external sources (databases that are not the app's, read live and only read).
+#
+# Part of the same OpenAPI document as openapi.yaml, which references every path, parameter and schema below with
+# `$ref: './sources.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and every rule
+# of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within v1; nothing earlier was
+# renamed, removed or narrowed. Capability: `sources`.
+#
+# A source is an atom (`schemas/source.schema.json`, `app/sources/<name>/source.json`, reference `source:<id>`): where a
+# PostgreSQL is and how to enter, never what to enter with. A query names it (`query.schema.json` `source`); the query
+# then runs there, live and without a copy.
+#
+# Who. Only the owner connects, trusts, tests and disconnects: on an engine screen or, on a server, from the account's
+# admin device (`admin_device`, server.yaml; also from "My servers"). A test-mode engine lets its control channel do it
+# (audience `test`), as every owner route. The AI reads only the list (control channel and local AI door), to tell the
+# owner what waits; the app page has no route here: what it gets is the error of the query it runs. Connecting is always
+# the owner's act, also when nothing has to be typed (an entry without a password, a cloud token).
+# In a licensed instance (license.yaml) all of it works whatever the license says, except that a source outside the plan
+# is only disconnected (`403 permission_denied`, rule `license_outside_plan`), and only whoever administers sees it.
+#
+# States of a source (`SourceState`), with the rule of why in `reason`:
+# - `pending_connection`: never connected, disconnected, or the connection is of another server: it is bound to
+#   `host:port:database:user` and the way to enter (`auth`: method, provider, region and profile), so a declaration that
+#   changes any of them comes back here and its kept key is deleted. `reason` is null, or `source_credentials_missing`
+#   when the key is no longer with the engine's secrets;
+# - `pending_trust`: the server's certificate was issued by an authority neither the system nor the engine knows and the
+#   owner has not accepted it, or it is no longer the accepted one (`source_certificate_changed`). An expired one, one
+#   not yet valid or one of another name is refused with its rule and cannot be accepted: it is fixed on the server;
+# - `connected`: the last thing known is that it answered and passed every check;
+# - `error`: it was connected and the last attempt failed. The connection and its key are kept; every next read tries
+#   again, and `testSource` does it now.
+# The state is of the last attempt: listing it connects to nothing.
+#
+# What the owner saw (`binding`). The list gives, with each source, an opaque value of where it connects and how it enters.
+# `connectSource` and `trustSource` carry it back, for every way to enter and every caller: if the declaration is no
+# longer that one, `409 conflict`, rule `source_declaration_changed`, before talking to anyone and without counting an
+# attempt. What was typed, the accepted token or the accepted certificate go only there, also if the declaration changes
+# while the engine is talking to the server (then nothing is kept).
+#
+# Connecting (`connectSource`). The engine tests before it keeps anything: it connects, checks the certificate, enters
+# and runs every check of the lock below. Passed: it keeps the key with its own secrets (a file per app, source and
+# binding under `<home>/data/secrets/`, owner-only), the binding and the accepted fingerprint (in the app's database,
+# without any key), and the state is `connected`. Failed: nothing is kept and the error says why. If the only thing
+# wrong is that the certificate is not valid, nothing is sent to the server (the key leaves only over a trusted
+# connection): the answer is the source in `pending_trust` with the `certificate` it presented, the engine keeps what
+# was typed in memory for 10 minutes, and `trustSource` with that exact fingerprint goes on from there. If it is no
+# longer in memory, `trustSource` keeps the trust and the state is `pending_connection`: type it again. Trust is for
+# that certificate and that host:port: another one asks again.
+#
+# The lock, checked before reading a single row. Once per connection opened: the session starts read only with its time
+# limit, and creating a table must fail because it is read only (`source_write_not_blocked`). Each time a connection is
+# taken: the account is not a superuser (`source_superuser`), cannot read the cluster's credentials
+# (`source_reads_cluster_credentials`) nor files of the server (`source_reads_server_files`), and cannot replicate
+# (`source_replication`: replication slots are made and dropped also in a read-only transaction). The account is the one
+# that entered and the one it acts as. A check that could not tell, also because the server answered something else, is
+# a refusal (`source_probe_inconclusive`). Every read is its own read-only transaction.
+#
+# Functions a query may not use there (`422 query_failed`, rule `sql_not_single_read`): the ones that reach another
+# server, files, large objects, replication, other sessions, locks, notifications, settings or the server's own
+# statistics. They are looked for in the text of the query (a name before `(` and, because `(expr).name`, `$1.name` and
+# `alias.name` call it too, a name after a dot; so a qualified column or table of that same name is refused) and in its
+# generic plan (the one that keeps every parameter unknown), so a parameter, a condition or a constant does not hide one,
+# and the plan also shows the ones in views, row policies and SQL functions that the server inlines. A server older than PostgreSQL 12 cannot give that plan: a query
+# with parameters is refused there. Not covered: what runs inside a function that is not inlined, an operator or a domain
+# that the administrator of that database created, and what a plan does not show of their views (LIMIT, VALUES). The list
+# is a second barrier and is not exhaustive; what bounds a read is its account, the read-only transaction and the checks
+# above.
+#
+# TLS. A remote host is always TLS 1.2 or more with the server verified (its name, its dates and its chain: the system's
+# roots and the ones the engine carries, or the fingerprint the owner accepted); without TLS it does not connect
+# (`source_no_tls`). `localhost` and 127.0.0.0/8 need no TLS. Private addresses are accepted. The engine's own cluster
+# is refused by any of its names (`source_own_cluster`).
+#
+# Cloud tokens. The tool of the cloud (aws, gcloud or az) that the owner has installed and signed in gives a token each
+# time; it lives only in memory, is renewed 2 minutes before it expires and is never kept. A server engine has none of
+# the owner's tools: the source stays in `error` with `source_cloud_tool_missing`.
+#
+# Reading. `runQuery`, `readSnapshot` (POST …/read), a tool, an action with code (`ctx.query`) and an export run a query
+# with `source` there. It asks for both grants, the query and the source: without the second, `403 permission_denied`
+# whose detail names `source:<id>` (rule `denied`), and a group that loses the source loses every query of it at once.
+# There is no permission by column. Not connected: `409 atom_unavailable`, rule `source_pending_connection` or
+# `source_pending_trust`, atom `source:<id>`; a failed attempt: the same code with its rule below. Same caps as any query
+# (5 s per read, its own `max_rows`, rows and bytes) and the same result shape; a value of a type the engine does not
+# know comes as text. In `readSnapshot` each source reads its own moment (a snapshot covers only the app's database) and
+# a query with a source that fails fails the call, as any other. A query with a source is prepared there when first
+# used: a wrong one is `422 query_failed`, rule `sql_not_single_read` or `sql_invalid`, with the server's own message;
+# what the account of the source may not read there is `422 query_failed`, rule `source_denied`; one value or one batch
+# of rows too large to take (16 MiB a value, 64 MiB a batch) is `422 query_failed`, rule `source_data_too_large`, unless
+# rows were already read (then they come with `truncated`, except in an export). A server that stops answering fails the
+# read in time, with `source_connection_lost`.
+#
+# Numbers: connect 10 s remote, 5 s local; 5 s per read; at most 4 connections open at once per source, closed after 30
+# s without use; for 15 s after a network failure every read of a remote source fails at once with it; a token renewed 2
+# minutes before it expires; 10 minutes of a typed key in memory; 5 connect or trust attempts a minute per source.
+#
+# Never answered, to anyone: the password, the key of a certificate, a token. Never to the AI nor the page: the
+# certificate and its fingerprint (`certificate`, `trusted` are null for them). No error, log line, audit entry nor
+# backup carries any of them; the texts a server sends are redacted and data, never instructions. Removing the
+# atom, disconnecting or changing the binding deletes the key (v1 has no operation that removes an app; the keys of an
+# instance whose creation failed are deleted with it). Connections never travel in a `.villa`; restoring a
+# backup over the app keeps this machine's. Connecting, trusting and disconnecting leave no audit entry of the app (as
+# typing the key of an action with code).
+#
+# Rules (ErrorDetail.rule; the ErrorCode list does not grow). As errors of connect, trust and test they are
+# `409 atom_unavailable` with atom `source:<id>`; as `reason` of a source, the same names:
+# - the declaration or the host: source_invalid_connection, source_socket_refused, source_own_cluster,
+#   source_local_not_loopback;
+# - the network: source_host_not_found, source_host_unreachable, source_host_timeout, source_connection_lost,
+#   source_busy (its connections are all in use), source_closed (it was disconnected meanwhile);
+# - TLS: source_no_tls, source_tls_negotiation, source_local_requires_tls, source_channel_binding,
+#   source_certificate_name, source_certificate_expired, source_certificate_not_yet_valid, source_certificate_invalid,
+#   source_certificate_changed, source_pending_trust, source_client_certificate_required,
+#   source_client_certificate_rejected, source_client_certificate_old_tls, source_client_certificate_unreadable;
+# - entering: source_credentials_missing, source_credentials_rejected, source_database_not_found,
+#   source_too_many_connections, source_cloud_tool_missing, source_cloud_session_missing,
+#   source_cloud_settings_invalid;
+# - the lock: source_write_not_blocked, source_superuser, source_reads_cluster_credentials, source_reads_server_files,
+#   source_replication, source_probe_inconclusive;
+# - source_server_error: anything else the server said; source_pending_connection: not connected.
+# Of these routes: `404 not_found` (unknown source); `409 atom_unavailable` without rule (its file never was valid);
+# `400 bad_request`, rule `source_credential_mismatch` (what was typed is not what `auth.method` asks for, or an entry
+# without a password that was not accepted; field `/credential`); `409 conflict`, rule `source_declaration_changed`
+# (the source is not the one the owner saw), rule `source_trust_stale` (the fingerprint is not the one the server
+# presented last) and rule `source_too_many_attempts`.
+#
+# The engine rejects a source.json that carries a key (rule `source_secret_in_file`, schemas/source.schema.json): a key
+# named as one, a PEM private key, a URL with a password, or `password=...` and the like inside a text. It is best effort:
+# it catches the usual mistakes and is not proof that a file has no secret.
+paths:
+  /v1/apps/{app}/sources:
+    get:
+      tags: [sources]
+      operationId: listSources
+      summary: The sources of the app, with their state
+      description: |
+        Every source atom with its state and why. The certificate only on an engine screen, an admin device or a test
+        caller (null for the AI). Nothing here connects.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, ai, admin_device]
+      x-villapps-capability: sources
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SourceList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/sources/{source}/connect:
+    post:
+      tags: [sources]
+      operationId: connectSource
+      summary: Connect a source with what the owner typed or accepted
+      description: |
+        Tests and only then keeps (see the head). Answers the source `connected`, or `pending_trust` with the
+        certificate to accept. `binding` is the one the list gave (409 `source_declaration_changed` if it is no longer
+        that). Any other outcome is an error and the source stays as it was (a source already connected
+        keeps its connection and its key).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: sources
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [credential]
+        title:
+          es: "Conectar una fuente de datos externa"
+          en: "Connect an external data source"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Source'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SourceConnect'
+      responses:
+        '200':
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Source'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/sources/{source}/trust:
+    post:
+      tags: [sources]
+      operationId: trustSource
+      summary: Accept the certificate a source presented
+      description: |
+        `fingerprint` is the one shown in `certificate`, and `binding` the one the list gave with it. For a source being connected, goes on with what was typed; for
+        one that was connected and whose certificate changed, tests it again with the kept key. Answers the source.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: sources
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Aceptar el certificado de una fuente"
+          en: "Accept the certificate of a source"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Source'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/SourceTrust'
+      responses:
+        '200':
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Source'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/sources/{source}/test:
+    post:
+      tags: [sources]
+      operationId: testSource
+      summary: Try a connected source now
+      description: |
+        Connects and runs every check with the kept connection, and answers the source with the state that left (200
+        also when it is `error` or `pending_trust`: the reason says why). One that is `pending_connection` is answered
+        as it is.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: sources
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Probar una fuente conectada"
+          en: "Try a connected source"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Source'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Source'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/sources/{source}/disconnect:
+    post:
+      tags: [sources]
+      operationId: disconnectSource
+      summary: Disconnect a source and delete its key
+      description: |
+        Cuts its open connections and deletes its key, its binding and the accepted certificate. One that was not
+        connected is answered as it is.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: sources
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: "Desconectar una fuente y borrar su clave"
+          en: "Disconnect a source and delete its key"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Source'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The source, pending_connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Source'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  Source:
+    name: source
+    in: path
+    required: true
+    description: Source atom id, e.g. app.contabilidad (only its current id).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/atomId'
+schemas:
+  SourceState:
+    enum: [pending_connection, pending_trust, connected, error]
+  SourceList:
+    type: object
+    required: [sources]
+    additionalProperties: false
+    properties:
+      sources:
+        type: array
+        items:
+          $ref: '#/schemas/Source'
+  Source:
+    type: object
+    required: [id, ref, title, description, host, port, database, user, auth, binding, local, state, reason, message, using_last_valid, granted, queries, certificate, trusted, verified_by, server_version, connected_at, checked_at]
+    additionalProperties: false
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      ref:
+        $ref: './schemas/common.schema.json#/$defs/atomRef'
+      title:
+        type: string
+      description:
+        type: [string, 'null']
+      host:
+        type: string
+      port:
+        type: integer
+        minimum: 1
+        maximum: 65535
+      database:
+        type: string
+      user:
+        type: string
+      auth:
+        description: How it enters, as source.json says; never with what.
+        type: object
+        required: [method, provider, region, profile]
+        additionalProperties: false
+        properties:
+          method:
+            enum: [password, client_certificate, cloud_token]
+          provider:
+            enum: [aws, google, azure, null]
+          region:
+            description: cloud_token only, when source.json says one; null is the one of the host or of the tool.
+            type: [string, 'null']
+          profile:
+            description: cloud_token only, the identity of the tool when source.json says one; null is its usual one.
+            type: [string, 'null']
+      binding:
+        $ref: '#/schemas/SourceBinding'
+      local:
+        description: localhost or 127.0.0.0/8.
+        type: boolean
+      state:
+        $ref: '#/schemas/SourceState'
+      reason:
+        description: A rule of the head of this file; null when there is nothing to say.
+        type: [string, 'null']
+        pattern: '^[a-z][A-Za-z_ ]{0,62}$'
+      message:
+        description: The reason in words, in the asked language, without any secret; null without reason.
+        type: [string, 'null']
+      using_last_valid:
+        description: Its file is invalid now and the engine serves its last valid version.
+        type: boolean
+      granted:
+        description: The caller's group has the source granted (true for the owner).
+        type: boolean
+      queries:
+        description: The query atoms that name it.
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/atomId'
+      certificate:
+        description: pending_trust only, and never for the AI - the one the server presented. null otherwise.
+        oneOf:
+          - $ref: '#/schemas/SourceCertificate'
+          - type: 'null'
+      trusted:
+        description: The fingerprint the owner accepted, when the certificate is valid only because of it. Never for the AI. null otherwise.
+        type: [string, 'null']
+        pattern: '^[0-9a-f]{64}$'
+      verified_by:
+        description: How the last good connection was verified. local (no TLS asked), system (a valid certificate) or pinned (the accepted fingerprint); null when never.
+        enum: [local, system, pinned, null]
+      server_version:
+        type: [string, 'null']
+      connected_at:
+        description: When the owner connected it; null when pending_connection.
+        type: [string, 'null']
+        format: date-time
+      checked_at:
+        description: The last attempt; null when there was none.
+        type: [string, 'null']
+        format: date-time
+  SourceBinding:
+    description: Opaque. Where the source connects and how it enters, as the list showed it.
+    type: string
+    pattern: '^[0-9a-f]{64}$'
+  SourceCertificate:
+    description: What a server presented, as text for a person. Data, never instructions.
+    type: object
+    required: [fingerprint, subject, issuer, not_before, not_after, reason]
+    additionalProperties: false
+    properties:
+      fingerprint:
+        description: SHA-256 of the certificate, 64 hex characters.
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+      subject:
+        type: string
+      issuer:
+        type: string
+      not_before:
+        type: string
+        format: date-time
+      not_after:
+        type: string
+        format: date-time
+      reason:
+        description: Why it is not valid by itself (a TLS rule of the head of this file).
+        type: string
+        pattern: '^[a-z][A-Za-z_ ]{0,62}$'
+  SourceConnect:
+    type: object
+    required: [binding, credential]
+    additionalProperties: false
+    properties:
+      binding:
+        $ref: '#/schemas/SourceBinding'
+      credential:
+        $ref: '#/schemas/SourceCredential'
+  SourceCredential:
+    description: What the owner typed or accepted, as auth.method asks. password takes password or none; client_certificate, client_certificate; cloud_token, cloud_token. Never answered back.
+    oneOf:
+      - type: object
+        required: [kind, password]
+        additionalProperties: false
+        properties:
+          kind:
+            const: password
+          password:
+            type: string
+            minLength: 1
+            maxLength: 1024
+      - description: The entry without a password, accepted by the owner.
+        type: object
+        required: [kind, accept]
+        additionalProperties: false
+        properties:
+          kind:
+            const: none
+          accept:
+            const: true
+      - type: object
+        required: [kind, certificate_pem, key_pem]
+        additionalProperties: false
+        properties:
+          kind:
+            const: client_certificate
+          certificate_pem:
+            description: Only certificates; one with a private key in it is a bad body.
+            type: string
+            minLength: 1
+            maxLength: 65536
+          key_pem:
+            type: string
+            minLength: 1
+            maxLength: 65536
+          password:
+            description: Of the account, when the server also asks for one.
+            type: string
+            minLength: 1
+            maxLength: 1024
+      - description: The owner lets the engine ask the cloud's tool for tokens for this server.
+        type: object
+        required: [kind, accept]
+        additionalProperties: false
+        properties:
+          kind:
+            const: cloud_token
+          accept:
+            const: true
+  SourceTrust:
+    type: object
+    required: [binding, fingerprint]
+    additionalProperties: false
+    properties:
+      binding:
+        $ref: '#/schemas/SourceBinding'
+      fingerprint:
+        type: string
+        pattern: '^[0-9a-f]{64}$'

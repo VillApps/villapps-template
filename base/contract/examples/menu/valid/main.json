@@ -1,0 +1,33 @@
+{
+  "kind": "menu",
+  "id": "app.main",
+  "entries": [
+    {
+      "label": {
+        "es": "Plan del proyecto",
+        "en": "Project plan"
+      },
+      "icon": "home",
+      "screen": "app.project_plan"
+    },
+    {
+      "label": "Captura",
+      "icon": "table",
+      "items": [
+        {
+          "label": "Tareas",
+          "screen": "app.tareas"
+        },
+        {
+          "label": "Actividades",
+          "screen": "app.actividades"
+        },
+        {
+          "label": "Eventos",
+          "icon": "calendar",
+          "screen": "app.eventos"
+        }
+      ]
+    }
+  ]
+}

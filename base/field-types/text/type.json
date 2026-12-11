@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.text",
+  "title": { "es": "Texto", "en": "Text" },
+  "description": { "es": "Texto corto o largo; admite largo máximo y patrón.", "en": "Short or long text; supports a maximum length and a pattern." },
+  "base": "text"
+}

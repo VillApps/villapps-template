@@ -1,0 +1,341 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "server.admin_denied_without_account",
+  "title": "Remote administration needs the engine linked to an account",
+  "description": "An engine with no account linked refuses every /v1/admin route through the network door, even to an admin device, with account_required; the local control channel (the machine's owner) still reaches it.",
+  "requires": [
+    "admin",
+    "systems",
+    "test-admin"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_srv",
+              "title": "Conf conf_srv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "status",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/status",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/log?lines=10",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "apps and instances",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/apps",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "installed systems",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/systems",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "install a photo",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "folder": "/tmp/none"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "create an instance",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "instance": "clinica_a"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "update a system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/update",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "version": "1.0.1"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "pending changes of a system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/systems/clinica/pending",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "confirm changes that lose data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/confirm",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "reject changes that lose data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/reject",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "stop an app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/apps/conf_srv/stop",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "restart an app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/apps/conf_srv/restart",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "stop the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/stop",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "restart the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/restart",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "the AI of the owner's engine, likewise",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/admin/apps",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_required"
+      }
+    },
+    {
+      "name": "locally, the machine's owner reaches it (control channel)",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/admin/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/mode"
+          },
+          {
+            "pointer": "/apps"
+          }
+        ]
+      }
+    }
+  ]
+}

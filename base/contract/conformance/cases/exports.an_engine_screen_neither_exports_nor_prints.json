@@ -1,0 +1,162 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "exports.an_engine_screen_neither_exports_nor_prints",
+  "title": "Exporting and printing are the page's or a phone's, never an engine screen's",
+  "description": "person-trusted is listed for a phone (VillApps-Via: companion, internet door): a window session of an engine screen is refused by audience, and so is the AI.",
+  "requires": [
+    "exports",
+    "full-record-near",
+    "keeping",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_x3",
+              "title": "Conf conf_x3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              },
+              "keeping": {
+                "log": [
+                  "print"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_x3",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "concepto": "A"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the page prints",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x3/screens/app.pedidos/prints",
+        "body": {
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/record/concepto",
+            "equals": "A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an engine screen asks whether it may",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_x3/screens/app.pedidos/export"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen exports",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_x3/screens/app.pedidos/export",
+        "body": {
+          "format": "csv"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen prints",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_x3/screens/app.pedidos/prints",
+        "body": {
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI prints",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_x3/screens/app.pedidos/prints",
+        "body": {
+          "records": [
+            1
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    }
+  ]
+}

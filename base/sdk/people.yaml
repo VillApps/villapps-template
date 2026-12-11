@@ -1,0 +1,4432 @@
+# VillApps engine contract v1: people, groups, accounts and the network door.
+#
+# Part of the same OpenAPI document as openapi.yaml, which references every path, parameter and schema below with
+# `$ref: './people.yaml#/...'`. It is not a second contract: Redocly lints and bundles both files as one, and every
+# rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within v1;
+# nothing in openapi.yaml was renamed, removed or narrowed.
+#
+# Each operation names in `x-villapps-capability` the capability `GET /v1` announces once the engine serves it. An
+# engine that does not announce it answers those routes 404 not_found (or 501 with rule not_implemented while it is
+# being built).
+paths:
+  /v1/account:
+    get:
+      tags: [account]
+      operationId: getAccount
+      summary: The account linked to this engine
+      description: |
+        Engine screens only (any engine-screen session of the owner, whatever app it is bound to, or the home screen's).
+        Without an account (`linked: false`) everything works as before: one local owner with every atom of every app.
+        The people and sharing screens use this to say that they need an account. The password is never stored and
+        never returned; nothing secret is returned. When the account server said that this computer was removed from
+        the account from another of its computers, the engine already signed out as with `DELETE /v1/account` and
+        `removed` says when (rule `machine_removed`) until the account is linked again.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: State of the account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    delete:
+      tags: [account]
+      operationId: unlinkAccount
+      summary: Sign out of the account (keeps every app and its data)
+      description: |
+        The engine forgets its machine session and its proof key, turns sharing off in every app and closes every
+        network session (`session_revoked`). People, groups, grants, row rules, records and the audit log stay. The
+        installation key pair and the network door certificate stay too, so linking the same account again keeps
+        every invitation and device credential valid. Audited (`account_unlinked`) in every app.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cerrar la sesión de la cuenta
+          en: Sign out of the account
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Signed out.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/account/signup:
+    post:
+      tags: [account]
+      operationId: signupAccount
+      summary: Create an account (a code goes to the e-mail)
+      description: |
+        Engine account screen only: the password passes through this call and is never stored, logged or audited.
+        The engine asks the account server to create the account; the server e-mails a 6-digit code. Then
+        `POST /v1/account/verify`. An engine already linked answers `409 conflict` (rule `account_already_linked`).
+        What the account server refuses comes back as `422 validation_failed` with rule `service_rejected` and its
+        reason translated in `message` (its body is never forwarded); an account server that does not answer is
+        `500 internal_error` with rule `service_unreachable`. The account server address is built into the engine
+        and cannot be changed outside test mode.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: Crear una cuenta
+          en: Create an account
+        secret_in: [password]
+        goes_to: [email]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email:
+                  $ref: '#/schemas/Email'
+                password:
+                  $ref: '#/schemas/Password'
+                accepts_terms:
+                  type: boolean
+                  description: The person ticked that they accept the license and the terms of use. Absent or false is `422 validation_failed` (rule `terms_not_accepted`), checked after `account_already_linked` and before the account server is called.
+      responses:
+        '202':
+          description: Created, waiting for the code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountPending'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/verify:
+    post:
+      tags: [account]
+      operationId: verifyAccount
+      summary: Confirm the e-mail code and link the engine
+      description: |
+        Engine account screen only. Confirms the code, signs in with the password (sent again: the engine never kept
+        it), registers this engine as an installation of the account (product `motor`), keeps a machine session
+        (30 days, renewed by itself) and drops the sign-in session. Linking changes nothing of the owner's: atoms,
+        records, grants and the audit log stay as they are, and entries written before say `owner` and are shown with
+        the linked account's name. A wrong code is `422 validation_failed` (rule `service_rejected`); too many tries
+        `403 permission_denied` (rule `too_many_attempts`, with `Retry-After`). Linking an account other than the one
+        linked before needs `confirm_new_installation: true`, else `409 conflict` (rule `account_differs`): the
+        engine becomes a new installation and contacts of the previous account must be accepted again; people stay.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: Confirmar el correo de la cuenta
+          en: Confirm the account e-mail
+        secret_in: [password]
+        goes_to: [email]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, password]
+              additionalProperties: false
+              properties:
+                email:
+                  $ref: '#/schemas/Email'
+                code:
+                  $ref: '#/schemas/EmailCode'
+                password:
+                  $ref: '#/schemas/Password'
+                confirm_new_installation:
+                  type: boolean
+                  description: Needed when another account was linked before (rule account_differs).
+      responses:
+        '200':
+          description: Linked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/resend:
+    post:
+      tags: [account]
+      operationId: resendAccountCode
+      summary: Send the e-mail code again
+      description: Engine account screen only. Asks the account server to send a new verification code.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Reenviar el código de la cuenta
+          en: Send the account code again
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              additionalProperties: false
+              properties:
+                email:
+                  $ref: '#/schemas/Email'
+      responses:
+        '202':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountPending'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/login:
+    post:
+      tags: [account]
+      operationId: loginAccount
+      summary: Sign in with an existing account and link the engine
+      description: |
+        Engine account screen only. Same as the end of `POST /v1/account/verify` for an account that already exists.
+        Wrong e-mail or password: `422 validation_failed` (rule `invalid_credentials`); an account whose e-mail is
+        not verified: `409 conflict` (rule `not_verified`; the screen offers to resend the code); too many tries:
+        `403 permission_denied` (rule `too_many_attempts`). For 24 hours after the password was changed with an e-mailed
+        code, no computer is linked with it: `403 permission_denied` (rule `recovery_wait`, added within v1;
+        the detail's `until` says when it ends) and the engine stays without an account.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: Entrar a una cuenta existente
+          en: Sign in to an existing account
+        secret_in: [password]
+        goes_to: [email]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email:
+                  $ref: '#/schemas/Email'
+                password:
+                  $ref: '#/schemas/Password'
+                confirm_new_installation:
+                  type: boolean
+                  description: Needed when another account was linked before (rule account_differs).
+      responses:
+        '200':
+          description: Linked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/recovery:
+    post:
+      tags: [account]
+      operationId: requestAccountRecovery
+      summary: Ask for a code to choose a new password
+      description: |
+        Engine account screen only. The account server e-mails a code; the answer is the same whether the e-mail has an
+        account or not. With an account linked, only that account's e-mail (case does not count): another is `409
+        conflict` (rule `account_already_linked`) and nothing reaches the account server.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Pedir el código para cambiar la contraseña
+          en: Ask for a code to change the password
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              additionalProperties: false
+              properties:
+                email:
+                  $ref: '#/schemas/Email'
+      responses:
+        '202':
+          description: Asked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountPending'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/reset:
+    post:
+      tags: [account]
+      operationId: resetAccountPassword
+      summary: Choose a new password with the e-mailed code
+      description: |
+        Engine account screen only. Sets the new password at the account server. It does not link the engine; the screen
+        then signs in (`POST /v1/account/login`, which the account server refuses for 24 hours with `recovery_wait`).
+        With an account linked, only that account's e-mail (`409 conflict`, rule `account_already_linked`, for another):
+        the computer stays in the account and opens its machine session again by itself with its key; a sign-in kept
+        from seeing a link code is forgotten.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: Cambiar la contraseña de la cuenta
+          en: Change the account password
+        secret_in: [password]
+        goes_to: [email]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, password]
+              additionalProperties: false
+              properties:
+                email:
+                  $ref: '#/schemas/Email'
+                code:
+                  $ref: '#/schemas/EmailCode'
+                password:
+                  $ref: '#/schemas/Password'
+      responses:
+        '200':
+          description: Password changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reset]
+                properties:
+                  reset:
+                    const: true
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/contacts:
+    get:
+      tags: [account]
+      operationId: listContacts
+      summary: Contacts of the linked account
+      description: Accepted contacts and invitations sent (`contacts`), and invitations received waiting for a decision (`requests`), as the account server keeps them. Without an account, `409 conflict` (rule `account_required`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Contacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ContactList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+    post:
+      tags: [account]
+      operationId: inviteContact
+      summary: Invite an account as a contact by its contact code
+      description: Free for an engine (sharing on the local or virtual private network needs no subscription). An unknown code or one already a contact is `422 validation_failed` (rule `service_rejected`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Invitar a un contacto
+          en: Invite a contact
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact_code]
+              additionalProperties: false
+              properties:
+                contact_code:
+                  $ref: './schemas/common.schema.json#/$defs/contactCode'
+      responses:
+        '201':
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ContactList'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/contacts/{contact}/accept:
+    post:
+      tags: [account]
+      operationId: acceptContact
+      summary: Accept a contact request
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Aceptar a un contacto
+          en: Accept a contact
+      parameters:
+        - $ref: '#/parameters/Contact'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ContactList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/contacts/{contact}:
+    delete:
+      tags: [account]
+      operationId: revokeContact
+      summary: Remove a contact or decline a request
+      description: Removing a contact does not remove the person from any app, but the account server stops issuing them proofs for this host, so they cannot sign in again once their current session ends.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Quitar a un contacto o rechazar su solicitud
+          en: Remove a contact or decline a request
+      parameters:
+        - $ref: '#/parameters/Contact'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ContactList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/machines:
+    get:
+      tags: [account]
+      operationId: listAccountMachines
+      summary: The computers with the engine linked to this account
+      description: |
+        "My computers": every computer whose engine is linked to the same account, as the account server keeps them
+        (its name, since when, and which one is this computer), so a lost or sold computer can be removed. Only
+        engines; never an e-mail. Engine account screen only: the AI and the app's page cannot list them. Without an
+        account, or with the test account (`PUT /v1/test/account`, which has no account server), `409 conflict` (rule
+        `account_required`). When the account server says this computer itself was removed from the account,
+        `409 conflict` (rule `machine_removed`) and the engine signs out as with `DELETE /v1/account`.
+        `recovery` (added within v1) says that the account password was changed with an e-mailed code in
+        the last 24 hours, so the owner can tell if it was not them; null otherwise and with an older account server.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The computers of the account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountMachineList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/account/machines/{machine}:
+    delete:
+      tags: [account]
+      operationId: removeAccountMachine
+      summary: Remove a computer from the account
+      description: |
+        Another computer: needs the account password typed at that moment (`password`; it passes through to the
+        account server and is never stored), as the desktop app asks it. The account server cuts that computer's
+        machine session at once: it gets no more person proofs, cannot invite or accept contacts, and its next call
+        to the account server answers that it was removed (on that engine, rule `machine_removed`, and it signs out).
+        Before answering, this engine asks the account server (10 s at most) about the installations that enter its apps
+        and cuts the removed one (rule `device_removed`); when it cannot ask, the removal stands and the check of every
+        minute cuts it. Every other engine that is online cuts it within a minute; one that is offline, when the person
+        proof it already had expires (24 hours at most).
+        Its apps and data stay on that computer. A missing or empty password is `422 validation_failed` (rule
+        `pattern`); a wrong one, `422 validation_failed` (rule `invalid_credentials`). The engine signs both calls with
+        its installation key, so wrong tries made elsewhere with the account's e-mail do not shut the owner out. For 24
+        hours after the password was changed with an e-mailed code, only a computer linked before the change can do it:
+        `403 permission_denied` (rule `recovery_wait`, with `until`) from any other.
+        This computer: no password; the account server removes it and this engine signs out as with
+        `DELETE /v1/account` (sharing off, network sessions closed, people, groups, grants and data kept;
+        `account_unlinked` in every app's audit log); `signed_out` is true and `machines` is empty.
+        A computer that is not one of the account's engines: `404 not_found` (rule `service_rejected`). The test
+        account: `409 conflict` (rule `account_required`). Engine account screen only.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: account
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: Quitar una computadora de la cuenta
+          en: Remove a computer from the account
+        secret_in: [password]
+      parameters:
+        - $ref: '#/parameters/Machine'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                password:
+                  $ref: '#/schemas/Password'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountMachineRemoved'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/network:
+    get:
+      tags: [network]
+      operationId: getNetwork
+      summary: The network door of this engine
+      description: Whether it listens, on which addresses and port, the certificate fingerprint guests pin, whether a proof key is held (never the key) and the firewall state.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: sharing
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Network door.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NetworkState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/network/identity/renew:
+    post:
+      tags: [network]
+      operationId: renewNetworkIdentity
+      summary: New certificate and proof key (every invitation and device credential stops working)
+      description: |
+        The person's act on the sharing screen, after a warning. The engine creates a new certificate, asks the
+        account server for a new proof key (needs an account and the account server: `409 conflict` rule
+        `account_required`, `500 internal_error` rule `service_unreachable`), deletes every pending invitation and
+        every device credential and closes every network session. Guests need a new invitation. Audited in every
+        app (`network_renewed`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: sharing
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        title:
+          es: Renovar la identidad de la red
+          en: Renew the network identity
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Renewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NetworkState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/network/firewall:
+    post:
+      tags: [network]
+      operationId: allowNetworkFirewall
+      summary: Allow the network door in the system firewall (Windows)
+      description: |
+        Windows only, after the person's click: creates two inbound rules for the engine executable, TCP, asking the
+        system for elevation once: from the local subnet on private and domain profiles, and (added within v1)
+        from 100.64.0.0/10 and the current virtual private network subnets, only to this computer's addresses in them,
+        on any profile. The rules of earlier engines are removed. The answer says whether the needed rules now exist.
+        On macOS and Linux the engine does not touch the firewall: `409 conflict` (rule `firewall_not_managed`), and
+        the sharing screen says what to allow if the door does not answer from another machine.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: sharing
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Permitir la red en el cortafuegos
+          en: Allow the network in the firewall
+        phone: false
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Firewall state after the attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NetworkState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/network/host:
+    get:
+      tags: [network]
+      operationId: getNetworkHost
+      summary: Current installation key of this host (network door, no session)
+      description: |
+        Served only by the network door, without a session, so a guest's engine can read the host's current
+        installation key over the channel it already pinned by fingerprint before asking its account server for a
+        proof. Nothing else about the host is returned. Rate limited like the other entry routes.
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: network-door
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Host key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NetworkHost'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/network/enrollments:
+    post:
+      tags: [network]
+      operationId: enrollDevice
+      summary: First entry with an invitation key and a person proof (network door, no session)
+      description: |
+        Served only by the network door, per address or installation key (also through the internet door, added
+        within v1). The guest's engine sends the invitation key, a person proof of the invited
+        account and the device it runs on. The host checks, in this order: the address and TLS (before any route),
+        the attempt limit (`403 permission_denied`, rule `too_many_attempts`: 10 per minute per address or
+        installation key; 5 failures lock that address or key for 15 minutes), sharing on for that app
+        (`403 permission_denied`, rule `sharing_off`; through the internet door its internet sharing, rule
+        `internet_sharing_off`),
+        the key (`401 unauthenticated`, rules `invitation_invalid`, `invitation_used`, `invitation_expired`), the
+        proof (`401 unauthenticated`, rules `proof_invalid`, `proof_expired`, `proof_wrong_host`,
+        `proof_wrong_account`), the key's app (`403 audience_denied`, rule `session_bound_to_other_app`) and the
+        person (`403 permission_denied`, rule `person_inactive`). Through the internet door the proof's installation
+        must be the stream's key (`403 permission_denied`, rule `tunnel_key_mismatch`) and the app the stream's
+        (`403 audience_denied`, rule `tunnel_scope_mismatch`); an `ios` or `android` device needs a proof with its
+        installation (`401 unauthenticated`, rule `proof_wrong_installation`). Then the key stops working and the host returns a
+        device credential (kept by the host only as a fingerprint) and a first network session. Audited
+        (`device_enrolled`).
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: network-door
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, key, proof, device]
+              additionalProperties: false
+              properties:
+                app:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+                key:
+                  type: string
+                  description: The invitation key (from the invitation text).
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+                proof:
+                  $ref: '#/schemas/PersonProof'
+                device:
+                  $ref: '#/schemas/DeviceDeclaration'
+      responses:
+        '201':
+          description: Enrolled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Enrollment'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/network/sessions:
+    post:
+      tags: [network]
+      operationId: createNetworkSession
+      summary: Enter again with the device credential and a person proof (network door, no session)
+      description: |
+        Served only by the network door (per address or installation key: also through the internet door, with its
+        refusals `tunnel_scope_mismatch`, `tunnel_key_mismatch` and `internet_sharing_off`). Same checks as an
+        enrollment, with the device credential in place of the key
+        (`401 unauthenticated`, rule `device_revoked` when the host no longer knows it: the person was removed, the
+        device closed or the network identity renewed). The new session replaces the device's previous session for
+        that app and lasts until the proof expires (24 hours at most). The guest's engine calls this by itself when
+        it gets `session_expired` or `session_revoked`; without the account server and with its proof expired it
+        cannot, and says so.
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: network-door
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, device_credential, proof]
+              additionalProperties: false
+              properties:
+                app:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+                device_credential:
+                  $ref: '#/schemas/Secret'
+                proof:
+                  $ref: '#/schemas/PersonProof'
+      responses:
+        '201':
+          description: Session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NetworkSession'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/network/sessions/current:
+    delete:
+      tags: [network]
+      operationId: closeOwnNetworkSession
+      summary: Leave (closes the caller's own network session)
+      description: |
+        The guest's engine calls it when the person closes the app or signs out of their account. The device credential stays.
+        Added within v1: with an admin session (server.yaml) it closes that admin
+        session the same way (the owner's engine calls it when it stops administering a server or signs out); the
+        admin device credential stays. A token that is no session here is `401 unauthenticated`, rule
+        `session_revoked` (or `device_removed` for a session cut because its computer left its account).
+        Added within v1: with a phone session it closes that session the same way; the phone
+        credential stays.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [group]
+      x-villapps-capability: network-door
+      x-villapps-ai:
+        path: none
+        reason: "A device closing its own network session."
+      security:
+        - networkSession: []
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed]
+                properties:
+                  closed:
+                    const: true
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/network/owner-enrollments:
+    post:
+      tags: [network]
+      operationId: enrollBusinessOwner
+      summary: The business owner enters a system for the first time, without an invitation (network door, no session)
+      description: |
+        Added within v1 (capability `business-entry`; license.yaml, The business owner). Served only by the network
+        door, per address or installation key (also through the internet door). The engine of the account that the
+        stored license of `app` names as `control.owner` sends a person proof for this host and the device it runs on;
+        nobody on this machine invites or approves anything. The host checks, in this order: the address and TLS (before
+        any route), the attempt limit (as `enrollDevice`: `403 permission_denied`, rule `too_many_attempts`), sharing on
+        for that app (`403 permission_denied`, rule `sharing_off`; through the internet door its internet sharing, rule
+        `internet_sharing_off`), the proof (`401 unauthenticated`, rules `proof_invalid`, `proof_expired`,
+        `proof_wrong_host`), and that the stored license of that app names the proof's account as the business owner
+        (`403 permission_denied`, rule `not_business_owner`; also when the app has no license or its license has no
+        `control`). Through the internet door the proof's installation must be the stream's key (`403
+        permission_denied`, rule `tunnel_key_mismatch`) and the app the stream's (`403 audience_denied`, rule
+        `tunnel_scope_mismatch`). Then the host returns a device credential (kept by the host only as a fingerprint)
+        and a first network session in the group `admins`, exactly as `enrollDevice` does, without the business owner
+        being a person of the app's list; after that the business owner enters again with `createNetworkSession`, which
+        admits the business owner the same way. The name the host records is the business owner's person name if that
+        account is in the list; otherwise `person_name`, sanitized like the device name (never an e-mail address).
+        When a later license stops naming that account and it is not a person of the list, its network sessions in
+        that app are cut and `createNetworkSession` answers `not_business_owner`. Audited (`device_enrolled`).
+        Added within v1: on an engine in server mode, an app whose stored license has no `control` (or that has
+        no license) has as business owner the account the engine is linked to now; linking it to another account, or
+        unlinking it, takes effect on the next entry and the next request (the previous account is refused, rule
+        `not_business_owner`, and with a session `403 permission_denied`, rule `person_inactive`). An app with
+        `control` keeps the owner it names, and on a desktop engine nothing changes. "My servers" enters this way with
+        `openServerApp` (server.yaml).
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: business-entry
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, proof, device]
+              additionalProperties: false
+              properties:
+                app:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+                proof:
+                  $ref: '#/schemas/PersonProof'
+                device:
+                  $ref: '#/schemas/DeviceDeclaration'
+                person_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  description: How the business owner's engine names its account, used only if that account is not a person of the list.
+      responses:
+        '201':
+          description: Enrolled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Enrollment'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/network/phone-enrollments:
+    post:
+      tags: [phones]
+      operationId: enrollPhone
+      summary: A phone of the linked account enters this engine for the first time (internet door, no session)
+      description: |
+        Added within v1. Served only by the internet door on the machine scope (through the local
+        network door: `403 audience_denied`, rule `phone_tunnel_only`). `code` is the one-time token of the QR the
+        owner opened on an engine screen (`startPhonePairing`). The host checks, in this order: the attempt limit per
+        installation key (`403 permission_denied`, rule `too_many_attempts`), a linked account (`409 conflict`, rule
+        `account_required`), the code (`422 validation_failed`, rules `phone_code_invalid`, `phone_code_expired`,
+        `phone_code_used`), the proof (`401 unauthenticated`, rules `proof_invalid`, `proof_expired`,
+        `proof_wrong_host`, `proof_wrong_account` when it is not the linked account) and that the proof's
+        installation is the stream's key (`401 unauthenticated`, rule `proof_wrong_installation`; a proof without an
+        installation is refused the same way). Then the code stops working and the host returns a phone credential
+        (kept only as a fingerprint) and a first phone session, which lasts until the proof expires (24 hours at
+        most). Enrolling again from the same key replaces the credential.
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, proof, device]
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  description: The one-time token of the pairing QR.
+                  minLength: 16
+                  maxLength: 200
+                proof:
+                  $ref: '#/schemas/PersonProof'
+                device:
+                  $ref: '#/schemas/PhoneDeclaration'
+      responses:
+        '201':
+          description: Enrolled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PhoneEnrollment'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/network/phone-sessions:
+    post:
+      tags: [phones]
+      operationId: createPhoneSession
+      summary: A registered phone enters again with its credential and a proof (internet door, no session)
+      description: |
+        Added within v1. Same door, scope and checks as `enrollPhone`, with the phone credential in
+        place of the code (`401 unauthenticated`, rule `device_revoked` when the host no longer knows it, or
+        `device_removed`). The new session replaces the phone's previous one and lasts until the proof expires (24
+        hours at most). The phone leaves with `DELETE /v1/network/sessions/current`.
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential, proof]
+              additionalProperties: false
+              properties:
+                credential:
+                  $ref: '#/schemas/Secret'
+                proof:
+                  $ref: '#/schemas/PersonProof'
+      responses:
+        '201':
+          description: Session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PhoneEnrollment'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/phones/pairing:
+    post:
+      tags: [phones]
+      operationId: startPhonePairing
+      summary: Open a one-time QR to register a phone of the linked account
+      description: |
+        Added within v1. Engine screens only, the owner. Needs a linked account (`409 conflict`, rule
+        `account_required`). A new QR replaces the open one. While a QR is open the engine listens on the internet
+        even with nothing else shared. If it must listen and its internet transport does not come up (an engine
+        without it, or one that fails to start), the QR is closed at once and the answer is `500 internal_error`, rule
+        `internet_transport_failed`, with a plain text saying why: a QR the phone could not use is never shown. The AI
+        never gets the token (on a server the owner does this from "My servers", `adminStartPhonePairing`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: none
+        reason: "The QR carries a one-time token only the phone may read: the person opens it on the screen; the AI takes them there."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: The QR, once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PhonePairing'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+    delete:
+      tags: [phones]
+      operationId: cancelPhonePairing
+      summary: Close the open QR
+      description: Added within v1. The open code stops working at once. Answers the QR that was closed (its `qr` no longer works), or `404 not_found` when none is open.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cerrar el código QR abierto
+          en: Close the open QR
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PhonePairing'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/phones:
+    get:
+      tags: [phones]
+      operationId: listPhones
+      summary: The phones registered on this engine
+      description: Added within v1. Engine screens and the owner's AI. Never a credential or a token.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Phones.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phones]
+                properties:
+                  phones:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Phone'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/phones/{phone}:
+    delete:
+      tags: [phones]
+      operationId: removePhone
+      summary: Remove a registered phone (cuts its session and its streams at once)
+      description: Added within v1. Engine screens only, the owner. Its credential stops working and its session and streams are cut at once.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: phones
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Quitar un teléfono registrado
+          en: Remove a registered phone
+      parameters:
+        - $ref: '#/parameters/Phone'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    $ref: '#/schemas/Phone'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/messages/conversations:
+    get:
+      tags: [messages]
+      operationId: listConversations
+      summary: Conversations with the account's contacts
+      description: |
+        Added within v1. Engine screens only, the owner: messages belong to this machine and are never
+        served through the network door, to guests or phones, nor to an AI. One entry per accepted contact, also
+        before any message (`last` null, `unread` 0), in the order of the account's contact list; the list is not
+        sorted by the newest message.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Conversations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Conversation'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/messages/conversations/{contact}:
+    get:
+      tags: [messages]
+      operationId: getConversation
+      summary: The messages with one contact
+      description: Added within v1. Engine screens and the owner's AI. Reading marks the received ones as read on an engine screen; an AI reading leaves them unread for the owner. A contact that is not an accepted contact is `404 not_found`, rule `not_a_contact`.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: '#/parameters/Contact'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Messages, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contact, messages]
+                properties:
+                  contact:
+                    $ref: '#/schemas/Contact'
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Message'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [messages]
+      operationId: sendMessage
+      summary: Send a text message to a contact
+      description: |
+        Added within v1. Engine screens only, the owner. Sealed and delivered to every engine of the
+        contact; the first receipt closes it. A contact that is not an accepted contact is `409 conflict`, rule
+        `not_a_contact`; a contact with no engine of the new version is `409 conflict`, rule `contact_without_engine`,
+        and nothing is queued. A contact whose engine is not connected now gets it later: the message is queued
+        (`state: sending`) and retried, or left in a mailbox engine (`in_mailbox`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Enviar un mensaje a un contacto
+          en: Send a message to a contact
+      parameters:
+        - $ref: '#/parameters/Contact'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+      responses:
+        '201':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    $ref: '#/schemas/Message'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/messages/{message}/invitation/open:
+    post:
+      tags: [messages]
+      operationId: openMessageInvitation
+      summary: Open the invitation a message brought
+      description: |
+        Added within v1. Engine screens only, the owner of the invited machine. The engine checks that
+        the invitation is for its linked account (`409 conflict`, rule `proof_wrong_account`), that its host is the
+        machine that sealed the message (`500 internal_error`, rule `host_identity_mismatch`), that that machine is an
+        engine of the conversation's contact, and that it has not expired (`422 validation_failed`, rule
+        `message_invitation_expired`). Then it opens it exactly as `openInvitation` does (the local network when it
+        carries addresses, else or on failure the internet door) and forgets the invitation's text.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Abrir la invitación de un mensaje
+          en: Open the invitation of a message
+      parameters:
+        - $ref: '#/parameters/Message'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: Saved connection to the remote app, as openInvitation answers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remote]
+                properties:
+                  remote:
+                    $ref: '#/schemas/Remote'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/messages/mailbox:
+    put:
+      tags: [messages]
+      operationId: setMailbox
+      summary: Make this engine a mailbox for the account's engines, or stop
+      description: |
+        Added within v1. Engine screens only, the owner. A mailbox engine keeps sealed copies for
+        engines that are not connected and hands them over when they are; a server is the recommended one. It keeps
+        a copy only between engines of the sender's account, the receiver's or a contact of both, and never opens it.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cambiar si este equipo guarda mensajes del buzón
+          en: Change whether this engine keeps mailbox messages
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              additionalProperties: false
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: Mailbox state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: ['on']
+                properties:
+                  'on':
+                    type: boolean
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/ai-clients:
+    get:
+      tags: [ai-clients]
+      operationId: listAiClients
+      summary: AI clients with their own credential
+      description: Each registered AI client has its own name in the audit log. Grants stay those of the `ai` group, for every AI. Credentials are never listed, so the AI reads the list (added within v1; whatever a person sees, the AI sees).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: ai-clients
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: AI clients.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clients]
+                properties:
+                  clients:
+                    type: array
+                    items:
+                      $ref: '#/schemas/AiClient'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [ai-clients]
+      operationId: registerAiClient
+      summary: Register an AI client and get its credential (shown once)
+      description: |
+        The owner names the AI; the engine returns a credential once (the engine keeps only its fingerprint). The
+        person puts it in that AI's connector configuration; the MCP bridge sends it as `VillApps-Client-Token` (see
+        mcp-tools.json). With it, the audit log writes the registered name (`client.registered: true`); without it,
+        the declared name, as before. It tells one AI from another in the history; it is not a barrier between AIs
+        of the same system user. A name already registered is `409 conflict` (rule `client_name_taken`). Audited in
+        every app (`ai_client_registered`). The AI prepares it (class authority): the owner approves it and the credential is for the person only
+        (`secret_out`). Called directly, the `ai` audience is served only on an engine in server mode through its control
+        channel (`villapps-engine --system ai-client add`, which writes the credential to a new 0600 file); elsewhere
+        `403 audience_denied`, rule `owner_only`. On a server the credential
+        also opens the local AI door (server.yaml, capability `ai-door`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-clients
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        secret_out: [/credential]
+        title:
+          es: 'Dar de alta un cliente de IA'
+          en: 'Register an AI client'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name:
+                  $ref: '#/schemas/ClientName'
+      responses:
+        '201':
+          description: Registered. The credential is in this answer only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client, credential]
+                properties:
+                  client:
+                    $ref: '#/schemas/AiClient'
+                  credential:
+                    $ref: '#/schemas/Secret'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/ai-clients/{client}:
+    delete:
+      tags: [ai-clients]
+      operationId: removeAiClient
+      summary: Remove an AI client (its credential stops working)
+      description: From then on a call with that credential is `403 audience_denied` (rule `client_token_invalid`), also through the local AI door. Past audit entries keep its name. The AI prepares it (class authority) and the owner approves it; called directly, as in `registerAiClient` (`villapps-engine --system ai-client remove`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-clients
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: 'Quitar un cliente de IA'
+          en: 'Remove an AI client'
+      parameters:
+        - $ref: '#/parameters/Client'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    $ref: '#/schemas/AiClient'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/remotes:
+    get:
+      tags: [remotes]
+      operationId: listRemotes
+      summary: Apps of other people this engine can open (guest side)
+      description: On the guest's machine. Each remote is one app of one host, reached through the network door the invitation named, behind a local mirror with its own port. Only the remotes opened with the account linked now (none while no account is linked). Signing out keeps them for that account; while no account is linked, or another one is, they are neither listed nor used (`not_found`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: remotes
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Remotes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remotes]
+                properties:
+                  remotes:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Remote'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [remotes]
+      operationId: openInvitation
+      summary: Open an invitation (guest side)
+      description: |
+        On the guest's machine, from the engine's "Open invitation" screen: the person pastes the invitation text.
+        The engine decodes it (`422 validation_failed`, rule `invitation_invalid`), refuses one for another account
+        (`409 conflict`, rule `proof_wrong_account`) or without a linked account (`409 conflict`, rule
+        `account_required`), connects to the host pinning the certificate fingerprint (a host that does not answer:
+        `500 internal_error`, rule `host_unreachable`; one that shows another certificate, which cuts the connection
+        before anything is sent: `500 internal_error`, rule `host_identity_mismatch`), reads the host's current installation key, asks its own account server for a person
+        proof, enrolls and keeps the device credential in its own secrets. The answer never carries the key, the
+        proof or the credential. Errors from the host come back with the host's rule.
+
+        Added within v1: an invitation without addresses (an app shared only on the internet) is
+        opened through the internet door, to its `installation_key`, with the handshake of that app; the host's
+        `GET /v1/network/host` must answer that same key (else `500 internal_error`, rule `host_identity_mismatch`).
+        With addresses the local network goes first and the internet door is tried when the host does not answer
+        there or the app is not shared there (`sharing_off`). A refused handshake is `403 permission_denied`, rule
+        `internet_sharing_off` (the app is not on the internet now) or `host_refused`; a host that answers as the
+        previous VillApps version is `409 conflict`, rule `host_previous_version`; a host this engine cannot reach
+        over the internet is `500 internal_error`, rule `host_unreachable`, `host_busy` or
+        `internet_transport_failed`. An invitation for a connection already saved (for the same app, the same
+        fingerprint checked by the local network's TLS, or the same host key authenticated by the internet door)
+        keeps its id and its origin; through the internet door the invitation's fingerprint alone never matches a
+        saved connection. Later sessions try the transport that worked last first, then the other one on the same
+        conditions; `transport` says which one worked.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: remotes
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: Abrir una invitación de otra persona
+          en: Open someone else's invitation
+        secret_in: [invitation]
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation]
+              additionalProperties: false
+              properties:
+                invitation:
+                  type: string
+                  description: The text VILLAPPS-INVITE-1.<base64url> (see schemas/invitation.schema.json).
+                  pattern: '^VILLAPPS-INVITE-1\.[A-Za-z0-9_-]+$'
+                  maxLength: 4096
+      responses:
+        '201':
+          description: Opened; the app can be opened in a window.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remote]
+                properties:
+                  remote:
+                    $ref: '#/schemas/Remote'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/remotes/{remote}:
+    patch:
+      tags: [remotes]
+      operationId: updateRemote
+      summary: Correct the host address or port (guest side)
+      description: When the host's address changed. The certificate fingerprint still authenticates the host; it cannot be changed here (a new invitation is needed after the host renews its network identity). Added within v1 - a connection reached only through the internet (no fingerprint) has nothing to correct, `422 validation_failed`, rule `remote_internet_only`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: remotes
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Corregir la dirección de una app remota
+          en: Correct the address of a remote app
+      parameters:
+        - $ref: '#/parameters/Remote'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                addresses:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: ipv4
+                port:
+                  type: integer
+                  minimum: 1024
+                  maximum: 65535
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remote]
+                properties:
+                  remote:
+                    $ref: '#/schemas/Remote'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    delete:
+      tags: [remotes]
+      operationId: removeRemote
+      summary: Forget a remote app (guest side)
+      description: Closes its session at the host (best effort), deletes its device credential and proof, and retires its local port, which is never given to another remote.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: remotes
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Olvidar una app remota
+          en: Forget a remote app
+      parameters:
+        - $ref: '#/parameters/Remote'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    $ref: '#/schemas/Remote'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/remotes/{remote}/window:
+    post:
+      tags: [remotes]
+      operationId: openRemoteWindow
+      summary: Open a remote app in an engine window (guest side)
+      description: |
+        The guest's engine opens a window on the remote's own local port (its mirror), with a browser store that does
+        not persist and is separate from the engine screens', and hands the page a local session bound to that port,
+        as for a local app (`window.__VILLAPPS_SESSION__`, `door` = that port). The page talks to the mirror; the
+        mirror forwards to the host over the pinned TLS connection with the person's network session and
+        `VillApps-Via: app_page`, serves everything with `Cache-Control: no-store` and refuses service workers.
+        The window gets the local session only from its own engine, never in an address or a command line, and the
+        session stops working when the window closes. A window that ends with an error as soon as it starts was not
+        opened: `500 internal_error` (rule `window_failed`) and its local session no longer works. `background: true` is accepted only in test mode: no window opens, `opened` is false and the answer carries
+        `session`, the local session the page would have received, so a test can drive the mirror without a window.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: remotes
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Abrir una app remota en una ventana
+          en: Open a remote app in a window
+        phone: false
+      parameters:
+        - $ref: '#/parameters/Remote'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                background:
+                  type: boolean
+                  description: Test mode only.
+      responses:
+        '202':
+          description: The window is being opened.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opened, origin]
+                properties:
+                  opened:
+                    type: boolean
+                  origin:
+                    $ref: './openapi.yaml#/components/schemas/DevOrigin'
+                  session:
+                    $ref: './openapi.yaml#/components/schemas/WindowSession'
+                    description: Test mode with `background` only.
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/test/account:
+    put:
+      tags: [test]
+      operationId: linkTestAccount
+      summary: Link a test account without the account server (test mode only)
+      description: |
+        Exists only on an engine started with `--test-mode` (else `404 not_found`). Links the engine to the given
+        account as if it had signed in, without asking the account server: there is no machine session and no proof
+        key, so sharing still needs a real (local, test) account server. It lets a test add people by account id
+        (`POST /v1/apps/{app}/people` with `account`) and create test sessions as those people. `DELETE /v1/account`
+        unlinks it.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: test-account
+      x-villapps-ai:
+        path: none
+        reason: "A test route (test mode only)."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account, email]
+              additionalProperties: false
+              properties:
+                account:
+                  $ref: './schemas/common.schema.json#/$defs/accountId'
+                email:
+                  $ref: '#/schemas/Email'
+                name:
+                  $ref: './schemas/common.schema.json#/$defs/personName'
+      responses:
+        '200':
+          description: Linked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccountState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/me:
+    get:
+      tags: [people]
+      operationId: getMe
+      summary: Who the caller is in this app
+      description: |
+        Lets the app's own code know which person runs it. For the owner (engine screen or app page on this machine)
+        `group` is `owner` and `person` is the linked account, or null without an account. For a guest it is their
+        account, name and group, and `door: network`. On the control channel `group` is `ai`, with the client's
+        name and whether it is registered. Nothing secret is returned. Added within v1: an admin session
+        (server.yaml, `admin_device`) is answered as the owner (`admins`); "My servers" forwards it
+        (`forwardServerAppGet`).
+      x-villapps-audience: [person-trusted, person, ai]
+      x-villapps-authority: [owner, ai, group, admins]
+      x-villapps-capability: me
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/ClientToken'
+      responses:
+        '200':
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Me'
+              example:
+                app: project_plan
+                door: network
+                via: app_page
+                group: captura
+                person: { account: '48213', name: Ana }
+                client: null
+                account_linked: true
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/groups:
+    get:
+      tags: [people]
+      operationId: listGroups
+      summary: Groups of the app
+      description: The three reserved groups (`owner`, `ai`, `admins`, flagged `reserved`) and the groups created for this app, with how many people each has. Groups exist without an account; adding people needs one.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [admins, ai]
+      x-villapps-capability: groups
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Group'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [people]
+      operationId: createGroup
+      summary: Create a group
+      description: |
+        A new group starts with nothing granted. `id` follows `^[a-z][a-z0-9_]{0,40}$` (`422 validation_failed`,
+        rule `group_name_invalid`) and is not `owner`, `ai` or `admins`, nor `entry` (reserved for what comes through entries from the internet) (rule `group_reserved`); an id already used in
+        this app is `409 conflict` (rule `group_exists`). The engine creates the group's database roles in the same
+        transaction. Audited (`group_created`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: groups
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Crear un grupo
+          en: Create a group
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  description: The group id (checked by the engine, see the description).
+                  maxLength: 100
+                label:
+                  $ref: './schemas/common.schema.json#/$defs/groupLabel'
+            example:
+              id: captura
+              label: Captura
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/schemas/Group'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/groups/{group}:
+    patch:
+      tags: [people]
+      operationId: updateGroup
+      summary: Change a group's label
+      description: The id never changes. Reserved groups cannot be changed (`422 validation_failed`, rule `group_reserved`). Audited (`group_updated`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: groups
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cambiar el nombre de un grupo
+          en: Rename a group
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/GroupPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              additionalProperties: false
+              properties:
+                label:
+                  $ref: './schemas/common.schema.json#/$defs/groupLabel'
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/schemas/Group'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    delete:
+      tags: [people]
+      operationId: deleteGroup
+      summary: Delete an empty group
+      description: A group with people is `409 conflict` (rule `group_in_use`); reserved groups, `422 validation_failed` (rule `group_reserved`). Deleting a group deletes its grants, its row rules and its database roles in the same transaction. Audited (`group_deleted`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: groups
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Borrar un grupo vacío
+          en: Delete an empty group
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/GroupPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    $ref: '#/schemas/Group'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/groups/{group}/access:
+    get:
+      tags: [people]
+      operationId: getGroupAccess
+      summary: Read a group's access rule
+      description: |
+        Added within v1 (capability `group-access`). The access rule of a group: from where its people
+        enter (`origins`) and, optionally, when (`schedule`, in the wall time of the machine that has the system) with
+        what happens outside those hours (`outside`). `access` is `null` when the group has no rule: it enters as
+        always. `admins` may have a rule; `owner` and `ai` never (`422 validation_failed`, rule `group_reserved`). The
+        rule of `admins` is read and changed only by the owner or by whoever administers the server from outside
+        (`403 permission_denied`, rule `owner_only`, for a person of `admins`). The AI has no operation: a person sets
+        the rule. `machine` says the zone, offset and time the schedule is read in, and `utc_server` whether that zone is
+        UTC (a server set to UTC reads every schedule in UTC).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [admins, ai]
+      x-villapps-capability: group-access
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/GroupPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/GroupAccessState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    put:
+      tags: [people]
+      operationId: setGroupAccess
+      summary: Set or remove a group's access rule
+      description: |
+        Added within v1 (capability `group-access`). `access: null`, or a rule from anywhere without a
+        schedule, removes it. A schedule has 1 to 14 slots (`from` before `to`; a night shift is two slots) and goes
+        with `outside`, and `outside` only with a schedule (`422 validation_failed`, rule `group_access_invalid`, with the
+        field). It holds at once, also for whoever is already inside: the sessions of the group that no longer meet it
+        (by origin; by schedule, only with `refuse_cut`) are closed in the same call, and `closed` says how many.
+        Refusals at the door: `403 permission_denied`, rule `group_local_only` (from where the group does not enter)
+        or `outside_hours` (outside its hours, when the group does not let in), with a plain message. They never apply
+        to the owner on their machine or phone, to the business owner, or to whoever administers the server from
+        outside; a test session obeys them. With internet sharing off nobody enters by internet, whatever the rule.
+        Audited (`group_access_changed`). The rule stays on the machine and is kept on a restore, like grants; it
+        never travels in a `.villa`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: group-access
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Cambiar lo que un grupo puede hacer
+          en: Change what a group may do
+        replaces: getGroupAccess
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/GroupPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [access]
+              additionalProperties: false
+              properties:
+                access:
+                  oneOf:
+                    - $ref: '#/schemas/GroupAccess'
+                    - type: 'null'
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/schemas/GroupAccessState'
+                  - type: object
+                    required: [closed]
+                    properties:
+                      closed:
+                        type: integer
+                        minimum: 0
+                        description: Sessions of the group closed because they no longer meet the rule.
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/people:
+    get:
+      tags: [people]
+      operationId: listPeople
+      summary: People of the app
+      description: Everyone added to this app except the owner (who is not a person of the list and cannot be added). Without an account, `409 conflict` (rule `account_required`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [admins, ai]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: People.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Person'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    post:
+      tags: [people]
+      operationId: addPerson
+      summary: Add a person by contact code, in one group
+      description: |
+        Needs a linked account (`409 conflict`, rule `account_required`). The engine resolves the contact code with
+        the account server; the account must be an accepted contact of the owner's account (`409 conflict`, rule
+        `contact_not_accepted`). The owner's own account cannot be added (`409 conflict`, rule `is_owner`), nor an
+        account already in the app (`409 conflict`, rule `person_exists`). `group` is a group of this app or
+        `admins` (`owner` and `ai` are `422 validation_failed`, rule `group_reserved`). One person, one group per app.
+        `name` (rule `person_name_invalid` when it does not fit) defaults to "Persona <last 4 digits of the account>"
+        (Spanish) or "Person <last 4 digits>" (other languages), in the language of the request, never the e-mail;
+        it is changed with `updatePerson`. In test mode only,
+        `account` and `email` may be given instead of `contact_code`, without the account server (else
+        `400 bad_request`, rule `test_mode_only`). Audited (`people_added`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Agregar una persona a la app
+          en: Add a person to the app
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              additionalProperties: false
+              properties:
+                contact_code:
+                  $ref: './schemas/common.schema.json#/$defs/contactCode'
+                account:
+                  description: Test mode only, instead of contact_code.
+                  $ref: './schemas/common.schema.json#/$defs/accountId'
+                email:
+                  description: Test mode only, with account.
+                  $ref: '#/schemas/Email'
+                group:
+                  $ref: './schemas/common.schema.json#/$defs/group'
+                name:
+                  $ref: './schemas/common.schema.json#/$defs/personName'
+              oneOf:
+                - required: [contact_code]
+                  properties:
+                    account: false
+                    email: false
+                - required: [account, email]
+                  properties:
+                    contact_code: false
+            example:
+              contact_code: VILLA-7K2D-9QXA
+              group: captura
+              name: Ana
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [person]
+                properties:
+                  person:
+                    $ref: '#/schemas/Person'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/apps/{app}/people/{person}:
+    patch:
+      tags: [people]
+      operationId: updatePerson
+      summary: Rename, regroup, activate or deactivate a person
+      description: |
+        Changing `group` moves the person (one group per app); deactivating keeps them listed but they cannot enter.
+        Either one closes their network sessions and change streams at once, in the same step: their next call is
+        `401 unauthenticated` (rule `session_revoked`) and their engine enters again by itself, with the new group
+        (or is refused with `person_inactive`). An admin can name or remove other admins. The owner is not a person
+        of the list (`{person}` with the owner's account is `409 conflict`, rule `is_owner`). Audited
+        (`people_updated`, `people_regrouped`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cambiar una persona de la app
+          en: Change a person of the app
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/PersonPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name:
+                  $ref: './schemas/common.schema.json#/$defs/personName'
+                group:
+                  $ref: './schemas/common.schema.json#/$defs/group'
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [person]
+                properties:
+                  person:
+                    $ref: '#/schemas/Person'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    delete:
+      tags: [people]
+      operationId: removePerson
+      summary: Remove a person from the app
+      description: Deletes their device credentials and network sessions and closes their change streams at once (next call `401 unauthenticated`, rule `session_revoked`, and they cannot enter again). Their records stay, still written by `person:<account>`. The owner cannot be removed (`409 conflict`, rule `is_owner`). Audited (`people_removed`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Quitar a una persona de la app
+          en: Remove a person from the app
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/PersonPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    $ref: '#/schemas/Person'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/people/{person}/invitation:
+    post:
+      tags: [people]
+      operationId: issueInvitation
+      summary: Issue the invitation text for a person (shown once, never to an AI)
+      description: |
+        Engine people screen only. The answer is the only place the invitation text exists: the host keeps the key's
+        fingerprint, never the key. The AI reaches it through `proposeInvitation`; an AI on the control channel or an app page asking for it gets
+        `403 audience_denied` (rule `invitation_person_only`): an AI can only propose an invitation
+        (`POST .../invitation-proposals`) for a person to approve. Needs sharing on for this app, on the local network
+        or on the internet (`409 conflict`, rule `sharing_off` when both are off, which also covers no account and no
+        published page) and an active person (`409 conflict`, rule `person_inactive`). A new invitation replaces the
+        person's unused one. Audited (`invitation_issued`, without the key). Added within v1: the
+        invitation carries the local and virtual private network addresses only while the app is shared there; shared
+        only on the internet it carries none, and the guest's engine reaches the host through the internet door.
+        Sent inside a message instead (`POST .../invitation/message`) the text is shown to no one: the engine keeps
+        it among its secrets until the first receipt or until it expires.
+      x-villapps-audience: [person-trusted, person, ai]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: do
+        through: proposeInvitation
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/PersonPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: The invitation, once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/InvitationIssued'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/people/{person}/invitation/message:
+    post:
+      tags: [messages]
+      operationId: sendInvitationMessage
+      summary: Send a person's invitation inside a message (shown to no one)
+      description: |
+        Added within v1. Engine people screen only, the owner. Issues the invitation as
+        `issueInvitation` does (it replaces the person's unused one; same rules, `sharing_off` only with the local
+        network and the internet both off) and queues it in a message to that person's contact, who must use an
+        engine of the new version (`409 conflict`, rule `contact_without_engine`). The answer holds neither the text
+        nor the key: the engine keeps the text among its secrets until the first receipt or until it expires. An AI
+        never gets it (`403 audience_denied`, rule `invitation_person_only`). Audited (`invitation_issued`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Enviar una invitación por mensaje
+          en: Send an invitation in a message
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/PersonPath'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [person, message, expires_at]
+                properties:
+                  person:
+                    $ref: '#/schemas/Person'
+                  message:
+                    $ref: '#/schemas/Message'
+                  expires_at:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/apps/{app}/invitation-proposals:
+    get:
+      tags: [people]
+      operationId: listInvitationProposals
+      summary: Invitations an AI proposed, waiting for a person
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [admins, ai]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Proposals, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposals]
+                properties:
+                  proposals:
+                    type: array
+                    items:
+                      $ref: '#/schemas/InvitationProposal'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [people]
+      operationId: proposeInvitation
+      summary: Propose inviting a person (AI)
+      description: |
+        Control channel only. The AI prepares who to invite (contact code), in which group and with which name; the
+        engine keeps the proposal and the people screen shows it. Nothing is invited, added or granted until a person
+        approves it there, and the AI never receives the invitation text. Audited (`invitation_proposed`).
+        Added within v1 (server.yaml, `admin_device`): on a server, the owner's AI proposes it through the admin
+        session of the owner's engine (`VillApps-Via: control_channel`, "My servers"), and the owner approves it there.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai, admin_device]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/ClientName'
+        - $ref: '#/parameters/ClientToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact_code, group]
+              additionalProperties: false
+              properties:
+                contact_code:
+                  $ref: './schemas/common.schema.json#/$defs/contactCode'
+                group:
+                  $ref: './schemas/common.schema.json#/$defs/group'
+                name:
+                  $ref: './schemas/common.schema.json#/$defs/personName'
+                note:
+                  type: string
+                  description: Why, for the person who decides. Shown as text only.
+                  maxLength: 500
+      responses:
+        '201':
+          description: Proposed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal:
+                    $ref: '#/schemas/InvitationProposal'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/invitation-proposals/{proposal}/approve:
+    post:
+      tags: [people]
+      operationId: approveInvitationProposal
+      summary: Approve a proposed invitation (adds the person and issues the invitation)
+      description: Engine people screen only. Does what `POST .../people` and `POST .../people/{person}/invitation` do, with the same rules (sharing on, on the local network or on the internet), in one step; the invitation text is in this answer only. A proposal already decided is `409 conflict` (rule `proposal_decided`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: decide
+        family: invitation
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Proposal'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '201':
+          description: The person and the invitation, once.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/schemas/InvitationIssued'
+                  - type: object
+                    required: [proposal]
+                    properties:
+                      proposal:
+                        $ref: '#/schemas/InvitationProposal'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/apps/{app}/invitation-proposals/{proposal}/reject:
+    post:
+      tags: [people]
+      operationId: rejectInvitationProposal
+      summary: Reject a proposed invitation
+      description: Audited (`invitation_rejected`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: decide
+        family: invitation
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Proposal'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal:
+                    $ref: '#/schemas/InvitationProposal'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/sharing:
+    get:
+      tags: [sharing]
+      operationId: getSharing
+      summary: Sharing this app on the local or virtual private network
+      description: Whether it is on, and if it cannot be turned on, every reason (each with its rule), so the screen can say what is missing. Also when the page was last published and whether the app's atoms changed after.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai]
+      x-villapps-capability: sharing
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Sharing state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SharingState'
+              example:
+                app: project_plan
+                on: false
+                reasons:
+                  - { rule: sharing_needs_account, message: Sharing on the local or virtual private network needs a free VillApps account. }
+                page: { published: false, published_at: null, stale: false }
+                people_connected: 0
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    put:
+      tags: [sharing]
+      operationId: setSharing
+      summary: Turn sharing on or off
+      description: |
+        Owner only, on the sharing screen. Turning on needs, in this order, a linked account (`409 conflict`, rule
+        `sharing_needs_account`), the network door's certificate (created the first time; rule `sharing_needs_tls`
+        when it cannot be created or loaded), a published page (rule `sharing_needs_page`) and a proof key (asked of
+        the account server only when the engine holds none: `500 internal_error`, rule `service_unreachable`).
+        Turning off closes every network session of the app at once. Audited (`sharing_on`, `sharing_off`).
+        Added within v1: on a server, the owner turns it on or off from "My servers" (`forwardServerAppPut`),
+        with the admin session of the computer that administers it (`admin_device`); the AI does not call it directly but prepares it in the approvals (`prepareAct`) and the owner approves it.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: sharing
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Compartir la app en la red local o apagarlo
+          en: Turn sharing on the local network on or off
+        replaces: getSharing
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              additionalProperties: false
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: Sharing state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SharingState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/apps/{app}/sharing/internet:
+    put:
+      tags: [sharing]
+      operationId: setInternetSharing
+      summary: Turn sharing this app on the internet on or off (the owner only)
+      description: |
+        Added within v1. A switch of its own, apart from the local network one (`setSharing`). Only
+        the owner, on this machine's sharing screen or from "My servers" (`admin_device`). Turning on needs, in this
+        order, a linked account (`409 conflict`, rule `sharing_needs_account`), a published page
+        (`sharing_needs_page`), the account server's answer (`500 internal_error`, rule `service_unreachable`; a plan
+        without internet, `409 conflict`, rule `internet_needs_subscription`; an account server that does not offer
+        it yet, `internet_needs_service_update`) and the internet transport up (`500 internal_error`, rule
+        `internet_transport_failed`); only then is it saved as on. Turning on what is on is `409 conflict`, rule
+        `internet_already_on`. A failure stays in `internet.last_error` and the engine retries by itself while it was
+        asked on. Turning off withdraws the app from the account server's directory (retried until it answers) and
+        closes the app's sessions that came through the internet door. It fails closed: nobody comes in through the
+        internet door from that moment; if it cannot be saved, the answer is `500 internal_error`, rule
+        `internet_off_pending`, with a plain text that also stays in `internet.last_error`, and the engine neither
+        resumes it (not even after a restart) nor stops trying to finish it. Audited (`internet_on`,
+        `internet_off`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: internet
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Compartir la app por internet o apagarlo
+          en: Turn sharing on the internet on or off
+        replaces: getSharing
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              additionalProperties: false
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: Sharing state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SharingState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/apps/{app}/sharing/internet/proposals:
+    post:
+      tags: [sharing]
+      operationId: proposeInternetSharing
+      summary: Propose sharing this app on the internet (the AI proposes, the owner confirms)
+      description: |
+        Added within v1. The AI cannot turn internet sharing on: it proposes, with an optional note,
+        and the owner confirms or rejects on the sharing screen. One pending proposal per app: with one already
+        pending the answer is that one (`200`). Audited (`internet_proposed`, with the AI client and the note).
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai, admin_device]
+      x-villapps-capability: internet
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/ClientName'
+        - $ref: '#/parameters/ClientToken'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Text only, shown to the owner.
+      responses:
+        '200':
+          description: A proposal was already pending; this is it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal:
+                    $ref: '#/schemas/InternetProposal'
+        '201':
+          description: Proposed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal:
+                    $ref: '#/schemas/InternetProposal'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/sharing/internet/proposals/{proposal}/approve:
+    post:
+      tags: [sharing]
+      operationId: approveInternetProposal
+      summary: Confirm a proposal and turn internet sharing on
+      description: Added within v1. The owner only. Does what `PUT .../sharing/internet` with `on` true does, with the same rules; the proposal is approved only once that succeeds. A proposal already decided is `409 conflict` (rule `proposal_decided`). Audited (`internet_on`, with `@proposal` and `@proposed_by`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: internet
+      x-villapps-ai:
+        path: decide
+        family: internet
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Proposal'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Approved; the sharing state now.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/schemas/SharingState'
+                  - type: object
+                    required: [proposal]
+                    properties:
+                      proposal:
+                        $ref: '#/schemas/InternetProposal'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
+  /v1/apps/{app}/sharing/internet/proposals/{proposal}/reject:
+    post:
+      tags: [sharing]
+      operationId: rejectInternetProposal
+      summary: Reject a proposal to share this app on the internet
+      description: Added within v1. The owner only. A proposal already decided is `409 conflict` (rule `proposal_decided`). Audited (`internet_proposal_rejected`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: internet
+      x-villapps-ai:
+        path: decide
+        family: internet
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Proposal'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal:
+                    $ref: '#/schemas/InternetProposal'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/sessions:
+    get:
+      tags: [sharing]
+      operationId: listNetworkSessions
+      summary: Who is connected, from which machine and since when
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [admins, ai]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Live network sessions of the app.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/schemas/NetworkSessionInfo'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/sessions/{session}:
+    delete:
+      tags: [sharing]
+      operationId: closeNetworkSession
+      summary: Close one network session
+      description: Cuts it at once (next call `401 unauthenticated`, rule `session_revoked`; its change streams close). It does not remove the person; while they stay in the app their engine may enter again. To stop that, close the device or remove the person. Audited (`session_closed`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cerrar una sesión de red
+          en: Close a network session
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Session'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed]
+                properties:
+                  closed:
+                    $ref: '#/schemas/NetworkSessionInfo'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/devices:
+    get:
+      tags: [sharing]
+      operationId: listDevices
+      summary: Machines people entered from
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [admins, ai]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Devices with a valid credential.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      $ref: '#/schemas/Device'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/devices/{device}:
+    delete:
+      tags: [sharing]
+      operationId: closeDevice
+      summary: Close a device (its credential stops working)
+      description: Deletes the device credential and its sessions at once. That machine needs a new invitation to enter again. Audited (`device_closed`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [admins]
+      x-villapps-capability: people
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Cerrar un dispositivo
+          en: Close a device
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Device'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed]
+                properties:
+                  closed:
+                    $ref: '#/schemas/Device'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/page:
+    get:
+      tags: [page]
+      operationId: getPage
+      summary: The published page of the app
+      description: The copy of the built app (`dist/`) the engine keeps and serves to guests, and the previous one. The owner keeps using the development server on this machine.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: page
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Page state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PageState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [page]
+      operationId: publishPage
+      summary: Publish the built app (copy dist/ into the engine)
+      description: |
+        Used by `npm run publish` (after `vite build`) and by the button on the sharing screen. The engine reads
+        `dist/` itself, inside the app folder it approved (the request names no path), and checks that every file
+        stays inside it (no link leaving it), that `index.html` exists, and at most 2000 files, 10 MiB per file and
+        50 MiB in total (`422 validation_failed`, rule `page_invalid`, naming the file). It keeps the new copy and
+        the previous one. No confirmation: the page is AI code and always runs under the AI's ceiling. Audited
+        (`page_published`).
+        Added within v1 (capability `production`): on an app in production, `409 conflict`, rule
+        `app_in_production` (app-state.yaml).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: page
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/ClientName'
+        - $ref: '#/parameters/ClientToken'
+      responses:
+        '201':
+          description: Published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PageState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/page/phone:
+    get:
+      tags: [page]
+      operationId: getPagePhone
+      summary: What a phone needs to open the page
+      description: |
+        Added within v1 (capability `page-phone`). Served by the network door. The page served is the
+        same one `getPageFile` serves: the published copy or, in production, the one of the photo. `embed` names the
+        package a phone opens inside itself (the own screens, reports and panels of the app), with the SHA-256 of each
+        file so that a phone that already has it downloads nothing; the files themselves are read with `getPageFile`.
+        It is null when the page was built with a template that does not make it.
+      x-villapps-audience: [person]
+      x-villapps-authority: [group]
+      x-villapps-capability: page-phone
+      x-villapps-ai:
+        path: none
+        reason: "A device reading what the page needs, from the network door."
+      security:
+        - networkSession: []
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Via'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The page, for a phone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PagePhone'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/apps/{app}/page/files/{path}:
+    get:
+      tags: [page]
+      operationId: getPageFile
+      summary: One file of the published page (network door)
+      description: |
+        Served by the network door to a network session of this app (`{path}` is the rest of the URL path; empty or a
+        folder serves `index.html`). Types by extension, no folder listing, `ETag` by the page fingerprint,
+        `Content-Security-Policy: frame-ancestors 'none'`, `Permissions-Policy: camera=(self), microphone=(self),
+        geolocation=(self)`. The guest's mirror serves it at the root of the remote's
+        own local port with `Cache-Control: no-store`.
+      x-villapps-audience: [person]
+      x-villapps-authority: [group]
+      x-villapps-capability: page
+      x-villapps-ai:
+        path: none
+        reason: "A device reading a file of the published page, from the network door."
+      security:
+        - networkSession: []
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/PagePath'
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        '304':
+          description: Same as the ETag sent.
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/creations/{key}:
+    get:
+      tags: [records]
+      operationId: getCreation
+      summary: What a creation with this Idempotency-Key created
+      description: |
+        Added within v1. Only for a key the caller used (`Idempotency-Key` of `createRecord`,
+        `createFullRecord`, or `idempotency_key` of a create in `runBatch`); any other key is `404 not_found`, rule
+        `creation_unknown`, without saying whether it exists. A client asks it before retrying a creation whose
+        answer it lost. `exists` is false when the record was deleted since.
+      x-villapps-audience: [person-trusted, person, ai]
+      x-villapps-authority: [owner, ai, group]
+      x-villapps-capability: creations
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/CreationKey'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The creation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Creation'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  GroupQuery:
+    name: group
+    in: query
+    required: false
+    description: The group whose grants these are. Absent or ai, the ai group (owner only, as before). A group created for the app, its grants and row rules (owner and admins). owner and admins have everything and no grants (rule group_reserved; reading answers 404 not_found and replacing 422 validation_failed).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/group'
+  AuditPerson:
+    name: person
+    in: query
+    required: false
+    description: Only entries written by this person (account id).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/accountId'
+  AuditClient:
+    name: client
+    in: query
+    required: false
+    description: Only entries written by this AI client (its name as it appears in the entry).
+    schema:
+      $ref: '#/schemas/ClientName'
+  AuditAction:
+    name: action
+    in: query
+    required: false
+    description: Only entries with this action (see AuditEntry.action).
+    schema:
+      type: string
+      pattern: '^[a-z][a-z_]{0,40}$'
+  ClientToken:
+    name: VillApps-Client-Token
+    in: header
+    required: false
+    description: Control channel. The credential of a registered AI client (POST /v1/ai-clients). The audit log then writes the registered name; it never changes what the ai group may do. An unknown or removed credential is 403 audience_denied (rule client_token_invalid).
+    schema:
+      $ref: '#/schemas/Secret'
+  Via:
+    name: VillApps-Via
+    in: header
+    required: false
+    description: Network door only, set by the guest's engine (whatever a page sends is dropped). app_page acts as the person audience with the group's grants cut by the ai group's; engine_screen acts as the person-trusted audience with the group's grants. Default app_page. Added within v1 (server.yaml) - control_channel, with an admin session only, is the ai audience (the owner's AI through the owner's engine). Added within v1 - companion, sent only by a phone (a phone session, or the network session of an ios or android device), which sends no other one but companion_page, below (403 audience_denied, rule via_not_for_session); for the audience it is engine_screen, and the audit log says companion. Added within v1 - companion_page, sent only by a phone for what the app's page opened inside it asks; for the audience and for what it may do it is app_page (the owner's phone, the ai group's grants), it is served its own closed list of operations (rule owner_only) and the audit log says companion_page.
+    schema:
+      enum: [app_page, engine_screen, control_channel, companion, companion_page]
+  Contact:
+    name: contact
+    in: path
+    required: true
+    description: Contact id at the account server.
+    schema:
+      type: integer
+      minimum: 1
+  Machine:
+    name: machine
+    in: path
+    required: true
+    description: Id of a computer of the account at the account server (`AccountMachine.id`).
+    schema:
+      type: integer
+      minimum: 1
+  Client:
+    name: client
+    in: path
+    required: true
+    description: AI client id.
+    schema:
+      type: integer
+      minimum: 1
+  Remote:
+    name: remote
+    in: path
+    required: true
+    description: Remote id on this (the guest's) engine.
+    schema:
+      type: integer
+      minimum: 1
+  GroupPath:
+    name: group
+    in: path
+    required: true
+    description: Group id.
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/group'
+  PersonPath:
+    name: person
+    in: path
+    required: true
+    description: The person's account id.
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/accountId'
+  Proposal:
+    name: proposal
+    in: path
+    required: true
+    schema:
+      type: integer
+      minimum: 1
+  Session:
+    name: session
+    in: path
+    required: true
+    description: Network session id (never its token).
+    schema:
+      type: integer
+      minimum: 1
+  Device:
+    name: device
+    in: path
+    required: true
+    description: Device id (never its credential).
+    schema:
+      type: integer
+      minimum: 1
+  PagePath:
+    name: path
+    in: path
+    required: true
+    description: Path of the file inside the published page; may contain "/".
+    schema:
+      type: string
+      maxLength: 1024
+  Phone:
+    name: phone
+    in: path
+    required: true
+    description: Id of a registered phone (never its credential).
+    schema:
+      type: integer
+      minimum: 1
+  Message:
+    name: message
+    in: path
+    required: true
+    description: Id of a message.
+    schema:
+      type: string
+      format: uuid
+  CreationKey:
+    name: key
+    in: path
+    required: true
+    description: The Idempotency-Key of the creation (UUID v4, lower case).
+    schema:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+responses:
+  ServiceUnreachable:
+    description: The account server did not answer (internal_error, rule service_unreachable), or, for a guest's engine, the host did not answer (rule host_unreachable), showed a certificate whose fingerprint is not the invitation's (rule host_identity_mismatch; nothing was sent) or broke the connection mid request (rule host_request_failed); also when the network identity could not be read, created or written (rules lan_certificate_invalid, lan_certificate_generation, lan_io). Nothing changed; the same call can be retried.
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+schemas:
+  Email:
+    type: string
+    format: email
+    maxLength: 254
+  Password:
+    type: string
+    description: Passes through the engine to the account server and is never stored, logged or audited.
+    minLength: 1
+    maxLength: 200
+    writeOnly: true
+  EmailCode:
+    type: string
+    description: The 6-digit code the account server e-mailed.
+    pattern: '^[0-9]{6}$'
+  Secret:
+    type: string
+    description: 32 random bytes, base64url without padding. The engine that issues it keeps only its SHA-256.
+    pattern: '^[A-Za-z0-9_-]{43}$'
+  ClientName:
+    type: string
+    pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$'
+  PersonProof:
+    type: string
+    description: A person proof issued by the account server for this host (base64url(JSON).base64url(HMAC-SHA256)). The host checks it in the engine with its proof key, in constant time, and never stores it. Added within v1 (server.yaml), the proof also carries `inst`, the installation public key of the engine that asked for it; the host keeps it with the device credential and the session it creates, refuses a session whose proof's `inst` is not its device's, and every 5 minutes asks the account server whether those installations are still in their accounts, cutting the ones that are not (rule `device_removed`).
+    pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+    maxLength: 4096
+  PersonRef:
+    type: object
+    description: A person, as the audit log and the API name them. Never the e-mail. A person added without a name is "Persona <last 4 digits of the account>" or "Person <last 4 digits>" (by the language of whoever added them); the owner without a name is "Dueño" or "Owner" (by the language of the request). Names that an earlier engine set to the e-mail are rewritten to "Persona <last 4 digits>" when the engine upgrades the app.
+    required: [account, name]
+    properties:
+      account:
+        $ref: './schemas/common.schema.json#/$defs/accountId'
+      name:
+        type: string
+  ClientRef:
+    type: object
+    description: The AI client that acted.
+    required: [name, registered]
+    properties:
+      name:
+        type: string
+      registered:
+        type: boolean
+        description: true when the client sent the credential of a registered AI client (the name is the registered one); false when the name is only declared.
+  AccountPending:
+    type: object
+    required: [email]
+    properties:
+      email:
+        $ref: '#/schemas/Email'
+  AccountState:
+    type: object
+    required: [linked, account, email, contact_code, name, service, test]
+    properties:
+      linked:
+        type: boolean
+      account:
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/accountId'
+          - type: 'null'
+      email:
+        type: [string, 'null']
+      contact_code:
+        type: [string, 'null']
+        description: The account's own contact code, to give to others.
+      name:
+        type: [string, 'null']
+        description: Name the owner gave, if any (test account). Where the owner is named as a person (`me`), a missing name is "Dueño" (Spanish) or "Owner" (other languages), never the e-mail.
+      service:
+        type: object
+        required: [reachable]
+        properties:
+          reachable:
+            type: [boolean, 'null']
+            description: Whether the account server answered the last time the engine asked; null when it never asked.
+          checked_at:
+            type: [string, 'null']
+            format: date-time
+      test:
+        type: boolean
+        description: true when linked with PUT /v1/test/account (test mode).
+      removed:
+        description: Set while not linked because the account server said this computer was removed from the account from another of its computers; cleared when an account is linked again. Absent from engines older than "My computers".
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [rule, at]
+            properties:
+              rule:
+                type: string
+                const: machine_removed
+              at:
+                type: string
+                format: date-time
+                description: When this engine learned it.
+  AccountMachine:
+    type: object
+    required: [id, name, since, this_machine]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      name:
+        type: string
+        description: The computer's name in the account.
+      since:
+        type: string
+        format: date-time
+        description: When the computer joined the account.
+      this_machine:
+        type: boolean
+        description: true for this computer.
+  AccountMachineList:
+    type: object
+    required: [machines, recovery]
+    properties:
+      machines:
+        type: array
+        description: Oldest first.
+        items:
+          $ref: '#/schemas/AccountMachine'
+      recovery:
+        description: The account password was changed with an e-mailed code less than 24 hours ago; null otherwise.
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [changed_at, until]
+            additionalProperties: false
+            properties:
+              changed_at:
+                type: string
+                format: date-time
+              until:
+                type: string
+                format: date-time
+                description: When the wait of rule `recovery_wait` ends.
+  AccountMachineRemoved:
+    type: object
+    required: [removed, signed_out, account, machines]
+    properties:
+      removed:
+        type: integer
+        description: Id of the computer removed.
+      signed_out:
+        type: boolean
+        description: true when it was this computer (the engine signed out).
+      account:
+        $ref: '#/schemas/AccountState'
+      machines:
+        type: array
+        description: The computers left in the account (empty when this one was removed).
+        items:
+          $ref: '#/schemas/AccountMachine'
+  Contact:
+    type: object
+    required: [id, account, contact_code, email, state, initiated_by_me]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      account:
+        $ref: './schemas/common.schema.json#/$defs/accountId'
+      contact_code:
+        type: string
+      email:
+        type: string
+      state:
+        enum: [invited, accepted]
+      initiated_by_me:
+        type: boolean
+      since:
+        type: string
+        format: date-time
+  ContactList:
+    type: object
+    required: [contacts, requests]
+    properties:
+      contacts:
+        type: array
+        description: Accepted contacts and invitations sent.
+        items:
+          $ref: '#/schemas/Contact'
+      requests:
+        type: array
+        description: Invitations received, waiting for a decision.
+        items:
+          $ref: '#/schemas/Contact'
+  NetworkState:
+    type: object
+    required: [listening, port, addresses, fingerprint, proof_key, firewall, apps_shared]
+    properties:
+      listening:
+        type: boolean
+      port:
+        type: [integer, 'null']
+        description: Fixed port of the network door (the first free one from 54680, kept); null before it was ever created.
+      addresses:
+        type: array
+        description: IPv4 addresses of this machine on its private local networks and, after them, on its virtual private networks (added within v1). The invitation carries them in this order, 16 at most.
+        items:
+          type: object
+          required: [address]
+          properties:
+            address:
+              type: string
+              format: ipv4
+            interface:
+              type: string
+            kind:
+              type: string
+              enum: [lan, vpn]
+              description: Added within v1. Local network or virtual private network. Absent for the loopback address of a test engine.
+      fingerprint:
+        type: [string, 'null']
+        description: SHA-256 of the certificate (DER), lower-case hex; null before the certificate exists.
+        pattern: '^[0-9a-f]{64}$'
+      proof_key:
+        type: boolean
+        description: Whether the engine holds a proof key (the key itself is never returned).
+      firewall:
+        type: object
+        required: [state]
+        properties:
+          state:
+            enum: [allowed, missing, unknown, not_managed]
+            description: not_managed on macOS and Linux, where the engine does not touch the firewall. allowed needs the local network rule and, while a virtual private network is up, the rule of its current subnets and addresses; missing if one is not there.
+      apps_shared:
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/appId'
+      removed_check:
+        type: object
+        description: Added within v1. Every minute, with internet, and at once when the owner removes another computer of the account here (`removeAccountMachine`), the engine asks the account server whether the installations with a device credential here are still in their accounts and cuts those that are not (rule `device_removed`). When it cannot ask, nothing is cut and each device keeps entering until its person proof expires (24 hours at most).
+        required: [state, every_seconds, attempted_at, checked_at, installations, removed, rule]
+        properties:
+          state:
+            enum: [pending, ok, unreachable, failed, no_account]
+            description: pending before the first check; unreachable without the account server; failed when it refused the check (rule); no_account without a linked account to sign it.
+          every_seconds:
+            type: integer
+          attempted_at:
+            type: [string, 'null']
+            format: date-time
+          checked_at:
+            type: [string, 'null']
+            format: date-time
+            description: The last check the account server answered.
+          installations:
+            type: integer
+            minimum: 0
+            description: Installations asked about in the last check.
+          removed:
+            type: integer
+            minimum: 0
+            description: Devices cut since the engine started.
+          rule:
+            type: [string, 'null']
+  NetworkHost:
+    type: object
+    required: [installation_key, api]
+    properties:
+      installation_key:
+        type: string
+      api:
+        type: object
+        required: [major, minor]
+        properties:
+          major:
+            const: 1
+          minor:
+            type: integer
+            minimum: 0
+  DeviceDeclaration:
+    type: object
+    description: What the guest's engine declares about its machine. Used to recognize it, never as proof. The host sanitizes it.
+    required: [name, system]
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+        minLength: 1
+        maxLength: 80
+      system:
+        enum: [macos, windows, linux, ios, android]
+        description: Added within v1 - ios and android, the phone of a person invited to the app (it enters through the internet door and sends VillApps-Via companion).
+  NetworkSession:
+    type: object
+    required: [token, expires_at, app, person, group, device]
+    properties:
+      token:
+        allOf:
+          - $ref: '#/schemas/Secret'
+        description: 'Send as `Authorization: Bearer <token>` on the network door. The host keeps only its SHA-256.'
+      expires_at:
+        type: string
+        format: date-time
+        description: When the person proof it was created with expires (24 hours at most).
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      person:
+        $ref: '#/schemas/PersonRef'
+      group:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      device:
+        type: object
+        required: [id]
+        properties:
+          id:
+            type: integer
+            minimum: 1
+      transport:
+        enum: [lan, tunnel]
+        description: Added within v1. How the session came in - the local network door (lan) or the internet door (tunnel). Always sent by an engine of the new version.
+  Enrollment:
+    type: object
+    required: [device_credential, session]
+    properties:
+      device_credential:
+        $ref: '#/schemas/Secret'
+      session:
+        $ref: '#/schemas/NetworkSession'
+  AiClient:
+    type: object
+    required: [id, name, created_at, last_used_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      name:
+        $ref: '#/schemas/ClientName'
+      created_at:
+        type: string
+        format: date-time
+      last_used_at:
+        type: [string, 'null']
+        format: date-time
+  Remote:
+    type: object
+    description: A saved connection to a remote app. Changed within v1 (accepted because no engine had been distributed) - addresses, port and fingerprint are null, the three together, for a host reached only through the internet door; transport is added.
+    required: [id, host_name, app, addresses, port, fingerprint, origin, state, added_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      host_name:
+        type: string
+        description: As the invitation named it. Text only.
+      app:
+        type: object
+        required: [id, title]
+        properties:
+          id:
+            $ref: './schemas/common.schema.json#/$defs/appId'
+          title:
+            type: string
+      addresses:
+        type: [array, 'null']
+        items:
+          type: string
+          format: ipv4
+      port:
+        type: [integer, 'null']
+      fingerprint:
+        type: [string, 'null']
+        pattern: '^[0-9a-f]{64}$'
+      transport:
+        description: Added within v1. The transport of the last connection that worked; null if it never connected.
+        enum: [lan, tunnel, null]
+      origin:
+        $ref: './openapi.yaml#/components/schemas/DevOrigin'
+      state:
+        enum: [ready, connected, unreachable, signed_out, revoked]
+        description: ready (enrolled, no session now), connected (a live session), unreachable (the host does not answer), signed_out (no proof can be had now, for example no account server and the proof expired), revoked (the host refused the device credential; a new invitation is needed).
+      group:
+        description: The person's group in that app, as the host said at the last session.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/group'
+          - type: 'null'
+      last_rule:
+        type: [string, 'null']
+        description: The rule of the last refusal, when there was one.
+      added_at:
+        type: string
+        format: date-time
+  Me:
+    type: object
+    required: [app, door, via, group, person, client, account_linked]
+    properties:
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      door:
+        enum: [local, network]
+      via:
+        enum: [control_channel, app_page, engine_screen, companion, companion_page]
+        description: Added within v1 - companion, a phone. Added within v1 - companion_page, the app's page opened on a phone.
+      group:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      person:
+        oneOf:
+          - $ref: '#/schemas/PersonRef'
+          - type: 'null'
+      client:
+        oneOf:
+          - $ref: '#/schemas/ClientRef'
+          - type: 'null'
+      account_linked:
+        type: boolean
+        description: Whether the host engine is linked to an account.
+  Group:
+    type: object
+    required: [id, label, reserved, people]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      label:
+        type: string
+      reserved:
+        type: boolean
+        description: owner, ai and admins.
+      people:
+        type: integer
+        minimum: 0
+        description: People in the group (owner counts 1; ai counts 0).
+      created_at:
+        type: [string, 'null']
+        format: date-time
+  GroupAccess:
+    type: object
+    description: Added within v1. A group's access rule.
+    required: [origins]
+    additionalProperties: false
+    properties:
+      origins:
+        enum: [lan, lan_vpn, any]
+        description: "`lan`: only the machine's local network; `lan_vpn`: also a virtual private network the local door serves; `any`: also the internet (and so the phone, which enters only by internet)."
+      schedule:
+        description: When the group enters, in the wall time of the machine that has the system; any time if absent.
+        type: array
+        minItems: 1
+        maxItems: 14
+        items:
+          type: object
+          required: [days, from, to]
+          additionalProperties: false
+          properties:
+            days:
+              type: array
+              minItems: 1
+              maxItems: 7
+              uniqueItems: true
+              items:
+                enum: [mon, tue, wed, thu, fri, sat, sun]
+            from:
+              type: string
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+            to:
+              type: string
+              pattern: '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'
+      outside:
+        enum: [notify, refuse_let_finish, refuse_cut]
+        description: "Outside the schedule (only with one): `notify` lets in and the entry event says `outside_hours: true`; `refuse_let_finish` does not let in, and a session already open goes on until it closes or expires (at most 24 hours); `refuse_cut` does not let in, and an open session is closed within a minute."
+  GroupAccessState:
+    type: object
+    required: [group, access, machine]
+    properties:
+      group:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      access:
+        oneOf:
+          - $ref: '#/schemas/GroupAccess'
+          - type: 'null'
+      machine:
+        type: object
+        required: [zone, offset, now, utc_server]
+        properties:
+          zone:
+            type: [string, 'null']
+            description: IANA name of the machine's zone, if the system gives it.
+          offset:
+            type: string
+            description: Its offset now, `±HH:MM`.
+          now:
+            type: string
+            description: The machine's wall time now, `YYYY-MM-DDTHH:MM` without offset.
+          utc_server:
+            type: boolean
+            description: The machine reads time in UTC; the screen warns before saving a schedule.
+  Person:
+    type: object
+    required: [account, email, name, group, active, added_at, added_by, last_seen_at]
+    properties:
+      account:
+        $ref: './schemas/common.schema.json#/$defs/accountId'
+      email:
+        type: string
+      name:
+        $ref: './schemas/common.schema.json#/$defs/personName'
+      group:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      active:
+        type: boolean
+      added_at:
+        type: string
+        format: date-time
+      added_by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      last_seen_at:
+        type: [string, 'null']
+        format: date-time
+  InvitationIssued:
+    type: object
+    required: [person, invitation, expires_at]
+    properties:
+      person:
+        $ref: '#/schemas/Person'
+      invitation:
+        type: string
+        description: VILLAPPS-INVITE-1.<base64url(JSON)>, see schemas/invitation.schema.json. In this answer only.
+        pattern: '^VILLAPPS-INVITE-1\.[A-Za-z0-9_-]+$'
+      expires_at:
+        type: string
+        format: date-time
+  InvitationProposal:
+    type: object
+    required: [id, contact_code, group, name, note, proposed_by, state, created_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      contact_code:
+        type: string
+      group:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      name:
+        type: [string, 'null']
+      note:
+        type: [string, 'null']
+        description: Text only.
+      proposed_by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      state:
+        enum: [pending, approved, rejected]
+      created_at:
+        type: string
+        format: date-time
+      decided_at:
+        type: [string, 'null']
+        format: date-time
+  SharingState:
+    type: object
+    required: [app, 'on', reasons, page, people_connected]
+    properties:
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      'on':
+        type: boolean
+      reasons:
+        type: array
+        description: Why sharing cannot be turned on now (empty when it can or it is on).
+        items:
+          type: object
+          required: [rule, message]
+          properties:
+            rule:
+              enum: [sharing_needs_account, sharing_needs_tls, sharing_needs_page, service_unreachable]
+            message:
+              type: string
+      page:
+        type: object
+        required: [published, published_at, stale]
+        properties:
+          published:
+            type: boolean
+          published_at:
+            type: [string, 'null']
+            format: date-time
+          stale:
+            type: boolean
+            description: The app's atoms changed after the page was published (a warning, not a block).
+      people_connected:
+        type: integer
+        minimum: 0
+      internet:
+        type: object
+        description: Added within v1 (capability internet). Sharing this app on the internet, a switch apart from `on` (the local network). Present when the engine announces internet.
+        required: [requested, 'on', retry_at, last_error, reasons, proposal]
+        properties:
+          requested:
+            type: boolean
+            description: The owner asked it on (saved only once the internet transport came up).
+          'on':
+            type: boolean
+            description: On now - published in the account server's directory and served by the internet door.
+          retry_at:
+            type: [string, 'null']
+            format: date-time
+            description: When the engine tries again while requested and not on.
+          last_error:
+            oneOf:
+              - type: 'null'
+              - type: object
+                required: [rule, message]
+                properties:
+                  rule:
+                    type: string
+                  message:
+                    type: string
+          reasons:
+            type: array
+            description: Why it cannot be turned on now (empty when it can or it is on).
+            items:
+              type: object
+              required: [rule, message]
+              properties:
+                rule:
+                  enum: [sharing_needs_account, sharing_needs_page, service_unreachable, internet_needs_subscription, internet_needs_service_update, internet_transport_failed, internet_machine_unknown]
+                message:
+                  type: string
+          proposal:
+            description: The AI's pending proposal, if there is one.
+            oneOf:
+              - $ref: '#/schemas/InternetProposal'
+              - type: 'null'
+  NetworkSessionInfo:
+    type: object
+    required: [id, person, group, device, address, started_at, last_used_at, expires_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      person:
+        $ref: '#/schemas/PersonRef'
+      group:
+        $ref: './schemas/common.schema.json#/$defs/group'
+      device:
+        type: object
+        required: [id, name, system]
+        properties:
+          id:
+            type: integer
+            minimum: 1
+          name:
+            type: string
+          system:
+            type: string
+      address:
+        type: string
+        description: The guest's address on the local or virtual private network (127.0.0.1 only for test sessions). Added within v1 - for a session that came through the internet door, the guest's installation key (hex), which is how that door knows a caller.
+      transport:
+        enum: [lan, tunnel]
+        description: Added within v1. How the session came in - the local network door (lan) or the internet door (tunnel).
+      started_at:
+        type: string
+        format: date-time
+      last_used_at:
+        type: string
+        format: date-time
+        description: Updated at most once a minute.
+      expires_at:
+        type: string
+        format: date-time
+      installation:
+        type: [string, 'null']
+        description: Added within v1. The installation public key (hex) of the guest's engine, `inst` of the proof the session was created with; null for a session created before, or a test session.
+  Device:
+    type: object
+    required: [id, person, name, system, enrolled_at, last_session_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      person:
+        $ref: '#/schemas/PersonRef'
+      name:
+        type: string
+      system:
+        type: string
+      enrolled_at:
+        type: string
+        format: date-time
+      last_session_at:
+        type: [string, 'null']
+        format: date-time
+      installation:
+        type: [string, 'null']
+        description: Added within v1. The installation public key (hex) of the guest's engine, from the proof it enrolled with; null for a device enrolled before.
+  PageState:
+    type: object
+    required: [app, published, current, previous, stale]
+    properties:
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      published:
+        type: boolean
+      current:
+        oneOf:
+          - $ref: '#/schemas/PageCopy'
+          - type: 'null'
+      previous:
+        oneOf:
+          - $ref: '#/schemas/PageCopy'
+          - type: 'null'
+      stale:
+        type: boolean
+        description: The app's atoms changed after the current copy was published.
+  PagePhone:
+    type: object
+    description: Added within v1.
+    required: [app, published, stale, published_at, fingerprint, embed]
+    properties:
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      published:
+        type: boolean
+      stale:
+        type: boolean
+        description: The app's atoms changed after the page was published.
+      published_at:
+        type: [string, 'null']
+        format: date-time
+      fingerprint:
+        type: [string, 'null']
+        description: The page's fingerprint (the ETag of its files).
+      embed:
+        description: The package a phone opens, or null when the page does not have it (or there is no page).
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [js, css]
+            properties:
+              js:
+                $ref: '#/schemas/PagePhoneFile'
+              css:
+                $ref: '#/schemas/PagePhoneFile'
+  PagePhoneFile:
+    type: object
+    description: Added within v1.
+    required: [path, bytes, sha256]
+    properties:
+      path:
+        type: string
+        description: For `getPageFile`.
+      bytes:
+        type: integer
+        minimum: 0
+        maximum: 10485760
+      sha256:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+  PageCopy:
+    type: object
+    required: [fingerprint, published_at, files, bytes]
+    properties:
+      fingerprint:
+        type: string
+      published_at:
+        type: string
+        format: date-time
+      published_by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      files:
+        type: integer
+        minimum: 1
+        maximum: 2000
+      bytes:
+        type: integer
+        minimum: 0
+        maximum: 52428800
+  GroupGrantSet:
+    description: GrantSet of one group. For the ai group it is the GrantSet of v1.0 (group ai, row_rules always empty). For a group created for the app, its grants (same shape and rules as the ai group's), its row rules, and no suggestions (files suggest only to ai).
+    allOf:
+      - $ref: './openapi.yaml#/components/schemas/GrantSet'
+      - type: object
+        properties:
+          group:
+            $ref: './schemas/common.schema.json#/$defs/group'
+          row_rules:
+            type: array
+            items:
+              $ref: './schemas/row-rule.schema.json'
+  PhoneDeclaration:
+    type: object
+    description: Added within v1. What a phone declares about itself. Used to recognize it, never as proof. The host sanitizes it.
+    required: [name, system]
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+        minLength: 1
+        maxLength: 80
+      system:
+        enum: [ios, android]
+  PhoneSession:
+    type: object
+    description: Added within v1. A phone's session on the internet door. It sends `VillApps-Via - companion`. Added within v1 - and `companion_page` for what the app's page opened on the phone asks.
+    required: [token, expires_at]
+    properties:
+      token:
+        allOf:
+          - $ref: '#/schemas/Secret'
+        description: 'Send as `Authorization: Bearer <token>`. The host keeps only its SHA-256.'
+      expires_at:
+        type: string
+        format: date-time
+        description: When the proof it was created with expires (24 hours at most).
+  PhoneEnrollment:
+    type: object
+    description: Added within v1.
+    required: [phone_credential, session]
+    properties:
+      phone_credential:
+        $ref: '#/schemas/Secret'
+      session:
+        $ref: '#/schemas/PhoneSession'
+  PhonePairing:
+    type: object
+    description: Added within v1. The pairing QR, for the engine screen to draw. Its token works once, until expires_at.
+    required: [qr, expires_at]
+    properties:
+      qr:
+        type: string
+        maxLength: 2000
+        description: The text the QR carries (it holds the one-time token; never shown to an AI).
+      expires_at:
+        type: string
+        format: date-time
+  Phone:
+    type: object
+    description: Added within v1. A phone registered on this engine.
+    required: [id, name, system, installation, enrolled_at, last_session_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      name:
+        type: string
+      system:
+        enum: [ios, android]
+      installation:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+        description: The phone's installation public key (hex).
+      enrolled_at:
+        type: string
+        format: date-time
+      last_session_at:
+        type: [string, 'null']
+        format: date-time
+      connected:
+        type: boolean
+        description: Whether it has a live session now.
+  Creation:
+    type: object
+    description: Added within v1. What a creation with an Idempotency-Key created.
+    required: [key, screen, record, captured_at, arrived_at, exists]
+    properties:
+      key:
+        type: string
+        format: uuid
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      record:
+        type: integer
+        minimum: 1
+      captured_at:
+        type: [string, 'null']
+        format: date-time
+      arrived_at:
+        type: string
+        format: date-time
+      exists:
+        type: boolean
+        description: false when the record was deleted since.
+  InternetProposal:
+    type: object
+    description: Added within v1. A proposal of the AI to share an app on the internet.
+    required: [id, note, proposed_by, state, created_at, decided_at, decided_by]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      note:
+        type: [string, 'null']
+        description: Text only.
+      proposed_by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      state:
+        enum: [pending, approved, rejected]
+      created_at:
+        type: string
+        format: date-time
+      decided_at:
+        type: [string, 'null']
+        format: date-time
+      decided_by:
+        oneOf:
+          - $ref: './openapi.yaml#/components/schemas/Actor'
+          - type: 'null'
+  Conversation:
+    type: object
+    description: Added within v1. The messages with one accepted contact, summed up.
+    required: [contact, last, unread]
+    properties:
+      contact:
+        $ref: '#/schemas/Contact'
+      last:
+        oneOf:
+          - $ref: '#/schemas/Message'
+          - type: 'null'
+      unread:
+        type: integer
+        minimum: 0
+  Message:
+    type: object
+    description: Added within v1. One message, as this engine keeps it (opened and verified; never the envelope nor an invitation's key).
+    required: [id, own, machine, text, sent_at, state, reason, read, invitation]
+    properties:
+      id:
+        type: string
+        format: uuid
+      own:
+        type: boolean
+        description: Sent from this account.
+      machine:
+        type: string
+        description: Name of the computer that sent it. Text only.
+      text:
+        type: string
+        description: Text only.
+      sent_at:
+        type: string
+        format: date-time
+      state:
+        enum: [sending, in_mailbox, delivered, received, not_delivered]
+      reason:
+        type: [string, 'null']
+        description: Why it is still sending or was not delivered.
+      read:
+        type: boolean
+      invitation:
+        description: The invitation the message brought, summed up (its text and key never leave the engine's secrets).
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [host_name, app_id, app_title, account, expires_at, lan, state]
+            properties:
+              host_name:
+                type: string
+              app_id:
+                $ref: './schemas/common.schema.json#/$defs/appId'
+              app_title:
+                type: string
+              account:
+                $ref: './schemas/common.schema.json#/$defs/accountId'
+              expires_at:
+                type: string
+                format: date-time
+              lan:
+                type: boolean
+                description: Whether it carries local or virtual private network addresses.
+              state:
+                enum: [pending, opened, expired]
+              remote:
+                type: [integer, 'null']
+                description: The saved connection it opened.

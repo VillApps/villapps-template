@@ -1,0 +1,361 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "server.admin_denied_to_non_admin_device",
+  "title": "Remote administration needs an admin device, even of the owner's account",
+  "description": "A session of the linked account from a device that is not an admin device, and a session of a person of an app, are refused on /v1/admin with not_admin_device. Only the installation that approved the link code enrolls as admin device (POST /v1/network/admin-enrollments), checked by the runtime probe.",
+  "requires": [
+    "admin",
+    "systems",
+    "test-admin",
+    "people",
+    "groups",
+    "account",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_srv",
+              "title": "Conf conf_srv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "nada",
+            "label": "No grants"
+          }
+        ],
+        "people": [
+          {
+            "account": "900103",
+            "email": "p900103@example.com",
+            "name": "Ciro",
+            "group": "nada"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "status",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/status",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/log?lines=10",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "apps and instances",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/apps",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "installed systems",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/systems",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "install a photo",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        },
+        "body": {
+          "folder": "/tmp/none"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "create an instance",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/instances",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        },
+        "body": {
+          "instance": "clinica_a"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "update a system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/update",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        },
+        "body": {
+          "version": "1.0.1"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "pending changes of a system",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/systems/clinica/pending",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "confirm changes that lose data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/confirm",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "reject changes that lose data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/systems/clinica/pending/reject",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "stop an app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/apps/conf_srv/stop",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "restart an app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/apps/conf_srv/restart",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "stop the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/stop",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "restart the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/restart",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a person of an app, through the engine-screen way in",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/admin/apps",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a person of an app, stopping the engine",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/admin/engine/stop",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    }
+  ]
+}

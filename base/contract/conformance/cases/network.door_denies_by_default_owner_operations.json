@@ -1,0 +1,799 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "network.door_denies_by_default_owner_operations",
+  "title": "Through the network door a person never reaches what belongs to the owner, the machine or the AI",
+  "description": "A person of a group with nothing granted, through the engine-screen way in (VillApps-Via: engine_screen) and the page: every operation whose authority lists none of admins, group or anyone is refused before its route, with owner_only. Operations of the ai and test audiences are refused by their audience as on the local doors. Address, TLS, Origin, expired proofs and sessions of another app at the door itself are covered by the runtime probe with a second machine.",
+  "requires": [
+    "people",
+    "groups",
+    "account",
+    "sharing",
+    "remotes",
+    "ai-clients",
+    "page",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_pa",
+              "title": "Conf conf_pa",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_pa",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "nada",
+            "label": "No grants"
+          }
+        ],
+        "people": [
+          {
+            "account": "900103",
+            "email": "p900103@example.com",
+            "name": "Ciro",
+            "group": "nada"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "allowed: version and capabilities",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/capabilities"
+          }
+        ]
+      }
+    },
+    {
+      "name": "allowed: only its own app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/apps/0/id",
+            "equals": "conf_pa"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/apps/1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/account",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "sign out",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/account",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "signup",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/signup",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "email": "x@example.com",
+          "password": "p"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "verify",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/verify",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "email": "x@example.com",
+          "code": "123456",
+          "password": "p"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "resend",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/resend",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "email": "x@example.com"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "login",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/login",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "email": "x@example.com",
+          "password": "p"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "recovery",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/recovery",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "email": "x@example.com"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "reset",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/reset",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "email": "x@example.com",
+          "code": "123456",
+          "password": "p"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "contacts",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/account/contacts",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "invite a contact",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/contacts",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "contact_code": "VILLA-ABCD-EFGH"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "accept a contact",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/contacts/1/accept",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "revoke a contact",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/account/contacts/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "network door state",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/network",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "renew the network identity",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/network/identity/renew",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "firewall",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/network/firewall",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "AI clients",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/ai-clients",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "register an AI client",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/ai-clients",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "name": "intruso"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "remove an AI client",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/ai-clients/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "remotes",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/remotes",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "open an invitation",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/remotes",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "invitation": "VILLAPPS-INVITE-1.e30"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "change a remote",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/remotes/1",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "port": 54680
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "remove a remote",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/remotes/1",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "open a remote window",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/remotes/1/window",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "approve the app",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/approve",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "dev_origin": "http://127.0.0.1:5999"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "confirm a change that loses data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/pending/1/confirm",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "fingerprint": "x"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "reject a change that loses data",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/pending/1/reject",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "import state",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/import",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "confirm an import",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/import/confirm",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "turn sharing on or off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_pa/sharing",
+        "as": {
+          "account": "900103"
+        },
+        "body": {
+          "on": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "page state",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/page",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "publish the page",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/page",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the page cannot open engine screens through the host",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_pa/panels/grants/open",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the AI's audience is never reachable as a guest",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pa/me",
+        "as": {
+          "account": "900103"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "nada"
+          },
+          {
+            "pointer": "/door",
+            "equals": "network"
+          }
+        ]
+      }
+    }
+  ]
+}

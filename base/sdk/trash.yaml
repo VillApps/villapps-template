@@ -1,0 +1,223 @@
+# VillApps engine contract v1: the trash (what the owner confirmed removing) and restoring from it.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './trash.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `trash`); nothing earlier was renamed, removed or narrowed.
+#
+# Confirming a pending change that removes a field or a screen (confirmPendingChange) moves what was removed to a trash
+# of 30 days: a copy inside the database of the app that no group role, query or route reads. With it the engine keeps
+# how it was declared.
+#
+# - What an app has is computed from its files, so the engine never declares anything for it. Restoring asks the app to
+#   declare the field or the screen again, as it was (same id, same type and, in a relation, same target): the AI
+#   declares it, the person restores it. `definition` is what to declare; null in what was confirmed before the engine
+#   kept it, and then the column decides whether the values fit.
+# - Restoring only fills what is empty. A value written later is kept, a deleted record does not come back, a frozen
+#   record (keeping.yaml) is not touched and a value that points to a record that is gone does not come back. It is one
+#   transaction: all or nothing. The entry stays in the trash until its day, so restoring again is allowed and changes
+#   nothing by itself.
+# - The records of a screen come back with their id, author and dates. A record that came back and was deleted later does
+#   not come back when restoring again; an id another record took meanwhile stays with it, and nothing of the old record goes into it. The engine gives a table that
+#   is created again ids that start after the saved ones. Where the screen freezes by the value of a field, a record that
+#   comes back with that value comes back frozen.
+# - Files are linked again with the same id while the engine still keeps their bytes (30 days since they were removed,
+#   the same as the trash).
+# - Restoring is one operation of the owner: one audit entry (`trash_restored`), no entry per record, no on-change action
+#   and no notice. The change stream announces the tables.
+# - The trash does not travel: neither a `.villa` nor a backup carries it.
+# - The AI lists it without counts and without what it is denied, to be able to declare it again: an entry of a denied
+#   field or screen is not there, and the definition of a screen comes without its denied fields (then only with `kind`,
+#   `type`, `id`, `aliases`, `title`, `table` and `fields`). What is denied to the AI stays denied after restoring. It never restores:
+#   `403 audience_denied`, rule `owner_only`.
+# - License (license.yaml): listing stays open; restoring is a write.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 404 not_found: trash_unknown
+# (expired, emptied or never there); 409 conflict: trash_not_declared (the app does not declare it today) and
+# trash_type_changed (it declares the field with another type or target), both with `atom` and `definition` in the
+# detail; table_busy as in any write.
+paths:
+  /v1/apps/{app}/trash:
+    get:
+      tags: [trash]
+      operationId: listTrash
+      summary: What was removed and is still kept
+      description: |
+        Every field or screen whose removal was confirmed and has not expired, the most recent first.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai, admin_device]
+      x-villapps-capability: trash
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The trash.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/schemas/TrashEntry'
+              example:
+                entries:
+                  - id: 7
+                    atom: field:app.visits.note
+                    change: remove_field
+                    name: Note
+                    screen_name: Visits
+                    removed_at: '2026-12-01T15:00:00.000000Z'
+                    trash_until: '2026-12-31T15:00:00.000000Z'
+                    restorable: false
+                    missing: trash_not_declared
+                    definition: { name: note, label: Note, type: text }
+                    restored_at: null
+                    records: 12
+                    values: 12
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/trash/{change}/restore:
+    post:
+      tags: [trash]
+      operationId: restoreTrash
+      summary: Restore an entry of the trash
+      description: |
+        Gives back what the entry keeps to the app that declares it again. No body. If the app does not declare it, or
+        declares it with another type, `409 conflict` (rule `trash_not_declared` or `trash_type_changed`) with `atom` and
+        `definition` in the detail, and nothing changes. Only the person, on an engine screen.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: trash
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Restaurar algo de la papelera
+          en: Restore something from the trash
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Change'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Restored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TrashRestored'
+              example:
+                id: 7
+                atom: field:app.visits.note
+                restored: 10
+                kept: 1
+                gone: 1
+                skipped: 0
+                fields_not_restored: []
+                restored_at: '2026-12-02T15:00:00.000000Z'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+parameters:
+  Change:
+    name: change
+    in: path
+    required: true
+    description: The `id` of the entry.
+    schema:
+      type: integer
+      minimum: 1
+schemas:
+  TrashEntry:
+    type: object
+    required: [id, atom, change, name, screen_name, removed_at, trash_until, restorable, missing, definition, restored_at]
+    properties:
+      id:
+        type: integer
+        minimum: 1
+      atom:
+        $ref: './schemas/common.schema.json#/$defs/atomRef'
+      change:
+        enum: [remove_field, remove_screen]
+      name:
+        description: Its label or title, in the reader's language.
+        type: string
+      screen_name:
+        description: The title of the screen of a field; null for a screen.
+        type: [string, 'null']
+      removed_at:
+        type: string
+        format: date-time
+      trash_until:
+        type: string
+        format: date-time
+      restorable:
+        description: The app declares it again today.
+        type: boolean
+      missing:
+        description: Why it cannot be restored today; null when it can.
+        enum: [trash_not_declared, trash_type_changed, null]
+      definition:
+        description: How it was declared (the field, or the whole screen); null when the engine did not keep it.
+        type: [object, 'null']
+      restored_at:
+        description: The last time something of it came back.
+        type: [string, 'null']
+        format: date-time
+      records:
+        description: How many records it keeps something of. Never for the AI.
+        type: integer
+      values:
+        description: How many values or files it keeps; null for a screen. Never for the AI.
+        type: [integer, 'null']
+  TrashRestored:
+    type: object
+    required: [id, atom, restored, kept, gone, skipped, fields_not_restored, restored_at]
+    properties:
+      id:
+        type: integer
+      atom:
+        $ref: './schemas/common.schema.json#/$defs/atomRef'
+      restored:
+        description: Records that got something back.
+        type: integer
+      kept:
+        description: Records that already had it, or were already there.
+        type: integer
+      gone:
+        description: Records that no longer exist.
+        type: integer
+      skipped:
+        description: Values that could not come back (a frozen record, a target that is gone, a file no longer kept).
+        type: integer
+      fields_not_restored:
+        description: Of a screen, the fields it does not declare today or declares with another type.
+        type: array
+        items:
+          type: object
+          required: [field, rule]
+          properties:
+            field:
+              type: string
+            rule:
+              enum: [trash_not_declared, trash_type_changed]
+      restored_at:
+        type: [string, 'null']
+        format: date-time

@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "base": "text",
+  "max_mb": 3
+}

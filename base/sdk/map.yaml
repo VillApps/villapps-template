@@ -1,0 +1,329 @@
+# VillApps engine contract v1: the background of the map a location field shows.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './map.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `map`); nothing earlier was renamed, removed or narrowed.
+#
+# The app page draws the map of a location field itself. The background comes from an outside provider that sees the
+# zone being looked at and the person's IP address, so the page asks for it only after the person accepted it. Added within v1:
+# a phone reads and accepts it the same way (getMap and acceptMap are in the closed list of what a phone
+# is served; the others are not): what is said here of the page holds for the phone, and accepting in one holds in the
+# other.
+#
+# - Providers are a closed list of this engine: `openfreemap` (OpenFreeMap, `tiles.openfreemap.org`, no key; the
+#   default) and `maptiler` (MapTiler, `api.maptiler.com`, with the owner's key). A new one is a version of the engine.
+#   Neither a file of the app nor the AI declares or chooses it (the AI prepares the owner's choice in the approvals).
+# - The provider in force is the one the owner chose; `maptiler` without its key on this machine is `openfreemap` until
+#   the owner types the key again. The key never goes in the app's database, a `.villa` or a backup: it is kept with
+#   the engine's secrets. It is not secret to whoever uses the map (it goes in the address their window asks for), but
+#   the AI never reads the key (`getMapSettings` only says whether it is there); of these operations it calls the ones that list `ai` and prepares the rest in the approvals (`prepareAct`).
+# - Accepting is kept in the app's database per person and host of the provider; it never travels. Another provider
+#   asks again. The owner is one person, on the engine's machine and as its admin device.
+# - `off`: the owner turned the background off. Then `style_url` is null: the page draws the point on an empty box and
+#   says so. The page and the phone read `getMap` each time they show a map, so turning it off reaches a record opened later without
+#   reloading.
+# - The choice and `off` travel with the app in `state/owner.json` (villa.yaml).
+# - Audit (owner, `screen`, `record` and `before` null): `map_set` with `@keys`, `background` and `key` separated by
+#   commas, only what was sent; never the key.
+# - License (license.yaml): reading, accepting and checking stay open; setMapSettings is a write.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 400 bad_request: type,
+# pattern, enum, minProperties, minLength, maxLength, required, additionalProperties; 409 conflict (acceptMap):
+# map_provider_changed.
+paths:
+  /v1/apps/{app}/map:
+    get:
+      tags: [map]
+      operationId: getMap
+      summary: The background in force for this person
+      description: |
+        What the app page needs to draw a map. `style_url` is the whole address of the MapLibre style (with the
+        owner's key, if the provider takes one); the page asks for it, and for what it names, only if `accepted`.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: map
+      x-villapps-ai:
+        path: see
+        secret_out:
+          - /style_url
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The background in force.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Map'
+              example:
+                provider: openfreemap
+                name: OpenFreeMap
+                host: tiles.openfreemap.org
+                style_url: https://tiles.openfreemap.org/styles/liberty
+                'off': false
+                accepted: false
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/map/accept:
+    post:
+      tags: [map]
+      operationId: acceptMap
+      summary: Accept the background of a provider
+      description: |
+        The person pressed the button of the notice that names the provider. Kept for this person, this app and this
+        host only. If `host` is no longer the one in force (the owner changed it while the notice was on screen):
+        `409 conflict`, rule `map_provider_changed`, and nothing is kept. Accepting again changes nothing.
+      x-villapps-audience: [person, person-trusted]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: map
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Aceptar el fondo de un proveedor de mapas
+          en: Accept the background of a map provider
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              additionalProperties: false
+              properties:
+                host:
+                  description: The `host` of getMap the notice named.
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+            example: { host: tiles.openfreemap.org }
+      responses:
+        '200':
+          description: The background in force, accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Map'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/map/settings:
+    get:
+      tags: [map]
+      operationId: getMapSettings
+      summary: The owner's settings of the background
+      description: |
+        For the owner's engine screen. Never the key, only whether it is there.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: map
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/MapSettings'
+              example:
+                background: 'on'
+                provider: openfreemap
+                name: OpenFreeMap
+                host: tiles.openfreemap.org
+                key: none
+                changed_at: null
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    put:
+      tags: [map]
+      operationId: setMapSettings
+      summary: Change the owner's settings of the background
+      description: |
+        The owner's act on an engine screen: never the app page nor a person of the app; the AI prepares it in the approvals (`prepareAct`) for the owner to approve. What is not sent stays.
+        A key changes to MapTiler; `key: null` deletes it and goes back to OpenFreeMap. A key of another shape is
+        `400 bad_request`, rule `pattern`, with nothing changed. Audited (`map_set`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: map
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [key]
+        replaces: getMapSettings
+        title:
+          es: Cambiar el fondo del mapa
+          en: Change the map background
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/MapSettingsChange'
+            example: { background: 'off' }
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/MapSettings'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/map/check:
+    post:
+      tags: [map]
+      operationId: checkMap
+      summary: Ask the provider for its style, once
+      description: |
+        With `key`, MapTiler with that key; without it, the provider in force. The engine asks (the engine screens never
+        go out to the internet), only to the host of the provider, over https, following no redirect and within 15 s.
+        Nothing is kept. `key_refused`: MapTiler answered 401 or 403. Any other failure, or an answer that is not 200, is
+        `unreachable`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: map
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [key]
+        title:
+          es: Probar el proveedor del mapa
+          en: Check the map provider
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                key:
+                  $ref: '#/schemas/MapKey'
+      responses:
+        '200':
+          description: What the provider answered.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, name, result]
+                properties:
+                  provider:
+                    $ref: '#/schemas/MapProvider'
+                  name:
+                    type: string
+                  result:
+                    enum: [responds, key_refused, unreachable]
+              example: { provider: maptiler, name: MapTiler, result: key_refused }
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+schemas:
+  MapProvider:
+    description: Open list; a client shows `name`.
+    type: string
+    examples: [openfreemap, maptiler]
+  MapKey:
+    type: string
+    pattern: '^[A-Za-z0-9_.-]{1,200}$'
+  Map:
+    type: object
+    required: [provider, name, host, style_url, 'off', accepted]
+    properties:
+      provider:
+        $ref: '#/schemas/MapProvider'
+      name:
+        type: string
+        description: The name the notice says.
+      host:
+        type: string
+        description: The only server the background is asked to.
+      style_url:
+        description: Null while the owner has the background off.
+        type: [string, 'null']
+      'off':
+        type: boolean
+      accepted:
+        type: boolean
+        description: Whether this person accepted this host in this app.
+  MapSettings:
+    type: object
+    required: [background, provider, name, host, key, changed_at]
+    properties:
+      background:
+        enum: ['on', 'off']
+      provider:
+        description: The one in force.
+        $ref: '#/schemas/MapProvider'
+      name:
+        type: string
+      host:
+        type: string
+      key:
+        description: none, no key is on this machine and no provider with one was chosen; set, one is on this machine (with `provider` openfreemap it is not used - the owner restored a copy from when there was none - and stays until `key` is null); missing, the owner chose a provider with a key and the key is not here or cannot be opened here (a `.villa` opened on another machine).
+        enum: [none, set, missing]
+      changed_at:
+        description: Null while the owner decided nothing.
+        type: [string, 'null']
+        format: date-time
+  MapSettingsChange:
+    type: object
+    minProperties: 1
+    additionalProperties: false
+    properties:
+      key:
+        oneOf:
+          - $ref: '#/schemas/MapKey'
+          - type: 'null'
+      background:
+        enum: ['on', 'off']

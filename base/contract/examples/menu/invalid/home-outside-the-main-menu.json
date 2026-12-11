@@ -1,0 +1,17 @@
+{
+  "kind": "menu",
+  "id": "app.lateral",
+  "entries": [
+    {
+      "label": "Gastos",
+      "screen": "app.gastos"
+    }
+  ],
+  "home": {
+    "accesses": [
+      {
+        "screen": "app.gastos"
+      }
+    ]
+  }
+}

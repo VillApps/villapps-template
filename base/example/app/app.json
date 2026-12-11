@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schemas/app.schema.json",
+  "kind": "app",
+  "id": "example",
+  "title": { "en": "Example app", "es": "App de ejemplo" },
+  "description": { "en": "The template example: a capture screen, a query and an own view. It lives in base/example and never touches your app/.", "es": "El ejemplo de la plantilla: una pantalla de captura, una consulta y una vista propia. Vive en base/example y nunca toca tu app/." },
+  "language": "en",
+  "api_version": "1.0",
+  "home": "app.notes",
+  "currency": { "code": "USD", "decimals": 2 },
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "app:example",
+      "effect": "grant",
+      "note": { "en": "Lets your AI work on the whole app.", "es": "Deja que tu IA trabaje en toda la app." }
+    }
+  ]
+}

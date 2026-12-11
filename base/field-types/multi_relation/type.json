@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.multi_relation",
+  "title": { "es": "Relación múltiple", "en": "Multiple relation" },
+  "description": { "es": "Apunta a varios registros de una pantalla de captura.", "en": "Points to several records of a capture screen." },
+  "base": "multi_relation"
+}

@@ -1,0 +1,26 @@
+{
+  "es": {
+    "field.link.open": "Abrir",
+    "field.link.invalid": "VillApps solo abre ligas que empiezan con https://"
+  },
+  "en": {
+    "field.link.open": "Open",
+    "field.link.invalid": "VillApps only opens links that start with https://"
+  },
+  "zh-CN": {
+    "field.link.open": "打开",
+    "field.link.invalid": "VillApps 只打开以 https:// 开头的链接"
+  },
+  "ru": {
+    "field.link.open": "Открыть",
+    "field.link.invalid": "VillApps открывает только ссылки, которые начинаются с https://"
+  },
+  "hi": {
+    "field.link.open": "खोलें",
+    "field.link.invalid": "VillApps केवल https:// से शुरू होने वाले लिंक खोलता है"
+  },
+  "ar": {
+    "field.link.open": "فتح",
+    "field.link.invalid": "لا تفتح VillApps إلا الروابط التي تبدأ بـ https://"
+  }
+}

@@ -1,0 +1,49 @@
+import { useState, type ReactNode } from 'react'
+import { EngineError, type PanelArguments, type PanelName } from '../../../sdk'
+import { useEngine } from '../engine/EngineContext'
+import { useOpenPanel } from './hooks'
+import { useT } from '../i18n/I18n'
+
+type Props<P extends PanelName> = {
+  panel: P
+  args?: PanelArguments[P]
+  className?: string
+  children: ReactNode
+}
+
+/**
+ * A button that asks the engine to open one of its screens. The person decides there; the button reads nothing of that
+ * screen. If the engine could not open it, the button says so next to itself. Inside another app (a phone) there are
+ * no engine screens to open and the button does not appear.
+ */
+export function PanelButton<P extends PanelName>({ panel, args, className, children }: Props<P>) {
+  const { embedded } = useEngine()
+  const open = useOpenPanel()
+  const t = useT()
+  const [failure, setFailure] = useState<EngineError | null>(null)
+  const [busy, setBusy] = useState(false)
+  const click = async () => {
+    setBusy(true)
+    setFailure(null)
+    try {
+      await (open as (panel: P, args?: PanelArguments[P]) => Promise<boolean>)(panel, args)
+    } catch (error) {
+      setFailure(error instanceof EngineError ? error : new EngineError(0, 'unreachable', String(error)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (embedded) return null
+  return (
+    <>
+      <button type="button" className={className} disabled={busy} onClick={click} data-panel={panel}>
+        {children}
+      </button>
+      {failure ? (
+        <span className="panel-failure" role="alert">
+          {t('panel.failed')} {failure.message}
+        </span>
+      ) : null}
+    </>
+  )
+}

@@ -1,0 +1,611 @@
+# VillApps engine contract v1: tracking routes.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './tracking.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1; nothing earlier was renamed, removed or
+# narrowed. Capability: `tracking`, announced once the engine serves every operation here. An engine that does not
+# announce it may still accept `tracking` in a screen file and seal its records (see "Sealed").
+#
+# A capture screen that declares `tracking` (schemas/screen.schema.json) holds the points of routes: each record is one
+# point of one person's route. A person starts, pauses and ends a route on their phone; the phone uploads it in batches.
+#
+# - Declaration: `{point, person, time, job?, schedule?, delete_after_days?}`. `point` is a `location` field, `person` a
+#   `text` field (it receives the person's account, `owner` for the owner, as in `notices.to`), `time` a `datetime`
+#   field, `job` a `relation` field: the record the route is about. `schedule` is 1 to 14 slots of days and local hours of
+#   the phone; a slot that crosses midnight is split in two. Without it a route may run at any time. `delete_after_days`,
+#   1 to 730, deletes nothing until the owner accepts it on an engine screen.
+# - File rules (a diagnostic with file, field and rule; the screen keeps its last valid version):
+#   unknown_reference (at /tracking/<key>, the field is not of the screen), tracking_field_type (there too, of another
+#   type), tracking_field_rule (there too, a field the engine fills has pattern, min or max; at /fields/<i>/required,
+#   another field, or the job, is required without a default: a point comes in without it), tracking_allows (at /allows:
+#   create or edit, also by leaving `allows` out), tracking_schedule (at /tracking/schedule/<i>: an empty slot, or two
+#   that overlap on one day), tracking_keeping (at /keeping/freeze, /keeping/delete or /keeping/retain; `keeping.log`
+#   alone is accepted, and reading points is then noted like any other reading), tracking_pointed (a relation of any
+#   screen points at this one, at /fields/<i>/relation/screen of the newcomer, or at /tracking when the relation was
+#   there before; `details` on this screen, at /details) and tracking_load_target (a load writes into it, at
+#   /target/screen). The schema refuses the rest: too many slots, a repeated day, an hour of another shape, a period out
+#   of range, any other key, a custom view. Anything else that would write into it (an entry, an action with code, a
+#   suggested record, a capture sequence) is refused because the screen does not allow create or edit. The table is of
+#   this screen only (table_owned_by_other_screen).
+# - Sealed. A point comes in only by uploadTrackingPoints and is never edited; the app's database enforces it on every
+#   door, also for the owner, the AI, undoing, importing and loads: `409 conflict`, rule `tracking_point_sealed`. Records
+#   from before declaring `tracking` stay, are not edited either and are never deleted by the period. Deleting needs
+#   `delete` in `allows` and the usual permission. Opening a `.villa` or restoring a backup with data brings the points
+#   back. Removing `tracking` lifts the seal and keeps every record. Renaming the screen or a field (`aliases`) changes
+#   nothing.
+# - An upload refreshes the lists (`changes`) but sends no notice and fires no action with code.
+# - Reading the points as records follows the ordinary permissions and row rules. The operations here too: with a row
+#   rule that does not show every record, a person sees only their own routes.
+# - Losing the screen, or the screen losing its declaration, is told on the next upload (`stop` not_allowed or
+#   not_tracked, `accepted_to` null): the open route is closed where it was last heard. Someone removed from the app has
+#   no session any more and is told so by the door (or by `stop` removed, if it happened meanwhile).
+# - Reading: without the `person` field, only one's own routes; without the `point` field, no location; without the
+#   `job` field, nothing by `record`. `name` is the person's name in the app, never their e-mail; null for someone who
+#   is no longer there.
+# - Deleting a point by hand leaves its audit entry without the location, and undoing that deletion is refused
+#   (undo_not_allowed).
+# - The engine, not the phone, has the last word on what comes in. A point that does not is counted by reason:
+#   `ended` (captured after the route ended), `schedule` (out of the slots, in the local hour `captured_at` brings),
+#   `off` (captured in an interval in which the owner had tracking off), `expired` (older than the period in force),
+#   `future` (more than 10 minutes ahead of the engine's clock), `removed` (the person was removed from the app) and
+#   `invalid` (coordinates or instants that are not possible). What was already kept stays.
+# - A route that says nothing for long is closed by the engine (`no_contact`, or `expired` when the period in force
+#   passed over it). Removing a person, turning tracking off or removing the declaration closes the open routes.
+# - Period: what is deleted every day are the points older than the period in force that do not belong to an open route,
+#   and the routes that ended before; nothing else. A record that did not come in by uploadTrackingPoints, or was there
+#   before declaring `tracking`, stays. The owner's yes is for that screen, that number of days and that time field.
+#   Declaring a longer period takes effect alone; a shorter one asks the owner, and the accepted one stays in force
+#   until they say yes; another time field asks again and nothing is deleted meanwhile (renaming the field with `aliases`
+#   keeps the yes). Removing the period, the declaration or the screen takes the yes away. Accepting what is already
+#   accepted changes nothing. The daily deletion also closes the routes nobody waits for any more.
+# - Travel: routes, their pauses and gaps and the off intervals travel in a `.villa` with data and in backups; the
+#   accepted period does not.
+# - Audit (never a location): `tracking_started` (the person, once per route), `tracking_swept` (what a daily deletion
+#   took away: `@points` and `@routes`) and `tracking_retention_set` (`@days`, null when withdrawn); `screen` names the
+#   screen, `record` and `before` are null.
+# - License (license.yaml): reading stays open; uploadTrackingPoints is a write, and so is accepting a period.
+#   Withdrawing the acceptance stays open, and the daily deletion the owner accepted goes on: what protects people's data
+#   is never closed by the license.
+# - No location leaves the engine: nothing here is sent to the VillApps service.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 400 bad_request: type,
+# pattern, enum, minimum, maximum, maxItems, required, additionalProperties, format; 403 permission_denied: denied; 409
+# conflict: tracking_route_other (the route is of another person or screen; nothing is kept), tracking_retention_changed
+# (`days` is not the declared period).
+paths:
+  /v1/apps/{app}/tracking/routes/{route}/points:
+    post:
+      tags: [tracking]
+      operationId: uploadTrackingPoints
+      summary: Upload a route and its next points
+      description: |
+        Only from a phone (`VillApps-Via: companion`). The route is created the first time. Each call sends the whole
+        state of the route and up to 250 points in order. `seq` counts from 1 within the route: one that is not greater
+        than what the engine already has is skipped and counted nowhere, so repeating a batch changes nothing. With no
+        points it is a sign of life. `gaps` replaces the earlier list. `record` is kept only if the screen declares
+        `job`. An `end_reason` the engine does not know is kept as null, never an error; `expired` and `no_contact` are
+        only the engine's, and `owner` counts only if tracking was really off.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: tracking
+      x-villapps-ai:
+        path: none
+        reason: 'A phone uploads its own route points: a device acting on itself, with no session of a person in front.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: route
+          in: path
+          required: true
+          description: UUID made by the phone, in lower case.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/TrackingUpload'
+      responses:
+        '200':
+          description: What was kept, and whether the phone must stop.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TrackingUploaded'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/tracking:
+    get:
+      tags: [tracking]
+      operationId: getTracking
+      summary: The screens with tracking, for this person
+      description: |
+        Only the screens the caller may view. `acceptances` is everyone's for the owner, admins and the admin device on
+        an engine screen or a phone, and one's own for the rest (also on the app page).
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: tracking
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The screens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Tracking'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/tracking/{screen}/people:
+    get:
+      tags: [tracking]
+      operationId: listTrackingPeople
+      summary: Where each person with a route is
+      description: |
+        The latest route of each person that overlaps the window from `from` to `to` (without `to` itself), of at most 26
+        hours.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: tracking
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - name: from
+          in: query
+          required: true
+          description: Start of the window.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: true
+          description: End of the window.
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: One entry per person.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TrackingPeople'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/tracking/{screen}/line:
+    get:
+      tags: [tracking]
+      operationId: getTrackingLine
+      summary: The line of a person in a window, or of a record
+      description: |
+        Either `person`, `from` and `to` (at most 26 hours), or `record` alone (the job record). Points in order of capture.
+        With more than `limit`, they are thinned (`thinned`) keeping the first and the last.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: tracking
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - name: person
+          in: query
+          required: false
+          description: The person's account.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: from
+          in: query
+          required: false
+          description: Start of the window.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: false
+          description: End of the window.
+          schema: { type: string, format: date-time }
+        - name: record
+          in: query
+          required: false
+          description: The job record.
+          schema: { $ref: './openapi.yaml#/components/schemas/RecordId' }
+        - name: limit
+          in: query
+          required: false
+          description: The most points to answer.
+          schema: { type: integer, minimum: 2, maximum: 10000, default: 2000 }
+      responses:
+        '200':
+          description: The routes and their points.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TrackingLine'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/tracking/{screen}/retention:
+    put:
+      tags: [tracking]
+      operationId: setTrackingRetention
+      summary: Accept the declared period, or withdraw the acceptance
+      description: |
+        On an engine screen only. `days` is exactly the declared `delete_after_days` (otherwise `409 conflict`, rule
+        `tracking_retention_changed`) or null, which withdraws the acceptance: nothing more is deleted.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: tracking
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        replaces: getTracking
+        title:
+          es: Aceptar el plazo de borrado del rastreo
+          en: Accept the tracking deletion period
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/TrackingRetentionChange'
+      responses:
+        '200':
+          description: The screen, as getTracking gives it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TrackingScreen'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/test/apps/{app}/tracking/sweep:
+    post:
+      tags: [test]
+      operationId: sweepTrackingTest
+      summary: Run the daily deletion now, with a given clock (test mode only)
+      description: Closes what was abandoned and deletes by the periods in force, as if it were `now`.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: tracking
+      x-villapps-ai:
+        path: none
+        reason: Test route (test mode only).
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [now]
+              additionalProperties: false
+              properties:
+                now: { type: string, format: date-time }
+      responses:
+        '200':
+          description: What it deleted (with nothing to delete, zeros, and nothing is noted).
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TrackingSweep'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+schemas:
+  TrackingDay:
+    enum: [mon, tue, wed, thu, fri, sat, sun]
+  TrackingSlot:
+    type: object
+    required: [days, from, to]
+    additionalProperties: false
+    properties:
+      days:
+        type: array
+        minItems: 1
+        maxItems: 7
+        uniqueItems: true
+        items:
+          $ref: '#/schemas/TrackingDay'
+      from:
+        type: string
+        pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      to:
+        type: string
+        pattern: '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'
+  TrackingEnd:
+    description: Why a route ended. Open list.
+    enum: [person, schedule, limit, owner, removed, session, permission, interrupted, expired, no_contact]
+  TrackingStop:
+    description: Why the phone must stop. Open list.
+    enum: ['off', ended, removed, not_allowed, not_tracked]
+  TrackingGapKind:
+    enum: [pause, gap]
+  TrackingState:
+    enum: ['on', 'off']
+  TrackingGap:
+    type: object
+    required: [kind, from, to]
+    additionalProperties: false
+    properties:
+      kind:
+        description: pause, the person paused; gap, the phone did not record.
+        $ref: '#/schemas/TrackingGapKind'
+      from: { type: string, format: date-time }
+      to:
+        description: Null while it lasts.
+        type: [string, 'null']
+        format: date-time
+  TrackingPoint:
+    type: object
+    required: [seq, lat, lng, captured_at]
+    additionalProperties: false
+    properties:
+      seq: { type: integer, minimum: 1 }
+      lat: { type: number }
+      lng: { type: number }
+      accuracy_m: { type: [number, 'null'] }
+      captured_at:
+        description: With the local offset of the phone; the schedule is measured in that hour.
+        type: string
+        format: date-time
+  TrackingUpload:
+    type: object
+    required: [screen, started_at]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      started_at: { type: string, format: date-time }
+      ended_at: { type: [string, 'null'], format: date-time }
+      end_reason:
+        description: A TrackingEnd a phone may say.
+        type: [string, 'null']
+        maxLength: 40
+      accepted_at:
+        description: When the person accepted being tracked, on this phone.
+        type: [string, 'null']
+        format: date-time
+      record:
+        oneOf:
+          - $ref: './openapi.yaml#/components/schemas/RecordId'
+          - type: 'null'
+      gaps:
+        type: array
+        maxItems: 1000
+        items:
+          $ref: '#/schemas/TrackingGap'
+      points:
+        type: array
+        maxItems: 250
+        items:
+          $ref: '#/schemas/TrackingPoint'
+  TrackingDiscarded:
+    type: object
+    required: [ended, schedule, 'off', expired, future, removed, invalid]
+    properties:
+      ended: { type: integer, minimum: 0 }
+      schedule: { type: integer, minimum: 0 }
+      'off': { type: integer, minimum: 0 }
+      expired: { type: integer, minimum: 0 }
+      future: { type: integer, minimum: 0 }
+      removed: { type: integer, minimum: 0 }
+      invalid: { type: integer, minimum: 0 }
+  TrackingUploaded:
+    type: object
+    required: [accepted_to, inserted, discarded, stop, ended_at, end_reason, delete_after_days]
+    properties:
+      accepted_to:
+        description: The last `seq` that is settled (kept or discarded). Null, nothing was accepted, not even the state.
+        type: [integer, 'null']
+        minimum: 0
+      inserted: { type: integer, minimum: 0 }
+      discarded:
+        $ref: '#/schemas/TrackingDiscarded'
+      stop:
+        oneOf:
+          - $ref: '#/schemas/TrackingStop'
+          - type: 'null'
+      ended_at: { type: [string, 'null'], format: date-time }
+      end_reason:
+        oneOf:
+          - $ref: '#/schemas/TrackingEnd'
+          - type: 'null'
+      delete_after_days:
+        description: The period in force; the phone deletes its own copies by it.
+        type: [integer, 'null']
+  Tracking:
+    type: object
+    required: [now, screens]
+    properties:
+      now: { type: string, format: date-time }
+      screens:
+        type: array
+        items:
+          $ref: '#/schemas/TrackingScreen'
+  TrackingScreen:
+    type: object
+    required: [screen, title, point, person, time, job, schedule, delete_after_days, state, retention, acceptances]
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      title: { type: string }
+      point: { type: string }
+      person: { type: string }
+      time: { type: string }
+      job: { type: [string, 'null'] }
+      schedule:
+        oneOf:
+          - type: array
+            items:
+              $ref: '#/schemas/TrackingSlot'
+          - type: 'null'
+      delete_after_days:
+        description: The declared one.
+        type: [integer, 'null']
+      state:
+        $ref: '#/schemas/TrackingState'
+      retention:
+        $ref: '#/schemas/TrackingRetention'
+      acceptances:
+        type: array
+        items:
+          $ref: '#/schemas/TrackingAcceptance'
+  TrackingRetention:
+    type: object
+    required: [accepted, accepted_at, accepted_by, in_force, needs_yes, last_sweep]
+    properties:
+      accepted:
+        description: The days the owner accepted; a longer declared period moves it. Null, they did not, or it stopped holding.
+        type: [integer, 'null']
+      accepted_at: { type: [string, 'null'], format: date-time }
+      accepted_by: { type: [string, 'null'] }
+      in_force:
+        description: The days by which points are deleted today. Null, nothing is deleted.
+        type: [integer, 'null']
+      needs_yes:
+        description: The declared period waits for the owner.
+        type: boolean
+      last_sweep:
+        oneOf:
+          - $ref: '#/schemas/TrackingSweep'
+          - type: 'null'
+  TrackingSweep:
+    type: object
+    required: [at, points, routes]
+    properties:
+      at: { type: string, format: date-time }
+      points: { type: integer, minimum: 0 }
+      routes: { type: integer, minimum: 0 }
+  TrackingAcceptance:
+    type: object
+    required: [person, name, you, accepted_at]
+    properties:
+      person: { type: string }
+      name: { type: [string, 'null'] }
+      you: { type: boolean }
+      accepted_at: { type: string, format: date-time }
+  TrackingPeople:
+    type: object
+    required: [now, people]
+    properties:
+      now: { type: string, format: date-time }
+      people:
+        type: array
+        items:
+          $ref: '#/schemas/TrackingPerson'
+  TrackingPerson:
+    type: object
+    required: [person, name, you, route, started_at, ended_at, end_reason, paused, point, contact_at]
+    properties:
+      person: { type: string }
+      name: { type: [string, 'null'] }
+      you: { type: boolean }
+      route: { type: string, format: uuid }
+      started_at: { type: string, format: date-time }
+      ended_at: { type: [string, 'null'], format: date-time }
+      end_reason:
+        oneOf:
+          - $ref: '#/schemas/TrackingEnd'
+          - type: 'null'
+      paused: { type: boolean }
+      point:
+        oneOf:
+          - $ref: '#/schemas/TrackingLast'
+          - type: 'null'
+      contact_at: { type: string, format: date-time }
+  TrackingLast:
+    type: object
+    required: [lat, lng, at]
+    properties:
+      lat: { type: number }
+      lng: { type: number }
+      at: { type: string, format: date-time }
+  TrackingLine:
+    type: object
+    required: [now, routes, points, total, thinned]
+    properties:
+      now: { type: string, format: date-time }
+      routes:
+        type: array
+        items:
+          $ref: '#/schemas/TrackingRoute'
+      points:
+        description: Each one is [index in `routes`, latitude, longitude, milliseconds since 1970].
+        type: array
+        items:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { type: number }
+      total:
+        description: How many there are before thinning.
+        type: integer
+        minimum: 0
+      thinned: { type: boolean }
+  TrackingRoute:
+    type: object
+    required: [id, person, name, you, started_at, ended_at, gaps]
+    properties:
+      id: { type: string, format: uuid }
+      person: { type: string }
+      name: { type: [string, 'null'] }
+      you: { type: boolean }
+      started_at: { type: string, format: date-time }
+      ended_at: { type: [string, 'null'], format: date-time }
+      gaps:
+        type: array
+        items:
+          $ref: '#/schemas/TrackingGap'
+  TrackingRetentionChange:
+    type: object
+    required: [days]
+    additionalProperties: false
+    properties:
+      days: { type: [integer, 'null'], minimum: 1, maximum: 730 }

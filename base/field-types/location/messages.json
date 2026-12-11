@@ -1,0 +1,74 @@
+{
+  "es": {
+    "field.location.placeholder": "latitud, longitud",
+    "field.location.accuracy": "Precisión: ± {n} m",
+    "field.location.at": "Capturado: {at}",
+    "field.location.here": "Usar donde estoy",
+    "field.location.map": "Abrir en mapa",
+    "field.location.searching": "Buscando tu ubicación…",
+    "field.location.invalid": "Escribe latitud y longitud, por ejemplo 19.432608, -99.133209.",
+    "field.location.denied": "El servicio de ubicación está apagado o VillApps no tiene permiso para usarlo. Escribe la latitud y la longitud a mano.",
+    "field.location.no_signal": "Sin señal de ubicación ahora mismo. Escribe la latitud y la longitud a mano.",
+    "field.location.unavailable": "Este equipo no puede darle su ubicación a VillApps. Escribe la latitud y la longitud a mano."
+  },
+  "en": {
+    "field.location.placeholder": "latitude, longitude",
+    "field.location.accuracy": "Accuracy: ± {n} m",
+    "field.location.at": "Captured: {at}",
+    "field.location.here": "Use where I am",
+    "field.location.map": "Open in maps",
+    "field.location.searching": "Looking for your location…",
+    "field.location.invalid": "Type latitude and longitude, for example 19.432608, -99.133209.",
+    "field.location.denied": "The location service is turned off or VillApps does not have permission to use it. Type the latitude and longitude by hand.",
+    "field.location.no_signal": "No location signal right now. Type the latitude and longitude by hand.",
+    "field.location.unavailable": "This computer cannot give its location to VillApps. Type the latitude and longitude by hand."
+  },
+  "zh-CN": {
+    "field.location.placeholder": "纬度, 经度",
+    "field.location.accuracy": "精度：± {n} 米",
+    "field.location.at": "采集时间：{at}",
+    "field.location.here": "使用我所在的位置",
+    "field.location.map": "在地图中打开",
+    "field.location.searching": "正在查找你的位置…",
+    "field.location.invalid": "请输入纬度和经度，例如 19.432608, -99.133209。",
+    "field.location.denied": "定位服务已关闭，或 VillApps 没有使用它的权限。请手动输入纬度和经度。",
+    "field.location.no_signal": "目前没有定位信号。请手动输入纬度和经度。",
+    "field.location.unavailable": "这台电脑无法把位置提供给 VillApps。请手动输入纬度和经度。"
+  },
+  "ru": {
+    "field.location.placeholder": "широта, долгота",
+    "field.location.accuracy": "Точность: ± {n} м",
+    "field.location.at": "Получено: {at}",
+    "field.location.here": "Использовать моё местоположение",
+    "field.location.map": "Открыть на карте",
+    "field.location.searching": "Определяем ваше местоположение…",
+    "field.location.invalid": "Введите широту и долготу, например 19.432608, -99.133209.",
+    "field.location.denied": "Служба определения местоположения выключена, или у VillApps нет разрешения её использовать. Введите широту и долготу вручную.",
+    "field.location.no_signal": "Сейчас нет сигнала для определения местоположения. Введите широту и долготу вручную.",
+    "field.location.unavailable": "Этот компьютер не может передать своё местоположение VillApps. Введите широту и долготу вручную."
+  },
+  "hi": {
+    "field.location.placeholder": "अक्षांश, देशांतर",
+    "field.location.accuracy": "सटीकता: ± {n} मी",
+    "field.location.at": "कब लिया गया: {at}",
+    "field.location.here": "जहाँ हूँ वह जगह इस्तेमाल करें",
+    "field.location.map": "मैप में खोलें",
+    "field.location.searching": "आपकी जगह खोजी जा रही है…",
+    "field.location.invalid": "अक्षांश और देशांतर लिखें, जैसे 19.432608, -99.133209।",
+    "field.location.denied": "लोकेशन सेवा बंद है या VillApps के पास उसे इस्तेमाल करने की अनुमति नहीं है। अक्षांश और देशांतर हाथ से लिखें।",
+    "field.location.no_signal": "अभी लोकेशन का सिग्नल नहीं है। अक्षांश और देशांतर हाथ से लिखें।",
+    "field.location.unavailable": "यह कंप्यूटर अपनी जगह VillApps को नहीं दे सकता। अक्षांश और देशांतर हाथ से लिखें।"
+  },
+  "ar": {
+    "field.location.placeholder": "خط العرض، خط الطول",
+    "field.location.accuracy": "الدقة: ± {n} م",
+    "field.location.at": "وقت الالتقاط: {at}",
+    "field.location.here": "استخدام موقعي الحالي",
+    "field.location.map": "فتح في الخريطة",
+    "field.location.searching": "جارٍ تحديد موقعك…",
+    "field.location.invalid": "يُرجى كتابة خط العرض وخط الطول، مثل 19.432608, -99.133209.",
+    "field.location.denied": "خدمة الموقع معطلة أو لا تملك VillApps صلاحية استخدامها. يُرجى كتابة خط العرض وخط الطول يدويًا.",
+    "field.location.no_signal": "لا توجد إشارة موقع الآن. يُرجى كتابة خط العرض وخط الطول يدويًا.",
+    "field.location.unavailable": "لا يستطيع هذا الكمبيوتر تزويد VillApps بموقعه. يُرجى كتابة خط العرض وخط الطول يدويًا."
+  }
+}

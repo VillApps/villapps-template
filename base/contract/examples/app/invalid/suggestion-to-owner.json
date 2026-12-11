@@ -1,0 +1,14 @@
+{
+  "kind": "app",
+  "id": "project_plan",
+  "title": "Plan del proyecto",
+  "language": "es",
+  "api_version": "1.0",
+  "suggested_grants": [
+    {
+      "group": "owner",
+      "atom": "app:project_plan",
+      "effect": "grant"
+    }
+  ]
+}

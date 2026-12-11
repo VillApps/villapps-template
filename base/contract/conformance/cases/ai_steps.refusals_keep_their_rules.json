@@ -1,0 +1,391 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "ai_steps.refusals_keep_their_rules",
+  "title": "An AI step that cannot answer fails with its rule and never with an invented value",
+  "description": "No AI chosen, a step not granted, an answer that never fits, the daily limit, and the owner-only settings.",
+  "requires": [
+    "ai-steps",
+    "test-ai-steps"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_ia",
+              "title": "Conformance AI steps",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/quejas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.quejas",
+              "title": "Complaints",
+              "table": "quejas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "privado",
+                  "label": "Private",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/ai-steps/clasificar.json",
+            "json": {
+              "kind": "ai-step",
+              "id": "app.clasificar",
+              "title": "Classify a complaint",
+              "instructions": "Classify the complaint as urgent or normal and give the reason.",
+              "input": [
+                {
+                  "name": "queja",
+                  "type": "record",
+                  "screen": "app.quejas",
+                  "required": true
+                }
+              ],
+              "output": {
+                "fields": {
+                  "nivel": {
+                    "type": "choice",
+                    "options": [
+                      "urgente",
+                      "normal"
+                    ]
+                  },
+                  "motivo": {
+                    "type": "text"
+                  }
+                }
+              },
+              "attempts": 2
+            }
+          },
+          {
+            "path": "app/ai-steps/resumir.json",
+            "json": {
+              "kind": "ai-step",
+              "id": "app.resumir",
+              "title": "Summarize",
+              "instructions": "Summarize the text.",
+              "input": [
+                {
+                  "name": "texto",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "output": {
+                "fields": {
+                  "resumen": {
+                    "type": "text"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_ia",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.quejas.privado",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "ai-step:app.resumir",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.quejas",
+            "id": 1,
+            "values": {
+              "texto": "The order arrived late",
+              "privado": "SECRET-IA-4417"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "no AI chosen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/ai-steps/settings",
+        "body": {
+          "client": null
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/client",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "then no step runs",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.clasificar/runs",
+        "body": {
+          "input": {
+            "queja": 1
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "ai_client_not_chosen"
+      }
+    },
+    {
+      "name": "install the fake AI with an answer that never fits",
+      "when": {
+        "audience": "test",
+        "method": "PUT",
+        "path": "/v1/test/ai-steps/fake",
+        "body": {
+          "answers": [
+            {
+              "output": {
+                "nivel": "high",
+                "motivo": "x"
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the owner chooses it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/ai-steps/settings",
+        "body": {
+          "client": "test-fake"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the AI cannot choose the AI",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/ai-steps/settings",
+        "body": {
+          "client": "test-fake"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot change the limits",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ia/ai-steps/settings",
+        "body": {
+          "daily_limit": 5
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a step that is not granted",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.resumir/runs",
+        "body": {
+          "input": {
+            "texto": "hello"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "ai-step:app.resumir"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an answer that never fits",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.clasificar/runs",
+        "body": {
+          "input": {
+            "queja": 1
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "ai_step_answer_invalid",
+        "absent": [
+          {
+            "pointer": "/output"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an input the step does not declare",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.clasificar/runs",
+        "body": {
+          "input": {
+            "queja": 1,
+            "other": 2
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "rule": "unknown_field"
+      }
+    },
+    {
+      "name": "a daily limit of 2",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ia/ai-steps/settings",
+        "body": {
+          "daily_limit": 2
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/daily_limit",
+            "equals": 2
+          },
+          {
+            "pointer": "/runs_last_24h",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a fitting answer",
+      "when": {
+        "audience": "test",
+        "method": "PUT",
+        "path": "/v1/test/ai-steps/fake",
+        "body": {
+          "answers": [
+            {
+              "output": {
+                "nivel": "urgente",
+                "motivo": "y"
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the second run reaches the AI",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.clasificar/runs",
+        "body": {
+          "input": {
+            "queja": 1
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/output/nivel",
+            "equals": "urgente"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the third is cut by the limit",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.clasificar/runs",
+        "body": {
+          "input": {
+            "queja": 1
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "ai_step_daily_limit"
+      }
+    }
+  ]
+}

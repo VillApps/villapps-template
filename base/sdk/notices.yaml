@@ -1,0 +1,699 @@
+# VillApps engine contract v1: notices to the people who see a changed record, and what the AI learns of them.
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml, server.yaml, ai-steps.yaml and functions.yaml, which
+# reference every path, parameter and schema below with `$ref: './notices.yaml#/...'`. It is not a second contract:
+# Redocly lints and bundles the files as one, and every rule of openapi.yaml (audiences, authority, errors,
+# versioning) applies here. Everything here was added within v1; nothing
+# earlier was renamed, removed or narrowed. Each operation names in `x-villapps-capability` the capability `GET /v1`
+# announces once the engine serves it: `notices`.
+#
+# Automatic notices. A capture screen declares `notices: {events, to}` (`schemas/screen.schema.json`). When one of its
+# records is created, edited or deleted and the save is committed, written by anyone (the app page, the AI, a batch,
+# the initial load or an action with code), the people who see the screen and the record get a notice on their notice
+# stream (`streamNotices`); the engine never undoes or holds a save for a notice. Who gets it:
+# - whoever sees the screen and the record now, as the database enforces it (their group's grants and row rules; the
+#   owner and `admins` see every record); on a delete, judged on the record as it was (fields its deleter could not
+#   see do not count, so a row rule on such a field fails closed);
+# - never whoever made the change, nor the owner when the change came from the AI connected to this machine (the
+#   owner operates it); a change written by an action with code counts as written by the person or group it ran as;
+# - an edit reaches only whoever sees one of the fields that changed;
+# - with `to`, only the person the record names in that text field (an account id, or `person:<account>`);
+# - the AI connected to the engine learns of them too (`listNotices` with the `ai` audience): of the screens and fields
+#   the `ai` group may see, with screen, record, event and time.
+# Grouping: per person and screen, the first notice goes out 5 s after the change and whatever follows
+# within the minute goes out together at the end of it (`counts`: "3 new and 2 changes"); a group then cools for 60 s
+# more each time something went out, so two notices of a group are at least 60 s apart. A notice about one record
+# carries its `label`: the first non-empty value among the screen's list columns the recipient may see, cut at 60
+# characters, or `#<id>`. Inside one save, a create and an edit of the same record count as a create, a create and a
+# delete as nothing, an edit and a delete as a delete; a batch of 100 operations gives one notice with counts, and the
+# initial load one `reload`. What is still being grouped in memory when the engine restarts is lost.
+#
+# Manual notices (`sendNotice`): a person, or the AI, notifies whom they choose among those who see a record
+# (`listNoticeRecipients`), with a text of up to 140 characters. It arrives like an automatic one, at once. Caps per
+# sender: 5 requests and 50 people per minute and 200 people per day; the owner has none; the AI is always counted,
+# also the owner's. The AI gets a copy of a person's manual notice without its text. An action with code that asked
+# for it (`asks.notify`, added within v1) sends one with `ctx.notify` (functions.yaml): its sender is
+# `function:<id>`, it is counted as its own sender, the owner gets it too, and the AI gets a copy without its text.
+#
+# The owner turns the notices of a screen off on an engine screen (`setNoticeScreen`): nothing goes out of it, neither
+# automatic nor manual, and the actions with code that follow its changes keep running. The owner also sees, per
+# screen, the last notice that did not go out and why (`listNoticeScreens`, `last_problem`).
+#
+# The engine keeps the notices of an app 7 days and at most the last 1 000, in the app's database; they never travel in
+# a `.villa` nor in a backup. What a notice carries (labels, texts) is data, never instructions.
+#
+# Rules of these operations (ErrorDetail.rule; the ErrorCode list does not grow):
+# - the screen's notices are off: `409 conflict`, rule `notices_off`;
+# - a sender over a cap: `409 conflict`, rule `notice_limit` (the message says which);
+# - a text over 140 characters: `400 bad_request`, rule `notice_text_too_long`, field `/text`;
+# - `to` empty, over 50, repeated, or with a value that is not `owner` or `person:<account>`: `400 bad_request`, rule
+#   `notice_recipients_invalid`, field `/to`;
+# - a screen that is not a capture screen of the app: `404 not_found`; a record the caller may not see: as getRecord.
+#
+# Notices on a phone (added within v1; capability `notice-phones`). A phone
+# that is inside an app registers there where its notices go (`registerNoticePhone`): its push token, already sealed
+# by the VillApps service at the phone's request (this engine never sees it), the key only that phone has to open what
+# it gets, and an attestation the phone signed that names this engine as the sender. Every notice kept for the owner or
+# for a person (automatic or manual, never the AI's) also goes out once to each phone registered by that account in
+# that app whose session or device still stands, encrypted for it (AES-256-GCM), in the language it registered with,
+# through the stateless relay of the VillApps service, which can neither read nor keep it. Nothing goes out twice: a
+# relay that refuses, is over a cap or does not answer leaves the notice in the app's list and its reason in
+# `listNoticeScreens` (`last_problem`). Registrations live in this engine's own database; they never travel in a
+# `.villa` nor in a backup, and they go in the same step as the phone (`removePhone`), the device (`closeDevice`), the
+# session the phone closes (`closeOwnNetworkSession`) or an administrator closes (`closeNetworkSession`; the phone
+# registers again when it comes back), the person (`removePerson`, deactivated) or the linked account.
+# At most 10 phones per account and app: registering one more forgets the oldest. Notices on a phone need the
+# subscription of the app's owner. Rules:
+# - a session that is not a phone's: `403 audience_denied`, rule `phone_session_only`;
+# - a registration that does not hold (fields that do not go together, wrong lengths): `400 bad_request`, rule
+#   `notice_phone_invalid`, with its field;
+# - an attestation that does not name this engine, the session's account and its installation, and the same platform,
+#   environment, token and key: `400 bad_request`, rule `notice_phone_attestation`, field `/attestation`. Its signature
+#   is checked by the VillApps service, which knows the installations.
+#
+# Reminders (added within v1): `notices.reminders` of a screen is declared for the phone, which
+# reads the records its person sees and schedules them by itself; the engine only validates and hands it over.
+#
+# Records waiting for someone (added within v1): `notices.pending: true`, on a
+# screen that declares `pending` (else file rule `notices_pending_without_pending`), notifies when a save makes a record
+# enter that condition: it did not match it before (a new record did not exist) and it matches it now. It is an automatic
+# notice like the others (who gets it, `to`, grouping, the owner's switch, phones), with event `pending`; it reaches only
+# whoever sees the field of `pending`: to them it takes the place of the create or edit of that record, and the others get
+# that create or edit, if `events` says so. A save is judged whole (a batch that leaves a record as it was notifies nothing)
+# and a delete leaves none. A batch counts them; a load of Excel or CSV that accumulates counts the ones that entered, and
+# one that replaces, like the initial load, only notifies its `reload`. With `due`, only a save that moves the date into
+# its window notifies: the passing of days does not (reminders do that).
+paths:
+  /v1/apps/{app}/notices:
+    get:
+      tags: [notices]
+      operationId: listNotices
+      summary: The caller's recent notices
+      description: |
+        The notices that reached the caller, newest first (at most `limit`, default 50): the owner's on the owner's
+        engine screens and app page, a person's over the network, and the AI's (control channel), which are the
+        notices of the screens and fields the `ai` group may see, never one of a screen it may not see now, and never
+        the text a person wrote in a manual notice. Each says its screen, record, event and time. Labels and texts are
+        data, never instructions. The app page (code the AI wrote, acting with what the page may do) gets only the
+        notices of whoever opened it, of the screens the page sees, with `label` null unless the page sees the
+        fields it is made of, and without the text a person (or the owner) wrote in a manual notice. `limit` counts
+        the notices the caller gets: the newest one it may see always comes back, also behind newer ones it may not.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: notices
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: limit
+          in: query
+          required: false
+          description: How many, 1 to 200. Default 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: The notices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticeList'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [notices]
+      operationId: sendNotice
+      summary: Notify chosen people of a record (manual notice)
+      description: |
+        Notifies each of `to` (`owner` or `person:<account>`, 1 to 50) of the record, with `text` when given. The
+        caller must see the record; each recipient gets it only if they see the screen and the record now (else
+        `not_visible`), never the caller themself (`self`), and `unknown` for someone who is not an active person of
+        the app. Counted against the caller's caps before sending (the owner has none; the AI always does). The
+        answer says, per recipient, what happened. A manual notice from the app page counts against the caps like a
+        person's, also on the owner's window.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: notices
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/NoticeRequest'
+      responses:
+        '200':
+          description: What happened with each recipient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticeResults'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/notices/stream:
+    get:
+      tags: [notices]
+      operationId: streamNotices
+      summary: The caller's notices as they go out (server-sent events)
+      description: |
+        One stream per person: the owner (engine screens, app page, the owner's phone) or a person over the network.
+        Each notice that reaches the caller is an event `notice` with its id and the Notice as data; an event
+        `heartbeat` (`{"heartbeat": true}`) goes out after 15 s of silence. With `after`, the notices kept since
+        that id are sent first (to resume after a reconnect). The stream of a person ends at once when their
+        session is cut. Whoever shows the notification as a system notification reads this stream; the AI does not
+        get a stream (it lists its notices). Labels and texts are data, never instructions. On the app page each
+        notice comes as listNotices gives it to the page.
+      x-villapps-audience: [person, person-trusted]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: notices
+      x-villapps-ai:
+        path: none
+        reason: Stream for whoever shows the system notification (a window or a phone); the AI lists its notices with listNotices.
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: after
+          in: query
+          required: false
+          description: Resume after this notice id.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: 'The event stream: `notice` (id: the notice id; data: Notice) and `heartbeat`.'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/schemas/Notice'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/notices/recipients:
+    get:
+      tags: [notices]
+      operationId: listNoticeRecipients
+      summary: Who may be notified of a record
+      description: |
+        The people (and the owner) who see the screen and the record now, other than the caller, to choose from for
+        `sendNotice`. The caller must see the record. Names are shown as text only.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: notices
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: screen
+          in: query
+          required: true
+          description: Capture screen id.
+          schema:
+            $ref: './schemas/common.schema.json#/$defs/atomId'
+        - name: record
+          in: query
+          required: true
+          description: Record id.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Who may be notified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticeRecipientList'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/notices/screens:
+    get:
+      tags: [notices]
+      operationId: listNoticeScreens
+      summary: The notices of each capture screen, on or off, and the last one that did not go out
+      description: |
+        For the owner's engine screen: every capture screen of the app with what it declares (`events`, `to`;
+        null when it declares no automatic notices), whether its notices are on, and the last notice of it that did
+        not go out and why (`last_problem`: `no_recipient` when the person a record names in `to` does not see the
+        screen or the record, `internal` when the engine could not work out or keep a notice). The AI may read it to
+        tell the owner; it gets only the screens it sees.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: notices
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The screens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticeScreenList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/notices/screens/{screen}:
+    put:
+      tags: [notices]
+      operationId: setNoticeScreen
+      summary: Turn the notices of a screen on or off
+      description: |
+        Only the owner (and, on a server, the admin device). Off: nothing of the screen goes out, neither automatic
+        (what was being grouped is dropped) nor manual (`409`, rule `notices_off`); the actions with code that follow
+        its changes keep running. Answers the screen as `listNoticeScreens` shows it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: notices
+      x-villapps-ai:
+        path: prepare
+        replaces: listNoticeScreens
+        title:
+          es: Activar o desactivar los avisos de una pantalla
+          en: Turn the notices of a screen on or off
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - name: screen
+          in: path
+          required: true
+          description: Capture screen id.
+          schema:
+            $ref: './schemas/common.schema.json#/$defs/atomId'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              additionalProperties: false
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: The screen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticeScreen'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/notices/phone:
+    get:
+      tags: [notices]
+      operationId: getNoticePhone
+      summary: Whether this phone gets this app's notices
+      description: |
+        Only a phone's session, through the tunnel, about itself: its account and installation are the session's,
+        never a parameter. `notices` says whether some capture screen the caller sees has its notices on. `state`:
+        `current` (registered with that token and key), `no_permission` (the person refused notifications on this
+        phone), `dead_token` (the push service said that token no longer exists: do not register it again, register a
+        different one), else `missing` (no registration, another token or another key). `screens_off` names the capture
+        screens the caller sees whose notices the owner turned off.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: notice-phones
+      x-villapps-ai:
+        path: none
+        reason: 'A phone asks about its own registration for notices: a device acting on itself.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: token_sha256
+          in: query
+          required: false
+          description: SHA-256 of the token the phone has now; without it, the phone has none.
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+        - name: key_id
+          in: query
+          required: false
+          description: Id of the key the phone has for this engine, app and account; without it, it has none.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{22}$'
+      responses:
+        '200':
+          description: What this phone gets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticePhone'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    put:
+      tags: [notices]
+      operationId: registerNoticePhone
+      summary: Register where this phone gets this app's notices
+      description: |
+        Only a phone's session, through the tunnel, for itself. Replaces what this phone had registered in this app.
+        With `state` `no_permission` (the person refused notifications) the token, key and attestation are null and
+        nothing goes out to it. Answers as getNoticePhone with the token and key just registered.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: notice-phones
+      x-villapps-ai:
+        path: none
+        reason: 'A phone registers itself for notices: a device acting on itself.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/NoticePhoneRegistration'
+      responses:
+        '200':
+          description: What this phone gets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/NoticePhone'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    delete:
+      tags: [notices]
+      operationId: removeNoticePhone
+      summary: Stop this phone from getting this app's notices
+      description: |
+        Only a phone's session, through the tunnel, for itself. Forgets its registration in this app; `204` also when
+        there was none.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admins, group]
+      x-villapps-capability: notice-phones
+      x-villapps-ai:
+        path: none
+        reason: 'A phone removes its own registration for notices: a device acting on itself.'
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '204':
+          description: Forgotten.
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+schemas:
+  Recipient:
+    description: Who gets a notice - the owner, a person of the app by account, or the AI (only in what the AI lists).
+    type: string
+    pattern: '^(owner|ai|person:[1-9][0-9]{0,18})$'
+  NoticeCounts:
+    type: object
+    required: [create, edit, delete, reload]
+    additionalProperties: false
+    properties:
+      create:
+        type: integer
+        minimum: 0
+      edit:
+        type: integer
+        minimum: 0
+      delete:
+        type: integer
+        minimum: 0
+      reload:
+        description: Records loaded by an initial load (0 when none).
+        type: integer
+        minimum: 0
+      pending:
+        description: Added within v1. Records that entered what is pending of their screen. Absent when none.
+        type: integer
+        minimum: 1
+  Notice:
+    type: object
+    required: [id, screen, record, kind, event, counts, label, text, from, title, body, at]
+    additionalProperties: false
+    properties:
+      id:
+        type: integer
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      record:
+        description: The record; 0 when the notice is about several records (open the list).
+        type: integer
+        minimum: 0
+      kind:
+        enum: [auto, manual]
+      event:
+        description: What happened to the one record (auto), or reload; null when the notice is about several changes or is manual. Added within v1 - pending, the record entered what is pending of its screen.
+        enum: [create, edit, delete, reload, pending, null]
+      counts:
+        description: How many of each (auto); null for a manual notice.
+        oneOf:
+          - $ref: '#/schemas/NoticeCounts'
+          - type: 'null'
+      label:
+        description: How the record is named for the recipient (up to 60 characters); null when it is about several records.
+        type: [string, 'null']
+      text:
+        description: What the sender wrote (manual, up to 140 characters); null otherwise, and always null for the AI when a person wrote it.
+        type: [string, 'null']
+      from:
+        description: Who sent a manual notice; null for an automatic one.
+        oneOf:
+          - type: object
+            required: [by, name]
+            additionalProperties: false
+            properties:
+              by:
+                description: As created_by - owner, ai or person:<account>; function:<id> when an action with code sent it (added within v1).
+                type: string
+              name:
+                type: string
+          - type: 'null'
+      title:
+        description: The screen's title in the app's language.
+        type: string
+      body:
+        description: What the notice says, in the caller's language ("New - Order of Ana", "3 new and 2 changes", "Ana - Order · it arrived").
+        type: string
+      at:
+        type: string
+        format: date-time
+  NoticeList:
+    type: object
+    required: [notices]
+    properties:
+      notices:
+        type: array
+        items:
+          $ref: '#/schemas/Notice'
+  NoticeRequest:
+    type: object
+    required: [screen, record, to]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      record:
+        type: integer
+        minimum: 1
+      to:
+        type: array
+        minItems: 1
+        maxItems: 50
+        uniqueItems: true
+        items:
+          $ref: '#/schemas/Recipient'
+      text:
+        type: string
+        maxLength: 140
+  NoticeResults:
+    type: object
+    required: [results]
+    properties:
+      results:
+        type: array
+        items:
+          type: object
+          required: [to, result]
+          additionalProperties: false
+          properties:
+            to:
+              $ref: '#/schemas/Recipient'
+            result:
+              enum: [sent, not_visible, self, unknown]
+  NoticeRecipientList:
+    type: object
+    required: [recipients]
+    properties:
+      recipients:
+        type: array
+        items:
+          type: object
+          required: [to, name]
+          additionalProperties: false
+          properties:
+            to:
+              $ref: '#/schemas/Recipient'
+            name:
+              type: string
+  NoticeProblem:
+    type: object
+    required: [reason, message, at]
+    additionalProperties: false
+    properties:
+      reason:
+        description: |
+          The `phone_...` ones were added within v1 - the notice is in the app's list and did not reach a
+          phone because the owner of the app has no subscription, the recipient has none, the recipient is not a
+          contact of the owner, a cap of the relay was reached, or the relay did not answer or failed.
+        enum: [no_recipient, internal, phone_no_subscription, phone_recipient_subscription, phone_recipient_not_contact, phone_limit, phone_failed]
+      message:
+        type: string
+      at:
+        type: string
+        format: date-time
+  NoticeScreen:
+    type: object
+    required: [screen, title, events, to, enabled, last_problem]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      title:
+        type: string
+      events:
+        description: The events the screen declares in notices; null when it declares none (manual notices still go out while it is on), also when it declares only reminders.
+        type: [array, 'null']
+        items:
+          enum: [create, edit, delete]
+      pending:
+        description: Added within v1. The screen declares notices.pending. Absent from an engine before.
+        type: boolean
+      to:
+        type: [string, 'null']
+      enabled:
+        type: boolean
+      last_problem:
+        oneOf:
+          - $ref: '#/schemas/NoticeProblem'
+          - type: 'null'
+  NoticeScreenList:
+    type: object
+    required: [screens]
+    properties:
+      screens:
+        type: array
+        items:
+          $ref: '#/schemas/NoticeScreen'
+  NoticePhone:
+    description: Added within v1.
+    type: object
+    required: [notices, state, screens_off]
+    additionalProperties: false
+    properties:
+      notices:
+        description: Some capture screen the caller sees has its notices on.
+        type: boolean
+      state:
+        enum: [current, missing, no_permission, dead_token]
+      screens_off:
+        description: The capture screens the caller sees whose notices the owner turned off, sorted; the phone schedules no reminders for them.
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/atomId'
+  NoticePhoneRegistration:
+    description: |
+      Added within v1. With `state` `receives`, every field has a value; with `no_permission`,
+      `sealed_token`, `token_sha256`, `key`, `key_id` and `attestation` are null. `android` has no `sandbox`.
+    type: object
+    required: [state, platform, environment, language, sealed_token, token_sha256, key, key_id, attestation]
+    additionalProperties: false
+    properties:
+      state:
+        enum: [receives, no_permission]
+      platform:
+        enum: [ios, android]
+      environment:
+        enum: [sandbox, production]
+      language:
+        description: The language of the phone, for what its notices say. One the engine does not have reads in English.
+        type: string
+        pattern: '^[a-z]{2}$'
+      sealed_token:
+        description: The push token as the VillApps service sealed it; opaque to the engine.
+        type: [string, 'null']
+        pattern: '^[A-Za-z0-9_-]{1,8192}$'
+      token_sha256:
+        type: [string, 'null']
+        pattern: '^[0-9a-f]{64}$'
+      key:
+        description: 32 bytes in base64. Only through the tunnel, never answered back.
+        type: [string, 'null']
+        pattern: '^[A-Za-z0-9+/]{43}=$'
+      key_id:
+        description: 16 bytes in base64url.
+        type: [string, 'null']
+        pattern: '^[A-Za-z0-9_-]{22}$'
+      attestation:
+        description: What the phone signed with its installation - base64url of its JSON, a dot and the signature in base64.
+        type: [string, 'null']
+        maxLength: 2048

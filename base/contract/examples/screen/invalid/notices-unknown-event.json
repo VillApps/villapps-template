@@ -1,0 +1,9 @@
+{
+  "kind": "screen",
+  "id": "app.pedidos",
+  "title": "Pedidos",
+  "table": "pedidos",
+  "fields": [{ "name": "cliente", "label": "Cliente", "type": "text" }],
+  "list": { "columns": ["cliente"] },
+  "notices": { "events": ["reload"] }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "villapps-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "This app's own libraries. The base is not edited: whatever the app needs is installed here.",
+  "type": "module",
+  "dependencies": {
+    "@villapps/base": "*"
+  }
+}

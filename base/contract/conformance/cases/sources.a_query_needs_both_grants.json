@@ -1,0 +1,362 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "sources.a_query_needs_both_grants",
+  "title": "A query with a source needs the query and the source granted",
+  "description": "runQuery and the snapshot ask for both grants before anything is connected; the refusal names the atom that is missing. With both, the answer is that the source waits to be connected.",
+  "requires": [
+    "sources",
+    "read",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_s2",
+              "title": "Conf conf_s2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/sources/contabilidad/source.json",
+            "json": {
+              "kind": "source",
+              "id": "app.contabilidad",
+              "title": "Accounting",
+              "type": "postgres",
+              "host": "127.0.0.1",
+              "port": 1,
+              "database": "erp",
+              "user": "reader",
+              "auth": {
+                "method": "password"
+              }
+            }
+          },
+          {
+            "path": "app/queries/propia.json",
+            "json": {
+              "kind": "query",
+              "id": "app.propia",
+              "title": "Own",
+              "sql": "SELECT texto FROM notas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/facturas.json",
+            "json": {
+              "kind": "query",
+              "id": "app.facturas",
+              "title": "Invoices",
+              "source": "app.contabilidad",
+              "sql": "SELECT id FROM facturas"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_s2",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "consulta",
+            "label": "consulta",
+            "grants": [
+              {
+                "group": "consulta",
+                "atom": "query:app.facturas",
+                "effect": "grant"
+              },
+              {
+                "group": "consulta",
+                "atom": "query:app.propia",
+                "effect": "grant"
+              }
+            ]
+          },
+          {
+            "id": "fuente",
+            "label": "fuente",
+            "grants": [
+              {
+                "group": "fuente",
+                "atom": "source:app.contabilidad",
+                "effect": "grant"
+              }
+            ]
+          },
+          {
+            "id": "ambas",
+            "label": "ambas",
+            "grants": [
+              {
+                "group": "ambas",
+                "atom": "query:app.facturas",
+                "effect": "grant"
+              },
+              {
+                "group": "ambas",
+                "atom": "source:app.contabilidad",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "101",
+            "email": "ana@example.com",
+            "name": "Ana",
+            "group": "consulta"
+          },
+          {
+            "account": "102",
+            "email": "beto@example.com",
+            "name": "Beto",
+            "group": "fuente"
+          },
+          {
+            "account": "103",
+            "email": "ceci@example.com",
+            "name": "Ceci",
+            "group": "ambas"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the owner's page: not connected yet",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/queries/app.facturas/run",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "atom_unavailable",
+        "rule": "source_pending_connection",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "source:app.contabilidad"
+          }
+        ]
+      }
+    },
+    {
+      "name": "only the query: the source is missing",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/queries/app.facturas/run",
+        "body": {},
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "source:app.contabilidad"
+          }
+        ]
+      }
+    },
+    {
+      "name": "only the source: the query is missing",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/queries/app.facturas/run",
+        "body": {},
+        "as": {
+          "account": "102"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "query:app.facturas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "both: the same answer as the owner",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/queries/app.facturas/run",
+        "body": {},
+        "as": {
+          "account": "103"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "atom_unavailable",
+        "rule": "source_pending_connection",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "source:app.contabilidad"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a snapshot asks for both too, and says which query",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/read",
+        "body": {
+          "queries": [
+            {
+              "id": "app.propia"
+            },
+            {
+              "id": "app.facturas"
+            }
+          ]
+        },
+        "as": {
+          "account": "101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "source:app.contabilidad"
+          },
+          {
+            "pointer": "/error/details/0/index",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a snapshot with a source not connected fails and says which query",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/read",
+        "body": {
+          "queries": [
+            {
+              "id": "app.propia"
+            },
+            {
+              "id": "app.facturas"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "atom_unavailable",
+        "rule": "source_pending_connection",
+        "present": [
+          {
+            "pointer": "/error/details/0/index",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "without it, the app's own query reads",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s2/read",
+        "body": {
+          "queries": [
+            {
+              "id": "app.propia"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/results/0/rows",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the list says that the AI has it",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_s2/sources"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/sources/0/granted",
+            "equals": true
+          }
+        ]
+      }
+    }
+  ]
+}

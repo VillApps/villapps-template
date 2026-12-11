@@ -1,0 +1,762 @@
+# VillApps engine contract v1: AI steps (an AI embedded in an algorithm).
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml and server.yaml, which reference every path,
+# parameter and schema below with `$ref: './ai-steps.yaml#/...'`. It is not a second contract: Redocly lints and
+# bundles the files as one, and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here.
+# Everything here was added within v1; nothing earlier was
+# renamed, removed or narrowed.
+#
+# An AI step is an atom (`schemas/ai-step.schema.json`, `app/ai-steps/<name>.json`, reference `ai-step:<id>`): one
+# step of a process that the owner's own AI resolves instead of fixed code. The app (its page, a process on the
+# control channel) runs it with `runAiStep` and waits for the value with the declared shape, or an error with its
+# rule. The engine calls the AI program the owner chose for this machine (`setAiStepSettings`) without a window:
+# without tools, without the app's connector, in a new empty folder that is removed afterwards, with the input inside
+# `<data>…</data>` (data, never orders) and with a time limit. It never passes a model (the AI's own default is used),
+# never signs in and keeps no key: how the AI program reaches its account is the owner's business on that machine and
+# for that system user (in server mode, the service's own user). VillApps neither chooses, configures nor charges a
+# model.
+#
+# Added within v1: the rule a step decides with (`criterion`). The atom may declare one (title, help and the
+# factory text) and the owner may write his own for any step, also one that declares none (`setAiStepCriterion`); his
+# prevails over the factory one, and the rule in force prevails over `instructions` wherever they differ. It is sent
+# after the instructions, outside `<data>`, and the answer still has to fit the step's shape. It is the owner's, not the
+# app's: it lives in the app's database, no edit of the folder changes it (a step renamed with `aliases` keeps it, and a step that later takes the old id does not get it), it can
+# be changed with the app in production, and it travels in a `.villa` and in a backup (`ai_criteria` in
+# `state/owner.json`, villa.yaml). Only the owner and his admin device list and change it; the AI, the page and the people
+# of the app (admins too) cannot use these operations. Changing it is a write for the license (license.yaml). Each change
+# is an administration entry `ai_criterion_set` of the audit log, `screen` and `record` null, with `@text` (the owner's
+# text, null when he has none) in `before` and `@step` and `@text` in `after`; setting what there already is writes
+# nothing. Like every administration entry, the owner and admins read it on engine screens, so admins do see the texts
+# there. It is part of the app: whoever may export the whole app (also an AI with the whole app granted, `exportVilla`)
+# carries it in the file, so the rule is not lost when the app moves.
+#
+# Each operation names in `x-villapps-capability` the capability `GET /v1` announces once the engine serves it:
+# `ai-steps` and, in test mode only, `test-ai-steps` (a fake AI with fixed answers for tests and conformance cases).
+#
+# Rules of these operations (all listed in ErrorDetail.rule; the ErrorCode list does not grow):
+# - not granted: `403 permission_denied`, rule `denied`, the detail's atom is `ai-step:<id>` (as for queries);
+# - input: `400 bad_request`, rules `param_missing`, `param_type` and `unknown_field` (the parameter in `field`); a
+#   record input is read with the caller's grants, so a screen the caller may not view is `403 permission_denied`
+#   (rule `denied`) and a record the caller cannot see is `404 not_found`;
+# - no AI chosen for steps on this engine: `409 conflict`, rule `ai_client_not_chosen`;
+# - the chosen AI program is not on this machine (for the engine's system user): `409 conflict`, rule
+#   `ai_client_not_installed`;
+# - the AI program answered that it has no session or no valid credential: `409 conflict`, rule
+#   `ai_client_not_signed_in`;
+# - the AI program failed in another way (exit code, output it does not document): `409 conflict`, rule
+#   `ai_client_failed`;
+# - the step needs files and the chosen AI does not accept them (reserved until file inputs exist): `409 conflict`,
+#   rule `ai_client_no_files`;
+# - the step's time limit passed (every attempt included): `504 query_timeout`, rule `ai_step_timeout`;
+# - no answer fitted the output after the step's attempts: `422 validation_failed`, rule `ai_step_answer_invalid`,
+#   with `field` the JSON Pointer of the last mistake inside the answer and its message;
+# - the app's daily limit was reached (runs in the last 24 hours): `409 conflict`, rule `ai_step_daily_limit`;
+# - every slot of the app was busy for as long as the step's time limit: `409 conflict`, rule `ai_step_busy`;
+# - `context.process` longer than 80 characters or `context.record` longer than 200: `400 bad_request`, rule
+#   `max_length`, with `field` `/context/process` or `/context/record` (not a run);
+# - a run the engine could not finish because it stopped or crashed midway is closed when the engine starts again
+#   as `failed`, rule `ai_step_interrupted`, with its audit entry; it is never an API answer (the caller that
+#   waited for it already lost its connection);
+# - owner settings: an unknown AI id, or one that does not serve steps: `400 bad_request`, rule `ai_client_unknown`;
+#   a limit out of range: `400 bad_request`, rules `min` or `max` with the setting in `field`;
+# - the owner's rule (added within v1): empty or only white space, or longer than 4000 characters: `400
+#   bad_request`, rules `min_length` or `max_length`, and `type` when it is neither a text nor null, with `field`
+#   `criterion`; a step that does not exist or whose file never was valid is refused as in a run.
+paths:
+  /v1/apps/{app}/ai-steps/{step}/runs:
+    post:
+      tags: [ai-steps]
+      operationId: runAiStep
+      summary: Run an AI step and wait for its answer
+      description: |
+        Runs the AI step `{step}` with `input` and waits for the answer: a value with the step's declared output
+        shape (`schemas/ai-step.schema.json`, `output`), never an invented one. The caller needs the grant
+        `ai-step:<id>` (the app page and the control channel with the `ai` group's grants; a guest's page with its
+        group's grants cut by the `ai` group's). Only what the caller may read reaches the AI: a `record` input is
+        the id of a record of its screen, which the engine reads itself with the caller's grants and sends without
+        the denied fields.
+
+        The engine calls the AI program chosen for steps on this machine (`setAiStepSettings`) without a window,
+        without tools, without the app's connector and in a new empty folder, with the step's instructions, the
+        rule in force when there is one (added within v1: the owner's, else the factory one, read when the run
+        starts; `setAiStepCriterion`), the input inside `<data>…</data>` and the JSON Schema it derives from `output`. An answer that does not fit is
+        asked again with the mistake, up to the step's `attempts`; the step's `timeout_seconds` (default 60, at most
+        120) bounds the whole run. At most `concurrency` runs of an app go at a time (default 2); a run that finds
+        every slot busy waits up to its time limit, then fails (rule `ai_step_busy`); the wait is part of its time
+        limit (the AI gets what is left). A run goes on to its end even if its caller goes away: it is always kept
+        with how it ended and written to the log. At most `daily_limit` runs of an app in the last 24 hours (default 200) reach the AI; the next
+        one fails (rule `ai_step_daily_limit`); refused and denied runs do not count.
+
+        Every run (answered, failed or denied) is kept by the engine for 90 days after it ended (added within v1: the
+        engine's own copy is then deleted, when it starts and once a day; the log entry stays) and written to the app's audit log (action
+        `ai_step`, `AuditEntry.after` with `@step`, `@run`, `@status`, `@rule`, `@client`, `@client_version`,
+        `@criterion` (added within v1: which rule the run had, `owner` or `default`; null when the step had none or
+        the run did not reach the AI; never its text), `@process`, `@record`, `@input`, `@input_records`, `@output`, `@answer_rejected`, `@attempts`, `@duration_ms`; `@answer_rejected` is the last answer that did not fit, set only for `ai_step_answer_invalid`); a malformed request (rules
+        `param_missing`, `param_type`, `unknown_field`, an unknown step) is not a run. `context` only names, for the
+        log, the process and the record the step runs for; it is not sent to the AI. The log entry is read by every
+        reader not narrower than the `ai` group (engine screens, the control channel, the owner's and an admin's app
+        page) for the steps it is granted, and every denied run; a guest's app page narrower than `ai` (also one whose group has any row rule) does not get it (listAudit).
+      x-villapps-audience: [person, ai, test]
+      x-villapps-authority: [ai, group]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Step'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AiStepRunRequest'
+      responses:
+        '200':
+          description: The answer, with the declared shape.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiStepRun'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/responses/AiStepConflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '504':
+          $ref: '#/responses/AiStepTimeout'
+  /v1/ai-steps/settings:
+    get:
+      tags: [ai-steps]
+      operationId: getAiStepSettings
+      summary: Which AI resolves the steps of every app on this engine
+      description: The AI chosen by the owner for this engine (null when none is chosen, and then no step runs) and how it was found when it was last checked. Engine screens only.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiStepSettings'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    put:
+      tags: [ai-steps]
+      operationId: setAiStepSettings
+      summary: Choose the AI that resolves the steps (or none)
+      description: |
+        Chooses one AI of `listAiStepClients` for every app of this engine, or none (`client: null`, and then no step
+        runs). Choosing checks it at once on this machine (installed, its version, and whether it has a session, by
+        the way its recipe documents), and the answer says what it found; an AI that is not ready can still be chosen
+        (the owner may sign it in afterwards), and its runs fail with their rule until it is. An id the engine does not
+        know, or one that does not serve steps, is `400 bad_request` (rule `ai_client_unknown`). Engine screens only.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        replaces: getAiStepSettings
+        title:
+          es: "Elegir la IA que resuelve los pasos con IA"
+          en: "Choose the AI that resolves the AI steps"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client]
+              additionalProperties: false
+              properties:
+                client:
+                  description: An id of listAiStepClients, or null for none.
+                  oneOf:
+                    - $ref: '#/schemas/AiClientId'
+                    - type: 'null'
+      responses:
+        '200':
+          description: The setting, with the chosen AI as it was found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiStepSettings'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/ai-steps/clients:
+    get:
+      tags: [ai-steps]
+      operationId: listAiStepClients
+      summary: The AIs that can resolve steps, as found on this machine
+      description: |
+        One entry per AI whose recipe the engine carries and whose recipe leaves it unable to write or execute: an AI
+        without a documented call without a window, or without a way to take its tools away, is not listed. For each:
+        whether its program is on this machine for the engine's user (`installed`, looked up without running it),
+        whether the engine has run it (`exercised`: its recipe was tried for real; the others follow their
+        documentation only), whether it accepts files and whether it is the chosen one. Only the chosen AI is checked
+        by running it (`version`, `ready`, `cause`); the others say null. Added within v1: an AI serves
+        steps only when its recipe passes the instruction on the standard input and was exercised; every other AI the
+        engine knows comes apart in `unavailable`, with the reason it does not serve steps in the caller's language
+        (choosing it is `ai_client_unknown`). Engine screens only.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The AIs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiStepClients'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/apps/{app}/ai-steps/settings:
+    get:
+      tags: [ai-steps]
+      operationId: getAppAiStepSettings
+      summary: The limits of an app's AI steps
+      description: How many runs of this app may reach the AI in 24 hours and at a time, and how many did in the last 24 hours. Engine screens only.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppAiStepSettings'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    put:
+      tags: [ai-steps]
+      operationId: setAppAiStepSettings
+      summary: Change the limits of an app's AI steps
+      description: Changes what it names and keeps the rest. A value out of range is `400 bad_request` (rule `min` or `max`, the setting in `field`). Applies to the next run. Engine screens only.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        replaces: getAppAiStepSettings
+        title:
+          es: "Cambiar los límites de los pasos con IA de una app"
+          en: "Change the limits of an app's AI steps"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                daily_limit:
+                  $ref: '#/schemas/DailyLimit'
+                concurrency:
+                  $ref: '#/schemas/Concurrency'
+      responses:
+        '200':
+          description: The limits now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppAiStepSettings'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/ai-steps:
+    get:
+      tags: [ai-steps]
+      operationId: listAiSteps
+      summary: The AI steps of an app and the rule each one decides with
+      description: |
+        Added within v1. One entry per step the app declares, with what it does, the whole instruction the AI
+        receives and the rule in force. Titles, descriptions and the help of the rule come in the caller's language.
+        Engine screens only, on this machine or, for a server's app, from "My servers" (`forwardServerAppGet`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The steps, by id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiStepList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/ai-steps/{step}/criterion:
+    put:
+      tags: [ai-steps]
+      operationId: setAiStepCriterion
+      summary: Write the owner's rule for an AI step, or go back to the factory one
+      description: |
+        Added within v1. `criterion` is the owner's rule, kept trimmed, with plain line breaks and with any other
+        control character but the tab as a space; null takes his away and the factory rule (if the step declares one)
+        is in force again. It rules from the next run. Any step admits one, also a step that declares none. Audited
+        (`ai_criterion_set`) in the same transaction; the same text again changes and writes nothing. It is
+        kept with the step's id of today, instead of what was kept under an earlier name. Engine screens only, on
+        this machine or, for a server's app, from "My servers" (`forwardServerAppPut`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: ai-steps
+      x-villapps-ai:
+        path: prepare
+        replaces: listAiSteps
+        title:
+          es: "Escribir la regla de un paso con IA"
+          en: "Write the rule of an AI step"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Step'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criterion]
+              additionalProperties: false
+              properties:
+                criterion:
+                  oneOf:
+                    - $ref: '#/schemas/AiCriterionText'
+                    - type: 'null'
+      responses:
+        '200':
+          description: The step now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiStepEntry'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/responses/AiStepUnavailable'
+  /v1/test/ai-steps/fake:
+    get:
+      tags: [test]
+      operationId: getTestAiStepFake
+      summary: What the fake AI received (test mode only)
+      description: Exists only on an engine started with `--test-mode` (else `404 not_found`). Every request the fake AI received since it was last set, oldest first, as the engine sent it, and how many fixed answers are left.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: test-ai-steps
+      x-villapps-ai:
+        path: none
+        reason: "A test route."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The fake AI.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TestAiStepFake'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    put:
+      tags: [test]
+      operationId: setTestAiStepFake
+      summary: Install a fake AI with fixed answers (test mode only)
+      description: |
+        Exists only on an engine started with `--test-mode` (else `404 not_found`). Adds to `listAiStepClients` the AI
+        `test-fake` (version `version`, default `1.0.0-test`), which answers each call with the next of `answers`
+        (the last one again once they run out) without running any program; choosing it is still the owner's
+        (`setAiStepSettings`). `output` is its answer as given (the engine checks it against the step's shape), `text`
+        an answer that is not JSON, and `fail` a failure of the AI program (`not_installed`, `not_signed_in`,
+        `timeout`, `failed`). Setting it again replaces the answers and forgets what it received.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: test-ai-steps
+      x-villapps-ai:
+        path: none
+        reason: "A test route."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              additionalProperties: false
+              properties:
+                answers:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    $ref: '#/schemas/TestAiStepAnswer'
+                version:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '200':
+          description: The fake AI, with nothing received yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TestAiStepFake'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  Step:
+    name: step
+    in: path
+    required: true
+    description: AI step atom id, e.g. app.clasificar_queja (an alias also resolves).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/atomId'
+responses:
+  AiStepConflict:
+    description: conflict with the rule of the cause (ai_client_not_chosen, ai_client_not_installed, ai_client_not_signed_in, ai_client_failed, ai_client_no_files, ai_step_daily_limit, ai_step_busy), or atom_unavailable when the step's file never was valid. The message names the step, the cause and what to do.
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+  AiStepUnavailable:
+    description: Added within v1. atom_unavailable - the step's file never was valid.
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+  AiStepTimeout:
+    description: query_timeout, rule ai_step_timeout - the step's time limit passed, every attempt included. Nothing was passed on.
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+schemas:
+  AiClientId:
+    description: Id of an AI of the engine's recipe catalog (the same ids as the AI clients of the VillApps app), or test-fake in test mode.
+    type: string
+    pattern: '^[a-z][a-z0-9-]{0,31}$'
+  AiStepRunRequest:
+    type: object
+    additionalProperties: false
+    properties:
+      input:
+        description: The step's input by parameter name (schemas/ai-step.schema.json, input). A record input is the record id. Missing means no values.
+        type: object
+        maxProperties: 20
+        propertyNames:
+          $ref: './schemas/common.schema.json#/$defs/name'
+      context:
+        description: For the log only, never sent to the AI.
+        type: object
+        additionalProperties: false
+        properties:
+          process:
+            description: The process the step runs in, as the app names it.
+            type: string
+            minLength: 1
+            maxLength: 80
+          record:
+            description: The record the process works on, as the app names it (e.g. app.quejas/12).
+            type: string
+            minLength: 1
+            maxLength: 200
+  AiStepRun:
+    type: object
+    required: [run, step, status, output, client, attempts, duration_ms]
+    properties:
+      run:
+        description: Id of the run in this engine (the same as @run in its audit entry).
+        type: integer
+        minimum: 1
+      step:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      status:
+        description: Open list. A run that did not answer is an error, not a status here.
+        enum: [answered]
+      output:
+        description: The answer, with exactly the fields of the step's output (an optional field the AI left out is null). decimal values are canonical text.
+        type: object
+      client:
+        $ref: '#/schemas/AiStepClientRef'
+      attempts:
+        description: How many times the AI was asked.
+        type: integer
+        minimum: 1
+      duration_ms:
+        type: integer
+        minimum: 0
+  AiStepClientRef:
+    description: The AI that answered and its version, as its program reported it (null when it could not say).
+    type: object
+    required: [id, version]
+    properties:
+      id:
+        $ref: '#/schemas/AiClientId'
+      version:
+        type: [string, 'null']
+  AiStepClients:
+    type: object
+    required: [clients, unavailable]
+    properties:
+      clients:
+        type: array
+        items:
+          $ref: '#/schemas/AiStepClient'
+      unavailable:
+        description: The AIs the engine knows that do not serve steps (added within v1).
+        type: array
+        items:
+          type: object
+          required: [id, name, why_not]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            why_not:
+              description: Why it does not serve steps, in plain words, in the caller's language.
+              type: [string, 'null']
+  AiStepClient:
+    type: object
+    required: [id, name, installed, exercised, accepts_files, chosen, version, ready, cause]
+    properties:
+      id:
+        $ref: '#/schemas/AiClientId'
+      name:
+        description: Its product name.
+        type: string
+      installed:
+        description: Its program was found for the engine's system user (without running it).
+        type: boolean
+      exercised:
+        description: Its recipe was run for real when it was added to the engine; false means it follows the AI's documentation only.
+        type: boolean
+      accepts_files:
+        type: boolean
+      chosen:
+        type: boolean
+      version:
+        description: Only the chosen AI is run to check it; null for the others and when it could not say.
+        type: [string, 'null']
+      ready:
+        description: The chosen AI has its program and a session; null when not checked (every AI but the chosen one) or when the check could not tell whether it has a session (the screen says "not checked"; it is known when a step calls it). Choosing it again checks it at once.
+        type: [boolean, 'null']
+      cause:
+        description: Why it is not ready; null when ready or not checked.
+        oneOf:
+          - enum: [not_installed, not_signed_in, failed]
+          - type: 'null'
+      checked_at:
+        description: When the chosen AI was last checked.
+        type: [string, 'null']
+        format: date-time
+  AiStepSettings:
+    type: object
+    required: [client, status]
+    properties:
+      client:
+        description: The AI chosen for steps on this engine; null for none (then no step runs, rule ai_client_not_chosen).
+        oneOf:
+          - $ref: '#/schemas/AiClientId'
+          - type: 'null'
+      status:
+        description: The chosen AI as it was found when last checked; null when none is chosen.
+        oneOf:
+          - $ref: '#/schemas/AiStepClient'
+          - type: 'null'
+  DailyLimit:
+    description: Runs of the app that may reach the AI in any 24 hours (default 200).
+    type: integer
+    minimum: 1
+    maximum: 100000
+  Concurrency:
+    description: Runs of the app that may go at a time (default 2).
+    type: integer
+    minimum: 1
+    maximum: 8
+  AppAiStepSettings:
+    type: object
+    required: [daily_limit, concurrency, runs_last_24h]
+    properties:
+      daily_limit:
+        $ref: '#/schemas/DailyLimit'
+      concurrency:
+        $ref: '#/schemas/Concurrency'
+      runs_last_24h:
+        description: Runs of the app that reached the AI in the last 24 hours (what the limit counts).
+        type: integer
+        minimum: 0
+  AiCriterionText:
+    description: A rule, as the owner writes it. Added within v1.
+    type: string
+    minLength: 1
+    maxLength: 4000
+  AiStepList:
+    description: Added within v1.
+    type: object
+    required: [steps]
+    properties:
+      steps:
+        type: array
+        items:
+          $ref: '#/schemas/AiStepEntry'
+  AiStepEntry:
+    description: An AI step of the app as its owner sees it. Added within v1.
+    type: object
+    required: [id, title, description, instructions, available, criterion, owner, source, in_force, changed_at]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      title:
+        description: The step's title; its id when its file never was valid.
+        type: string
+      description:
+        type: [string, 'null']
+      instructions:
+        description: What the AI receives, whole; null when the step's file never was valid.
+        type: [string, 'null']
+      available:
+        description: False when the step's file never was valid (it does not run and takes no rule).
+        type: boolean
+      criterion:
+        description: The rule the step declares; null when it declares none.
+        oneOf:
+          - type: object
+            required: [title, help, default]
+            properties:
+              title:
+                type: string
+              help:
+                type: [string, 'null']
+              default:
+                description: The factory rule.
+                $ref: '#/schemas/AiCriterionText'
+          - type: 'null'
+      owner:
+        description: The owner's rule; null when he wrote none.
+        oneOf:
+          - $ref: '#/schemas/AiCriterionText'
+          - type: 'null'
+      source:
+        description: Whose rule is in force.
+        enum: [owner, default, none]
+      in_force:
+        description: The rule the next run gets; null with source none.
+        oneOf:
+          - $ref: '#/schemas/AiCriterionText'
+          - type: 'null'
+      changed_at:
+        description: When the owner wrote his; null when he wrote none.
+        type: [string, 'null']
+        format: date-time
+  TestAiStepAnswer:
+    description: One fixed answer of the fake AI.
+    oneOf:
+      - type: object
+        required: [output]
+        additionalProperties: false
+        properties:
+          output:
+            description: Its answer as given, checked by the engine against the step's shape.
+      - type: object
+        required: [text]
+        additionalProperties: false
+        properties:
+          text:
+            description: An answer that is not JSON.
+            type: string
+            maxLength: 10000
+      - type: object
+        required: [fail]
+        additionalProperties: false
+        properties:
+          fail:
+            enum: [not_installed, not_signed_in, timeout, failed]
+  TestAiStepFake:
+    type: object
+    required: [answers_left, received]
+    properties:
+      answers_left:
+        type: integer
+        minimum: 0
+      received:
+        description: Each request as the engine sent it to the AI, oldest first.
+        type: array
+        items:
+          type: object
+          required: [prompt, schema]
+          properties:
+            prompt:
+              type: string
+            schema:
+              type: object

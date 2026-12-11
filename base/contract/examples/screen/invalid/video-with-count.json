@@ -1,0 +1,19 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "video",
+      "max_count": 2
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

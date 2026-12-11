@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.video",
+  "title": { "es": "Video", "en": "Video" },
+  "description": { "es": "Un video, grabado o elegido.", "en": "A video, recorded or chosen." },
+  "base": "video"
+}

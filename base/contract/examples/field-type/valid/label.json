@@ -1,0 +1,12 @@
+{
+  "kind": "field-type",
+  "id": "app.etiqueta",
+  "base": "code",
+  "title": {
+    "es": "Etiqueta",
+    "en": "Label"
+  },
+  "formats": [
+    "ean13"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "kind": "screen",
+  "id": "app.tareas",
+  "title": {
+    "es": "Tareas",
+    "en": "Tasks"
+  },
+  "table": "tareas",
+  "allows": [
+    "create",
+    "edit",
+    "delete"
+  ],
+  "fields": [
+    {
+      "name": "titulo",
+      "label": "Título",
+      "type": "text",
+      "required": true,
+      "max": 200
+    },
+    {
+      "name": "estado",
+      "label": "Estado",
+      "type": "choice",
+      "options": [
+        "Abierto",
+        "Resuelto"
+      ]
+    },
+    {
+      "name": "padre",
+      "label": "Tarea padre",
+      "type": "relation",
+      "relation": {
+        "screen": "app.tareas",
+        "display": [
+          "titulo"
+        ]
+      }
+    }
+  ],
+  "list": {
+    "columns": [
+      "titulo",
+      "estado"
+    ],
+    "order": {
+      "column": "id",
+      "dir": "desc"
+    },
+    "search": [
+      "titulo"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.serial",
+  "title": { "es": "Puerto serie", "en": "Serial port" },
+  "description": { "es": "Un valor de un aparato conectado por puerto serie, leído, escuchado o tecleado.", "en": "A value from a device on a serial port: read, listened to or typed." },
+  "base": "serial"
+}

@@ -1,0 +1,352 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "blueprint.only_the_ai_and_the_owner_screen_reach_it",
+  "title": "The app page, a phone and a person on the network door have no blueprint; the AI and the owner's engine screen each have theirs",
+  "description": "The app page is refused all nine operations of the project; an engine screen is refused the four of the AI and the AI the five of the owner (the ones that place figures, read the story of a part and since when each process is in its state included). Nothing is written. A phone is not served by any of them, and the network door serves only the five of the owner and only to the admin session of the engine's linked account (the engine's tests check the audience rules of those doors).",
+  "requires": [
+    "blueprint"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_bp1",
+              "title": "Conf conf_bp1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/visits/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.visits",
+              "title": "Visits",
+              "table": "visits",
+              "fields": [
+                {
+                  "name": "name",
+                  "label": "Name",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "name"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_bp1",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the app page cannot GET /blueprint/summary",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/summary"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot GET /blueprint/view",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/view"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot POST /blueprint/batches",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp1/blueprint/batches",
+        "body": {
+          "message": "First map",
+          "changes": [
+            {
+              "kind": "area",
+              "new": "sales",
+              "nombre": "Sales"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot GET /blueprint/history",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/history"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot GET /blueprint",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot POST /blueprint/corrections",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp1/blueprint/corrections",
+        "body": {
+          "base": 0,
+          "correction": {
+            "tipo": "nota",
+            "sobre": {
+              "que": "parte",
+              "id": "pa-00000000"
+            },
+            "texto": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen cannot GET /blueprint/summary",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/summary"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen cannot GET /blueprint/view",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/view"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen cannot POST /blueprint/batches",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp1/blueprint/batches",
+        "body": {
+          "message": "First map",
+          "changes": [
+            {
+              "kind": "area",
+              "new": "sales",
+              "nombre": "Sales"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen cannot GET /blueprint/history",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/history"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI cannot GET /blueprint",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI cannot POST /blueprint/corrections",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp1/blueprint/corrections",
+        "body": {
+          "base": 0,
+          "correction": {
+            "tipo": "nota",
+            "sobre": {
+              "que": "parte",
+              "id": "pa-00000000"
+            },
+            "texto": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot POST /blueprint/positions",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp1/blueprint/positions",
+        "body": {
+          "proceso": "pr-aaaaaaaa",
+          "lugares": [
+            {
+              "figura": "fi-00000000",
+              "x": 8,
+              "y": 8
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot GET /blueprint/story",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/story?part=pa-00000000"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI cannot POST /blueprint/positions",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp1/blueprint/positions",
+        "body": {
+          "proceso": "pr-aaaaaaaa",
+          "lugares": [
+            {
+              "figura": "fi-00000000",
+              "x": 8,
+              "y": 8
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI cannot GET /blueprint/story",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/story?part=pa-00000000"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot GET /blueprint/since",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/since"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the AI cannot GET /blueprint/since",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/since"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nothing was written",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp1/blueprint/summary"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/empty",
+            "equals": true
+          }
+        ]
+      }
+    }
+  ]
+}

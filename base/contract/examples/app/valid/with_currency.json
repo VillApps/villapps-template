@@ -1,0 +1,11 @@
+{
+  "kind": "app",
+  "id": "taller",
+  "title": "Taller",
+  "language": "es",
+  "api_version": "1.0",
+  "currency": {
+    "code": "CLP",
+    "decimals": 0
+  }
+}

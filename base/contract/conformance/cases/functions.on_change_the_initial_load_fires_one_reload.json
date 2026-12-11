@@ -1,0 +1,307 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "functions.on_change_the_initial_load_fires_one_reload",
+  "title": "The initial load fires the listening action once, as a reload with its count",
+  "description": "The AI asks for the one-time load of two notes and the owner confirms it; the action listening to the notes' reload gets one run whose trigger is a single reload with the count and no ids. The load is internal (outside the v1 guarantee); the rule that it records its change is not. The run is queued before the write answers, so the run list already shows it with its trigger (the events, counts and ids of the save, never values). The owner reads the runs; the AI does not see them, as it did not start them.",
+  "requires": [
+    "functions"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_chl",
+              "title": "Conf conf_chl",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/copias/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.copias",
+              "title": "Copies",
+              "table": "copias",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/copiar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.copiar",
+              "title": "Copy each saved change of the notes",
+              "triggers": {
+                "on": [
+                  {
+                    "screen": "app.notas",
+                    "events": [
+                      "create",
+                      "edit",
+                      "delete",
+                      "reload"
+                    ]
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.copias",
+                    "actions": [
+                      "create"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/copiar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.create('app.copias', { texto: 'copia' });\n  return ctx.event;\n}\n"
+          },
+          {
+            "path": "app/functions/contar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.contar",
+              "title": "Hear what another action wrote",
+              "triggers": {
+                "on": [
+                  {
+                    "screen": "app.copias",
+                    "events": [
+                      "create"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/contar/main.js",
+            "text": "export default async function (ctx) {\n  return ctx.event;\n}\n"
+          },
+          {
+            "path": "app/load/notas.jsonl",
+            "text": "{\"id\":1,\"texto\":\"one\"}\n{\"id\":2,\"texto\":\"two\"}\n"
+          },
+          {
+            "path": "app/load/manifest.json",
+            "text": "{\"pantallas\": {\"notas\": {\"registros\": 2, \"sha256\": \"c833d65dd5e5c166a4cb4d77146fa710c48f3fba15d735c6dd6358a3b798406f\"}}}\n"
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_chl",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "list the actions to approve app.contar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_chl/functions"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "hash_contar": "/functions/0/hash"
+        }
+      }
+    },
+    {
+      "name": "the owner approves app.contar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_chl/functions/app.contar/approve",
+        "body": {
+          "hash": "{{hash_contar}}",
+          "group": "owner"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "approved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list the actions to approve app.copiar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_chl/functions"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "hash_copiar": "/functions/1/hash"
+        }
+      }
+    },
+    {
+      "name": "the owner approves app.copiar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_chl/functions/app.copiar/approve",
+        "body": {
+          "hash": "{{hash_copiar}}",
+          "group": "owner"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "approved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app's folder",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "folder": "/apps/0/folder"
+        }
+      }
+    },
+    {
+      "name": "the AI asks for the load",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_chl/import",
+        "body": {
+          "folder": "{{folder}}/app/load"
+        }
+      },
+      "then": {
+        "status": [
+          200,
+          202
+        ],
+        "save": {
+          "fingerprint": "/import/fingerprint"
+        }
+      }
+    },
+    {
+      "name": "the owner confirms it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_chl/import/confirm",
+        "body": {
+          "fingerprint": "{{fingerprint}}"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "one run, a reload of two",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_chl/functions/app.copiar/runs"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/runs/0/trigger/changes/0/event",
+            "equals": "reload"
+          },
+          {
+            "pointer": "/runs/0/trigger/changes/0/count",
+            "equals": 2
+          },
+          {
+            "pointer": "/runs/0/trigger/changes/0/ids",
+            "equals": null
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/runs/1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not see the runs it did not start",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_chl/functions/app.copiar/runs"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "pointer": "/runs/0"
+          }
+        ]
+      }
+    }
+  ]
+}

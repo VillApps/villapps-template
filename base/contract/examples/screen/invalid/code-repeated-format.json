@@ -1,0 +1,22 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "code",
+      "formats": [
+        "qr",
+        "qr"
+      ]
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

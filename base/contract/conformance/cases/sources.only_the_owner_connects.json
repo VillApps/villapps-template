@@ -1,0 +1,599 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "sources.only_the_owner_connects",
+  "title": "Only the owner connects a source; the AI and the app page cannot",
+  "description": "A source dropped in app/ waits to be connected. The app page has no route, the owner's AI reads the list and cannot connect, trust, test or disconnect. A failed attempt keeps nothing and no answer echoes what was typed. The source points at a port of this machine where nothing listens: no real server is needed; what needs one is covered by the engine's tests.",
+  "requires": [
+    "sources",
+    "account",
+    "test-account",
+    "test-admin"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_s1",
+              "title": "Conf conf_s1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/sources/contabilidad/source.json",
+            "json": {
+              "kind": "source",
+              "id": "app.contabilidad",
+              "title": "Accounting",
+              "type": "postgres",
+              "host": "127.0.0.1",
+              "port": 1,
+              "database": "erp",
+              "user": "reader",
+              "auth": {
+                "method": "password"
+              }
+            }
+          },
+          {
+            "path": "app/queries/propia.json",
+            "json": {
+              "kind": "query",
+              "id": "app.propia",
+              "title": "Own",
+              "sql": "SELECT texto FROM notas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/facturas.json",
+            "json": {
+              "kind": "query",
+              "id": "app.facturas",
+              "title": "Invoices",
+              "source": "app.contabilidad",
+              "sql": "SELECT id FROM facturas"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_s1",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a source dropped in app/ waits for the owner",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_s1/sources"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/sources/0/id",
+            "equals": "app.contabilidad"
+          },
+          {
+            "pointer": "/sources/0/ref",
+            "equals": "source:app.contabilidad"
+          },
+          {
+            "pointer": "/sources/0/state",
+            "equals": "pending_connection"
+          },
+          {
+            "pointer": "/sources/0/queries",
+            "equals": [
+              "app.facturas"
+            ]
+          },
+          {
+            "pointer": "/sources/0/auth/method",
+            "equals": "password"
+          },
+          {
+            "pointer": "/sources/0/local",
+            "equals": true
+          },
+          {
+            "pointer": "/sources/0/auth/region",
+            "equals": null
+          },
+          {
+            "pointer": "/sources/0/auth/profile",
+            "equals": null
+          }
+        ],
+        "save": {
+          "seen": "/sources/0/binding"
+        }
+      }
+    },
+    {
+      "name": "the app page does not list them",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_s1/sources"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the app page cannot connect",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "binding": "{{seen}}",
+          "credential": {
+            "kind": "password",
+            "password": "typed-by-the-owner-4417"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the owner's AI through an admin session cannot connect",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "binding": "{{seen}}",
+          "credential": {
+            "kind": "password",
+            "password": "typed-by-the-owner-4417"
+          }
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the owner's AI through an admin session cannot trust",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/trust",
+        "body": {
+          "binding": "{{seen}}",
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the owner's AI through an admin session cannot test",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/test",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the owner's AI through an admin session cannot disconnect",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/disconnect",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the owner's AI reads the list",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_s1/sources",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/sources/0/state",
+            "equals": "pending_connection"
+          },
+          {
+            "pointer": "/sources/0/reason",
+            "equals": null
+          },
+          {
+            "pointer": "/sources/0/certificate",
+            "equals": null
+          },
+          {
+            "pointer": "/sources/0/connected_at",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown source",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.otra/connect",
+        "body": {
+          "binding": "{{seen}}",
+          "credential": {
+            "kind": "password",
+            "password": "typed-by-the-owner-4417"
+          }
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "what was typed is not what the source asks for",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "binding": "{{seen}}",
+          "credential": {
+            "kind": "cloud_token",
+            "accept": true
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "source_credential_mismatch"
+      }
+    },
+    {
+      "name": "a body that is not the contract's does not echo the key",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "binding": "{{seen}}",
+          "credential": {
+            "kind": "typed-by-the-owner-4417",
+            "password": "typed-by-the-owner-4417"
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "connect: not the declaration the owner saw",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "binding": "0000000000000000000000000000000000000000000000000000000000000000",
+          "credential": {
+            "kind": "password",
+            "password": "typed-by-the-owner-4417"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "source_declaration_changed",
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "connect: without saying what the owner saw",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "credential": {
+            "kind": "password",
+            "password": "typed-by-the-owner-4417"
+          }
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "trust: not the declaration the owner saw",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/trust",
+        "body": {
+          "binding": "0000000000000000000000000000000000000000000000000000000000000000",
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "source_declaration_changed",
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "trust: without saying what the owner saw",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/trust",
+        "body": {
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a server that does not answer keeps nothing and does not echo the key",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/connect",
+        "body": {
+          "binding": "{{seen}}",
+          "credential": {
+            "kind": "password",
+            "password": "typed-by-the-owner-4417"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "atom_unavailable",
+        "rule": "source_host_unreachable",
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "there is no certificate to accept",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/trust",
+        "body": {
+          "binding": "{{seen}}",
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "source_trust_stale"
+      }
+    },
+    {
+      "name": "testing one that is not connected answers it as it is",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/test"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "pending_connection"
+          }
+        ]
+      }
+    },
+    {
+      "name": "disconnecting it too",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_s1/sources/app.contabilidad/disconnect"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "pending_connection"
+          }
+        ]
+      }
+    },
+    {
+      "name": "still waiting",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_s1/sources"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/sources/0/state",
+            "equals": "pending_connection"
+          },
+          {
+            "pointer": "/sources/0/reason",
+            "equals": null
+          },
+          {
+            "pointer": "/sources/0/certificate",
+            "equals": null
+          },
+          {
+            "pointer": "/sources/0/connected_at",
+            "equals": null
+          }
+        ],
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the list the AI reads has no key, certificate nor fingerprint",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_s1/sources",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/sources/0/state",
+            "equals": "pending_connection"
+          },
+          {
+            "pointer": "/sources/0/certificate",
+            "equals": null
+          },
+          {
+            "pointer": "/sources/0/trusted",
+            "equals": null
+          }
+        ],
+        "absent": [
+          {
+            "text": "typed-by-the-owner-4417"
+          },
+          {
+            "pointer": "/sources/0/credential"
+          },
+          {
+            "pointer": "/sources/0/password"
+          },
+          {
+            "pointer": "/sources/0/fingerprint"
+          }
+        ]
+      }
+    }
+  ]
+}

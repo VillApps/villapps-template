@@ -1,0 +1,202 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "production.only_the_owner_decides_a_request",
+  "title": "Only the AI asks to go back to works and only the owner decides",
+  "description": "Who may ask, confirm and reject going back to works, and what a request that is not of the app answers. Asking in production is covered by the engine's tests (a case cannot write dist/).",
+  "requires": [
+    "production"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_prod_req",
+              "title": "Conf conf_prod_req",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_prod_req",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI does not reject a request",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests/1/reject"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor the page",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests/1/reject"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a request the app never had",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests/1/confirm"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "request_unknown"
+      }
+    },
+    {
+      "name": "nor can it be rejected",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests/1/reject"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "request_unknown"
+      }
+    },
+    {
+      "name": "the owner does not ask: only the AI does",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the page does not ask",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "in works the AI has nothing to ask, whatever the name",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests",
+        "body": {
+          "confirm": "Another name"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "already_in_works"
+      }
+    },
+    {
+      "name": "a request without a body",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "a request with an unknown key",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod_req/production/works-requests",
+        "body": {
+          "approve": true
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "nothing changed",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_prod_req/production"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/mode",
+            "equals": "works"
+          },
+          {
+            "pointer": "/request",
+            "equals": null
+          },
+          {
+            "pointer": "/asked_by_ai",
+            "equals": null
+          }
+        ]
+      }
+    }
+  ]
+}

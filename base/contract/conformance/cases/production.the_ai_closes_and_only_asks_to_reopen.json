@@ -1,0 +1,209 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "production.the_ai_closes_and_only_asks_to_reopen",
+  "title": "Closing the works needs the built page, and only the owner goes back",
+  "description": "An app without a built page stays in works and says what it needs, whoever asks; the AI and the app page cannot confirm nor open the works. Freezing with a built page, and going back, are covered by the engine's tests (a case cannot write dist/).",
+  "requires": [
+    "production"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_prod",
+              "title": "Conf conf_prod",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_prod",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "it starts in works",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_prod/production"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/mode",
+            "equals": "works"
+          },
+          {
+            "pointer": "/photo",
+            "equals": null
+          },
+          {
+            "pointer": "/can_close/ok",
+            "equals": false
+          },
+          {
+            "pointer": "/name",
+            "equals": "Conf conf_prod"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the atoms say it too",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_prod/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/production/mode",
+            "equals": "works"
+          },
+          {
+            "pointer": "/production/differs_total",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI cannot close without a page",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/close"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "production_needs_page"
+      }
+    },
+    {
+      "name": "nor the owner",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/close"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "production_needs_page"
+      }
+    },
+    {
+      "name": "the page does not close",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/close"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "there is nothing to reopen",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/works-requests",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "already_in_works"
+      }
+    },
+    {
+      "name": "nor for the owner",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/open"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "already_in_works"
+      }
+    },
+    {
+      "name": "the AI cannot open",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/open"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor confirm",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/works-requests/1/confirm"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor the page",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_prod/production/works-requests/1/confirm"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    }
+  ]
+}

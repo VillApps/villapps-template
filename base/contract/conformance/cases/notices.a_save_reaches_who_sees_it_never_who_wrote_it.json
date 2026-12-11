@@ -1,0 +1,226 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "notices.a_save_reaches_who_sees_it_never_who_wrote_it",
+  "title": "A saved record notifies whoever sees it, never whoever saved it",
+  "description": "Ana, of a custom group that sees the orders, creates one through the app page. Within the 5 s the first notice of a screen waits (plus margin), Beto of the same group, the owner and the AI get one notice with the screen, the record, the event and the record's label; Ana, who wrote it, gets none. Grouping and the 60 s cool-down are covered by the engine's function tests.",
+  "requires": [
+    "notices",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_nt1",
+              "title": "Conf conf_nt1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Titulo",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              },
+              "notices": {
+                "events": [
+                  "create",
+                  "edit",
+                  "delete"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_nt1",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "titulo": "Table"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "Ana creates an order",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_nt1/screens/app.pedidos/records",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "titulo": "Long table"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "Beto gets it",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt1/notices",
+        "as": {
+          "account": "900102"
+        }
+      },
+      "then": {
+        "status": 200,
+        "within_seconds": 20,
+        "present": [
+          {
+            "pointer": "/notices/0/screen",
+            "equals": "app.pedidos"
+          },
+          {
+            "pointer": "/notices/0/record",
+            "equals": 2
+          },
+          {
+            "pointer": "/notices/0/event",
+            "equals": "create"
+          },
+          {
+            "pointer": "/notices/0/label",
+            "equals": "Long table"
+          },
+          {
+            "pointer": "/notices/0/kind",
+            "equals": "auto"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner gets it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt1/notices"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/notices/0/record",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI gets it (with what else it saw of the screen)",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt1/notices?limit=10"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/notices/0/screen",
+            "equals": "app.pedidos"
+          },
+          {
+            "pointer": "/notices/0/kind",
+            "equals": "auto"
+          },
+          {
+            "pointer": "/notices/0/text",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana, who wrote it, does not",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt1/notices",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/notices",
+            "equals": []
+          }
+        ]
+      }
+    }
+  ]
+}

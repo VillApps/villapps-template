@@ -1,0 +1,20 @@
+{
+  "es": {
+    "field.nfc.invalid": "Admite hasta 130 bytes (unas 130 letras sin acento), sin saltos de línea ni otros caracteres de control."
+  },
+  "en": {
+    "field.nfc.invalid": "Accepts up to 130 bytes (about 130 letters without accents), with no line breaks or other control characters."
+  },
+  "zh-CN": {
+    "field.nfc.invalid": "最多 130 字节（不带重音的字母约 130 个），不能含换行或其他控制字符。"
+  },
+  "ru": {
+    "field.nfc.invalid": "Допускается до 130 байт (около 130 букв без диакритики), без переносов строк и других управляющих символов."
+  },
+  "hi": {
+    "field.nfc.invalid": "ज़्यादा से ज़्यादा 130 बाइट (बिना मात्रा-चिह्न के लगभग 130 अक्षर) हो सकते हैं, नई लाइन या दूसरे कंट्रोल वर्ण नहीं।"
+  },
+  "ar": {
+    "field.nfc.invalid": "يقبل حتى 130 بايتًا (نحو 130 حرفًا لاتينيًا بدون علامات)، بدون فواصل أسطر أو أحرف تحكم أخرى."
+  }
+}

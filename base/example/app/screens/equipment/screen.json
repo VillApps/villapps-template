@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../schemas/screen.schema.json",
+  "kind": "screen",
+  "id": "app.equipment",
+  "title": { "en": "Equipment", "es": "Equipo" },
+  "table": "equipment",
+  "fields": [
+    { "name": "name", "label": { "en": "Name", "es": "Nombre" }, "type": "text", "required": true, "max": 120 },
+    { "name": "barcode", "label": { "en": "Barcode", "es": "Código de barras" }, "type": "code", "formats": ["ean13", "upc_a", "qr"] },
+    { "name": "price", "label": { "en": "Price", "es": "Precio" }, "type": "currency" },
+    { "name": "manual", "label": { "en": "Manual", "es": "Manual" }, "type": "link" },
+    { "name": "place", "label": { "en": "Place", "es": "Lugar" }, "type": "location" },
+    { "name": "tag", "label": { "en": "Tag", "es": "Etiqueta" }, "type": "nfc" },
+    { "name": "tilt", "label": { "en": "Tilt", "es": "Inclinación" }, "type": "reading", "measure": "inclination" },
+    {
+      "name": "battery",
+      "label": { "en": "Battery", "es": "Batería" },
+      "type": "bluetooth",
+      "mode": "listen",
+      "service": "180f",
+      "characteristic": "2a19",
+      "format": "uint8",
+      "unit": "%"
+    },
+    { "name": "weight", "label": { "en": "Weight", "es": "Peso" }, "type": "serial", "transport": "usb", "baud": 9600, "mode": "read", "format": "number", "unit": "kg" },
+    { "name": "photos", "label": { "en": "Photos", "es": "Fotos" }, "type": "photo", "max_mb": 5, "max_count": 4 },
+    { "name": "invoice", "label": { "en": "Invoice", "es": "Factura" }, "type": "file" },
+    { "name": "clip", "label": { "en": "Video", "es": "Video" }, "type": "video", "max_seconds": 30 },
+    { "name": "note", "label": { "en": "Voice note", "es": "Nota de voz" }, "type": "audio", "max_seconds": 120 },
+    { "name": "model", "label": { "en": "3D scan", "es": "Escaneo 3D" }, "type": "scan", "mode": "object" }
+  ],
+  "list": {
+    "columns": ["id", "name", "barcode", "price", "manual", "place", "weight"],
+    "order": { "column": "id", "dir": "desc" },
+    "search": ["name", "barcode"],
+    "totals": ["price"]
+  }
+}

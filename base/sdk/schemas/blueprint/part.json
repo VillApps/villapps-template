@@ -1,0 +1,48 @@
+{
+  "$id": "villapps/blueprint/part",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/partes/<pa-id>.yaml: a part of what is being built, with what the user said.",
+  "type": "object",
+  "required": [
+    "version", "id", "titulo", "dijo", "para_que", "lista_cuando", "proceso", "madre", "toca", "estado", "fuera",
+    "duda", "piezas", "orden"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^pa-[0-9a-z]{8}$" },
+    "titulo": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "dijo": { "type": ["string", "null"], "maxLength": 600 },
+    "para_que": { "type": ["string", "null"], "maxLength": 140 },
+    "lista_cuando": { "type": ["string", "null"], "maxLength": 140 },
+    "proceso": { "type": ["string", "null"], "pattern": "^pr-[0-9a-z]{8}$" },
+    "madre": { "type": ["string", "null"], "pattern": "^pa-[0-9a-z]{8}$" },
+    "toca": { "type": "array", "maxItems": 10, "items": { "type": "string", "pattern": "^pr-[0-9a-z]{8}$" } },
+    "estado": { "enum": ["analisis", "acordado", "construyendo", "probando", "funcionando"] },
+    "fuera": {
+      "type": ["object", "null"],
+      "required": ["estado", "razon"],
+      "additionalProperties": false,
+      "properties": {
+        "estado": { "enum": ["suspendido", "rechazado"] },
+        "razon": { "type": "string", "minLength": 1, "maxLength": 140 }
+      }
+    },
+    "duda": { "type": ["string", "null"], "maxLength": 140 },
+    "piezas": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["clase", "id"],
+        "additionalProperties": false,
+        "properties": {
+          "clase": { "enum": ["pantalla", "ingesta", "modulo"] },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}(\\.[a-z][a-z0-9_]{0,62})?$" }
+        }
+      }
+    },
+    "orden": { "type": "integer", "minimum": 0, "maximum": 100000 }
+  }
+}

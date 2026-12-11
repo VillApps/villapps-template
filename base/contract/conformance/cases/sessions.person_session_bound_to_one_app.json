@@ -1,0 +1,255 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "sessions.person_session_bound_to_one_app",
+  "title": "A window session works only for its own app",
+  "description": "Every window session is bound to one app and one origin. With another {app} it answers 403, and GET /v1/apps shows it only its own app.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_c_a",
+              "title": "Conf C A",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "dev_origin": "http://127.0.0.1:5301",
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_c_a",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "Note of A"
+            }
+          }
+        ]
+      },
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_c_b",
+              "title": "Conf C B",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "dev_origin": "http://127.0.0.1:5302",
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_c_b",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "Note of B"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "control: its own app works",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_c_a/screens/app.notas/records",
+        "session_app": "conf_c_a"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/texto",
+            "equals": "Note of A"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list of app B",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_c_b/screens/app.notas/records",
+        "session_app": "conf_c_a"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "session_bound_to_other_app",
+        "absent": [
+          {
+            "text": "Note of B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "record of app B",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_c_b/screens/app.notas/records/1",
+        "session_app": "conf_c_a"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "session_bound_to_other_app",
+        "absent": [
+          {
+            "text": "Note of B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "atoms of app B",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_c_b/atoms",
+        "session_app": "conf_c_a"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "session_bound_to_other_app",
+        "absent": [
+          {
+            "text": "Note of B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write into app B",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_c_b/screens/app.notas/records",
+        "session_app": "conf_c_a",
+        "body": {
+          "values": {
+            "texto": "written from A"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "session_bound_to_other_app",
+        "absent": [
+          {
+            "text": "Note of B"
+          }
+        ]
+      }
+    },
+    {
+      "name": "only its own app is listed",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps",
+        "session_app": "conf_c_a"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/apps/0/id",
+            "equals": "conf_c_a"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/apps/1"
+          },
+          {
+            "text": "conf_c_b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an engine screen session is bound to its app too",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_c_b/grants",
+        "session_app": "conf_c_a"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "session_bound_to_other_app"
+      }
+    }
+  ]
+}

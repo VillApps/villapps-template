@@ -1,0 +1,8 @@
+{
+  "es": { "field.decimal.placeholder": "hasta {decimals} decimales" },
+  "en": { "field.decimal.placeholder": "up to {decimals} decimals" },
+  "zh-CN": { "field.decimal.placeholder": "最多 {decimals} 位小数" },
+  "ru": { "field.decimal.placeholder": "до {decimals} знаков после запятой" },
+  "hi": { "field.decimal.placeholder": "{decimals} दशमलव स्थान तक" },
+  "ar": { "field.decimal.placeholder": "بحد أقصى {decimals} من المنازل العشرية" }
+}

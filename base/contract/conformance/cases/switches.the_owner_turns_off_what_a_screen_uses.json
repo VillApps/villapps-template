@@ -1,0 +1,442 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "switches.the_owner_turns_off_what_a_screen_uses",
+  "title": "The owner turns off, per screen, what the phone uses",
+  "description": "The pieces come from what the screen declares; only the owner changes them, on an engine screen; who uses the app reads the ones of the screens and fields they see.",
+  "requires": [
+    "switches",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_interruptores",
+              "title": "Conf interruptores",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/visitas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.visitas",
+              "title": "Visits",
+              "table": "visitas",
+              "fields": [
+                {
+                  "name": "codigo",
+                  "label": "Code",
+                  "type": "code"
+                },
+                {
+                  "name": "lugar",
+                  "label": "Place",
+                  "type": "location"
+                },
+                {
+                  "name": "foto",
+                  "label": "Photo",
+                  "type": "photo"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "codigo"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/cuentas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.cuentas",
+              "title": "Accounts",
+              "table": "cuentas",
+              "fields": [
+                {
+                  "name": "total",
+                  "label": "Total",
+                  "type": "integer"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "total"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_interruptores",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.visitas",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "field:app.visitas.lugar",
+                "effect": "deny"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "everything is on",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_interruptores/switches"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/can_set",
+            "equals": true
+          },
+          {
+            "pointer": "/screens/0/screen",
+            "equals": "app.visitas"
+          },
+          {
+            "pointer": "/screens/0/title",
+            "equals": "Visits"
+          },
+          {
+            "pointer": "/screens/0/pieces/0/piece",
+            "equals": "reader"
+          },
+          {
+            "pointer": "/screens/0/pieces/0/state",
+            "equals": "on"
+          },
+          {
+            "pointer": "/screens/0/pieces/1/piece",
+            "equals": "location"
+          },
+          {
+            "pointer": "/screens/0/pieces/2/piece",
+            "equals": "map"
+          },
+          {
+            "pointer": "/screens/0/pieces/3/piece",
+            "equals": "camera"
+          },
+          {
+            "pointer": "/screens/0/pieces/3/state",
+            "equals": "on"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page reads them and cannot change them",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_interruptores/switches"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/can_set",
+            "equals": false
+          },
+          {
+            "pointer": "/screens/0/pieces/0/state",
+            "equals": "on"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not read them",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_interruptores/switches"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor changes them",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.visitas",
+              "piece": "location",
+              "state": "off"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the page does not change them",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.visitas",
+              "piece": "location",
+              "state": "off"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a guest does not change them",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "changes": [
+            {
+              "screen": "app.visitas",
+              "piece": "location",
+              "state": "off"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a screen that is not one",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.nada",
+              "piece": "location",
+              "state": "off"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "switch_screen_unknown"
+      }
+    },
+    {
+      "name": "a piece the screen does not use",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.cuentas",
+              "piece": "camera",
+              "state": "off"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "switch_piece_not_used"
+      }
+    },
+    {
+      "name": "another state",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.visitas",
+              "piece": "camera",
+              "state": "maybe"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "enum"
+      }
+    },
+    {
+      "name": "the owner turns off two",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.visitas",
+              "piece": "location",
+              "state": "off"
+            },
+            {
+              "screen": "app.visitas",
+              "piece": "camera",
+              "state": "off"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screens/0/pieces/1/state",
+            "equals": "off"
+          },
+          {
+            "pointer": "/screens/0/pieces/2/state",
+            "equals": "on"
+          },
+          {
+            "pointer": "/screens/0/pieces/3/state",
+            "equals": "off"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a guest sees theirs, without the field denied to them",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/can_set",
+            "equals": false
+          },
+          {
+            "pointer": "/screens/0/pieces/0/piece",
+            "equals": "reader"
+          },
+          {
+            "pointer": "/screens/0/pieces/0/state",
+            "equals": "on"
+          },
+          {
+            "pointer": "/screens/0/pieces/1/piece",
+            "equals": "camera"
+          },
+          {
+            "pointer": "/screens/0/pieces/1/state",
+            "equals": "off"
+          }
+        ]
+      }
+    },
+    {
+      "name": "and turns one back on",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_interruptores/switches",
+        "body": {
+          "changes": [
+            {
+              "screen": "app.visitas",
+              "piece": "location",
+              "state": "on"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screens/0/pieces/1/state",
+            "equals": "on"
+          },
+          {
+            "pointer": "/screens/0/pieces/3/state",
+            "equals": "off"
+          }
+        ]
+      }
+    }
+  ]
+}

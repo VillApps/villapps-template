@@ -1,0 +1,159 @@
+{
+  "kind": "screen",
+  "id": "app.puntos",
+  "title": "Puntos",
+  "table": "puntos",
+  "allows": [
+    "delete"
+  ],
+  "fields": [
+    {
+      "name": "donde",
+      "label": "Dónde",
+      "type": "location",
+      "required": true
+    },
+    {
+      "name": "quien",
+      "label": "Quién",
+      "type": "text"
+    },
+    {
+      "name": "cuando",
+      "label": "Cuándo",
+      "type": "datetime"
+    },
+    {
+      "name": "visita",
+      "label": "Visita",
+      "type": "relation",
+      "relation": {
+        "screen": "app.visitas",
+        "display": [
+          "cliente"
+        ]
+      }
+    }
+  ],
+  "list": {
+    "columns": [
+      "quien",
+      "cuando",
+      "donde"
+    ]
+  },
+  "tracking": {
+    "point": "donde",
+    "person": "quien",
+    "time": "cuando",
+    "job": "visita",
+    "schedule": [
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "00:00",
+        "to": "00:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "01:00",
+        "to": "01:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "02:00",
+        "to": "02:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "03:00",
+        "to": "03:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "04:00",
+        "to": "04:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "05:00",
+        "to": "05:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "06:00",
+        "to": "06:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "07:00",
+        "to": "07:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "08:00",
+        "to": "08:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "09:00",
+        "to": "09:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "10:00",
+        "to": "10:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "11:00",
+        "to": "11:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "12:00",
+        "to": "12:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "13:00",
+        "to": "13:30"
+      },
+      {
+        "days": [
+          "mon"
+        ],
+        "from": "14:00",
+        "to": "14:30"
+      }
+    ],
+    "delete_after_days": 90
+  }
+}

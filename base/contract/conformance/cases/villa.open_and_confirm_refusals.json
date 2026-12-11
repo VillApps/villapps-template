@@ -1,0 +1,82 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "villa.open_and_confirm_refusals",
+  "title": "Opening a .villa refuses what is not one, and only the person confirms",
+  "description": "The routes of villa.yaml without a file (a case cannot carry one): what is not a .villa is villa_damaged and nothing is kept; the AI never confirms nor reads what is kept ready; an unknown opening is villa_opening_unknown, also to cancel; an unknown export mode is refused. Files, hashes, passphrases and two engines are outside what a case can carry; the engine's own tests cover them.",
+  "requires": ["villa"],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": { "kind": "app", "id": "conf_villa", "title": "Conf villa", "language": "en", "api_version": "1.0" }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [{ "name": "texto", "label": "Text", "type": "text" }],
+              "list": { "columns": ["texto"] }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a body that is not a .villa",
+      "when": { "audience": "ai", "method": "POST", "path": "/v1/villa/open", "body": { "not": "a villa" } },
+      "then": { "status": 422, "error_code": "validation_failed", "rule": "villa_damaged" }
+    },
+    {
+      "name": "the AI does not confirm",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/villa/open/confirm",
+        "body": { "opening": "00000000000000000000000000000000", "as": "new" }
+      },
+      "then": { "status": 403, "error_code": "audience_denied" }
+    },
+    {
+      "name": "the person confirms an opening that is not there",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/villa/open/confirm",
+        "body": { "opening": "00000000000000000000000000000000", "as": "new" }
+      },
+      "then": { "status": 404, "error_code": "not_found", "rule": "villa_opening_unknown" }
+    },
+    {
+      "name": "a mode that is neither app nor data",
+      "when": { "audience": "person-trusted", "method": "POST", "path": "/v1/apps/conf_villa/villa", "body": { "mode": "todo" } },
+      "then": { "status": 400, "error_code": "bad_request", "rule": "type" }
+    },
+    {
+      "name": "the AI does not read what is kept ready",
+      "when": { "audience": "ai", "method": "GET", "path": "/v1/villa/openings" },
+      "then": { "status": 403, "error_code": "audience_denied" }
+    },
+    {
+      "name": "the person sees nothing kept ready",
+      "when": { "audience": "person-trusted", "method": "GET", "path": "/v1/villa/openings" },
+      "then": { "status": 200, "present": [{ "pointer": "/openings", "equals": [] }] }
+    },
+    {
+      "name": "the person cancels an opening that is not there",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/villa/open/cancel",
+        "body": { "opening": "00000000000000000000000000000000" }
+      },
+      "then": { "status": 404, "error_code": "not_found", "rule": "villa_opening_unknown" }
+    }
+  ]
+}

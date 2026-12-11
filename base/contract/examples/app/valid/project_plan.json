@@ -1,0 +1,27 @@
+{
+  "kind": "app",
+  "id": "project_plan",
+  "title": {
+    "es": "Plan del proyecto",
+    "en": "Project plan"
+  },
+  "language": "es",
+  "api_version": "1.0",
+  "home": "app.project_plan",
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "app:project_plan",
+      "effect": "grant"
+    },
+    {
+      "group": "ai",
+      "atom": "action:app.tareas.delete",
+      "effect": "deny",
+      "note": {
+        "es": "Borrar tareas lo hace la persona.",
+        "en": "Only the person deletes tasks."
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://villapps.com/contract/v1/schemas/manifest.schema.json",
+  "version": "0.0.1",
+  "algorithm": "sha256",
+  "files": {}
+}

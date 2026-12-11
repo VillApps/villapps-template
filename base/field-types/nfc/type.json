@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.nfc",
+  "title": { "es": "Etiqueta NFC", "en": "NFC tag" },
+  "description": { "es": "El texto de una etiqueta NFC: la lee el teléfono, un lector conectado o se teclea.", "en": "The text of an NFC tag: read by the phone, by a connected reader, or typed." },
+  "base": "nfc"
+}

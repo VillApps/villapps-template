@@ -1,0 +1,600 @@
+# VillApps engine contract v1: records that cannot be altered, the chained audit log, prints and the engine's sealed
+# store.
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml, server.yaml, villa.yaml, ai-steps.yaml,
+# functions.yaml and notices.yaml, which reference every path and schema below with `$ref: './keeping.yaml#/...'`. It
+# is not a second contract: Redocly lints and bundles the files as one, and every rule of openapi.yaml (audiences,
+# authority, errors, versioning) applies here. Everything here was added within v1; nothing earlier was renamed, removed or narrowed. Each operation names in `x-villapps-capability` the
+# capability `GET /v1` announces once the engine serves it: `keeping`, `audit-chain` or `sealed-store`. Until then it
+# answers `501` with rule `not_implemented`.
+#
+# Keeping (capability `keeping`). A capture screen declares `keeping` (`schemas/screen.schema.json`). The app's
+# database, not the code, enforces it on every door, also for the owner and the administrator:
+# - `freeze`: a record whose field takes one of the values is frozen with that instant (`frozen_at`); it is never
+#   edited, reopened or deleted again (`409 conflict`, rule `record_frozen`). To correct it, add another record that
+#   points at it (a relation).
+# - `delete: retire`: deleting keeps the row, marks it retired and hides it from every role of the app, also from the
+#   SQL of a query; the audit log says `retire`. Nobody edits it: a door that does not see it
+#   answers `404 not_found`, and a write that reaches the database is `409 conflict`, rule `record_retired`. The owner
+#   sees it with `listKeptRecords`.
+# - `retain`: how long a frozen or retired record is kept, counted from `frozen_at`, or from when it was retired if it
+#   never froze. Without it, forever. When it is over the engine lists the record as overdue; it never purges by
+#   itself.
+# - `log`: which of `read` and `print` leave audit entries.
+# - A record that a frozen or retired one points at is not deleted (`409 conflict`, rule `record_kept_reference`).
+# - The files of a frozen or retired record (files.yaml) are part of it: they are not linked, removed, replaced nor swept,
+#   and its bytes stay. A purge deletes them, with the bytes no other record has.
+# While a screen holds frozen or retired records its declaration only tightens: removing or loosening anything of
+# `keeping` is an `error` diagnostic with file, field and rule `keeping_weakened`, and the screen keeps its last valid
+# version; removing the screen, any of its fields or the options that freeze, or changing a field's type, is rule
+# `keeping_holds_records`, not even with the person's yes. Declaring that a value freezes when records already hold it
+# waits for the owner as a pending change `freeze_existing`.
+#
+# Audit chain (capability `audit-chain`). Nothing edits or deletes the audit log. Every entry gets a link at commit
+# (`hash = sha256(prev || row_hash)`, `row_hash = sha256(everything but the contents || content_hash)`,
+# `content_hash = sha256(salt || contents)`; everything but the contents includes `call`, `undoes` and the AI whose proposal
+# was saved), and the tail is anchored outside the database (`<home>/data/anchors/`,
+# HMAC).
+# The engine checks it when it opens the app and when the owner asks (`verifyAudit`). An altered log is told, never
+# hidden, and never blocks the app: state `tampered`, the entry and the reason, a notice to the owner and an entry
+# `audit_tampered`. A file (`.villa` or backup) whose log does not match its chain opens only if the person accepts it
+# (`accept_tampered`, villa.yaml). A purge strikes the contents of that record out of its entries (`before` and `after`
+# become null, and the salt goes with them); who, when and what stays and still checks. This detects, it does not
+# prevent: whoever owns the machine's account is the superuser of its database.
+#
+# Reads and prints. With `log: [read]`, every delivery of values of a record of that screen to a person, an AI or code
+# leaves one entry per caller, way in, screen and record every 60 minutes (opening one record, always); a query leaves
+# one per query and window, with no record. It is written before delivering: if it cannot be, nothing is delivered
+# (`500 internal_error`, rule `read_log_unavailable`). With `log: [print]`, `printRecords` always leaves one entry per
+# record, and the window one with no record before it prints the page or makes a PDF of it (`noteWindowPrint`,
+# exports.yaml). Exporting (exports.yaml) counts as reading, and so does what a run of a load says
+# of the records (loads.yaml). So does delivering a file, its thumbnail or its image (files.yaml: a record's file is a value
+# of the record), a joined column (a value of the record it comes from), what the undo plans and calls carry, what the AI
+# sees of the person's window and how many records wait on the home page. Entries `read` and `print` are read only with full rights, and never by the `ai` audience through any door.
+#
+# Sealed store (capability `sealed-store`). The engine's own secrets and account data are sealed with a key held by
+# the system's key store; the data of the apps is not. `GET /v1` `store` says how it is: `sealed`, `clear` (this
+# computer has no key keeper, with the reason) or `locked` (the key is missing or does not open it). While `locked`
+# the engine starts none of its services, creates no secret and every other operation answers `409 conflict`, rule
+# `store_locked`; its only ways out are `retryStore` and `startOverStore` (`getEngine`, `openHomeScreen`, which opens the
+# locked store screen, and `stopEngine` still answer).
+paths:
+  /v1/apps/{app}/keeping/records:
+    get:
+      tags: [keeping]
+      operationId: listKeptRecords
+      summary: Frozen, retired and overdue records
+      description: |
+        For the owner's engine screen: the frozen or retired records of the app's screens, newest first, with every
+        field (retired ones are seen nowhere else). `state` narrows it: `frozen` (not retired), `retired`, or
+        `overdue` (its `retain_until` passed: the only ones `purgeKeptRecords` takes). The owner's AI reads it too; the app page
+        cannot call it. It delivers values: for a screen with `log: [read]` the records of the page are noted before
+        answering as a read of the owner on an engine screen, as in any list (one entry per record every 60 minutes),
+        and if they cannot be noted nothing is delivered (`500 internal_error`, rule `read_log_unavailable`).
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: keeping
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - name: state
+          in: query
+          required: false
+          description: Only records in this state. Default, all.
+          schema:
+            $ref: '#/schemas/KeptState'
+        - name: screen
+          in: query
+          required: false
+          description: Only records of this capture screen.
+          schema:
+            $ref: './schemas/common.schema.json#/$defs/atomId'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - $ref: './openapi.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The records.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/KeptRecordPage'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '500':
+          $ref: '#/responses/ReadLogUnavailable'
+  /v1/apps/{app}/keeping/purge:
+    post:
+      tags: [keeping]
+      operationId: purgeKeptRecords
+      summary: Purge overdue records for good
+      description: |
+        The owner confirms it on an engine screen. All or nothing: each record stops existing, leaves an entry
+        `purge`, and the contents of its earlier entries are struck out. Refused with `409 conflict` and one detail
+        per record: `retention_running` (its time is not over), `retention_unbounded` (its screen declares no
+        `retain`: it is kept forever) or `record_kept_reference` (another record still points at it). A run of an AI
+        step still using one of them is `409 conflict`, rule `record_in_use`, and a busy table is `409 conflict`: ask
+        again in a moment. A record that is not frozen or retired is `404 not_found`. The contents of earlier runs of
+        AI steps that received the record are struck out too, and the rejected rows the engine kept of every load of that
+        screen are deleted (loads.yaml). The files those loads read (`app/data`, an upload a run waits with) are the
+        owner's and stay. What is left of it in the engine's temporary copies (notices,
+        runs of actions with code, the 30-day trash) goes with their own times, and backups already made are not
+        touched.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: keeping
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        title:
+          es: "Purgar para siempre los registros vencidos"
+          en: "Purge overdue records for good"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/PurgeRequest'
+      responses:
+        '200':
+          description: Purged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PurgeResult'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/screens/{screen}/prints:
+    post:
+      tags: [keeping]
+      operationId: printRecords
+      summary: Get records to print them
+      description: |
+        The app page prints with what this answers: the records as the caller sees them, in the order asked. When the
+        screen declares `log: [print]` it leaves one entry `print` per record, always, before answering (if it cannot,
+        `500 internal_error`, rule `read_log_unavailable`, and nothing is delivered). A record the caller may not see
+        is `404 not_found` and nothing is noted or delivered. The AI may call it too and gets the same answer; it prints nothing itself. The entry says the print was asked
+        for, not that paper came out: the window may not be able to print, or the person may cancel.
+        Added within v1: of `person-trusted` only a phone (`VillApps-Via: companion`), which prints with
+        its own system; an engine screen is `403 audience_denied`. A phone needs `action:<screen>.export` besides
+        seeing the screen (`403 permission_denied`, rule `denied`, with that atom): the page was already asked for it by
+        the window.
+      x-villapps-audience: [person, person-trusted, ai]
+      x-villapps-authority: [owner, ai, group]
+      x-villapps-capability: keeping
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/Screen'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/PrintRequest'
+      responses:
+        '200':
+          description: What to print.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/PrintResult'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ReadLogUnavailable'
+  /v1/apps/{app}/audit/chain:
+    get:
+      tags: [audit]
+      operationId: getAuditChain
+      summary: State of the audit chain
+      description: |
+        What the last check found, without checking again, for the owner's engine screen. It carries no value and no
+        entry's contents.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: audit-chain
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AuditChainState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/audit/verify:
+    post:
+      tags: [audit]
+      operationId: verifyAudit
+      summary: Check the whole audit chain now
+      description: |
+        Checks every link from the first one and against the anchor. An altered log answers 200 with `status:
+        tampered`: finding it is the answer, not an error, and the app keeps working.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: audit-chain
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Verificar toda la cadena de auditoría"
+          en: "Check the whole audit chain"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: What it found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AuditChainState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/store/retry:
+    post:
+      tags: [meta]
+      operationId: retryStore
+      summary: Try to open the locked store again
+      description: |
+        Asks the key keeper again. When it opens, the engine starts its services. Still locked answers 200 with
+        `state: locked` and why. On a store that is not locked it changes nothing.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: sealed-store
+      x-villapps-ai:
+        path: none
+        reason: "The store is locked, so the engine cannot keep an act: the person does it on the window."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: How the store is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/StoreState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/store/start-over:
+    post:
+      tags: [meta]
+      operationId: startOverStore
+      summary: Start over on this computer
+      description: |
+        Only on a locked store (`409 conflict`, rule `store_not_locked`, otherwise). Deletes what is the engine's own
+        (identity, session, links with servers, guests and phones, keys of actions with code, the backup passphrase)
+        and leaves the apps and their data as they are; the person signs in again and invites again whoever had this
+        computer linked. Every audit log is checked whole and anchored again (`audit_anchor_reset`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: sealed-store
+      x-villapps-ai:
+        path: none
+        reason: "The store is locked, so the engine cannot keep an act: the person does it on the window."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/StartOverRequest'
+      responses:
+        '200':
+          description: How the store is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/StoreState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+responses:
+  ReadLogUnavailable:
+    description: The entry of the read or the print could not be written (internal_error, rule read_log_unavailable). Nothing was delivered.
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+schemas:
+  RecordKeeping:
+    description: |
+      How a record of a screen with `keeping` is kept. It comes next to a record only when the record is frozen or
+      retired; a record without it is edited as usual.
+    type: object
+    required: [frozen_at, retain_until]
+    additionalProperties: false
+    properties:
+      frozen_at:
+        description: When it froze; null when it did not (a retired record that never froze).
+        type: [string, 'null']
+        format: date-time
+      retain_until:
+        description: Until when it is kept; null when it is kept forever.
+        type: [string, 'null']
+        format: date-time
+      retired_at:
+        description: When it was retired. Only in what the owner sees with listKeptRecords; absent when it is not retired.
+        type: string
+        format: date-time
+  KeptState:
+    enum: [frozen, retired, overdue]
+  KeptRecord:
+    type: object
+    required: [screen, record, keeping, overdue]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      record:
+        $ref: './openapi.yaml#/components/schemas/Record'
+      keeping:
+        $ref: '#/schemas/RecordKeeping'
+      overdue:
+        description: Its retain_until passed, so it can be purged.
+        type: boolean
+  KeptRecordPage:
+    type: object
+    required: [records, total, next_cursor]
+    properties:
+      records:
+        type: array
+        items:
+          $ref: '#/schemas/KeptRecord'
+      total:
+        type: integer
+        minimum: 0
+      next_cursor:
+        type: [string, 'null']
+  PurgeRequest:
+    type: object
+    required: [screen, records]
+    additionalProperties: false
+    properties:
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      records:
+        type: array
+        minItems: 1
+        maxItems: 500
+        uniqueItems: true
+        items:
+          $ref: './openapi.yaml#/components/schemas/RecordId'
+  PurgeResult:
+    type: object
+    required: [purged, entries_redacted]
+    properties:
+      purged:
+        type: array
+        items:
+          $ref: './openapi.yaml#/components/schemas/RecordId'
+      entries_redacted:
+        description: Audit entries whose contents were struck out.
+        type: integer
+        minimum: 0
+  PrintRequest:
+    type: object
+    required: [records]
+    additionalProperties: false
+    properties:
+      records:
+        type: array
+        minItems: 1
+        maxItems: 500
+        uniqueItems: true
+        items:
+          $ref: './openapi.yaml#/components/schemas/RecordId'
+  PrintResult:
+    type: object
+    required: [records]
+    properties:
+      records:
+        type: array
+        items:
+          $ref: './openapi.yaml#/components/schemas/RecordEnvelope'
+  AuditChainState:
+    type: object
+    required: [status, entries, seq, checked_seq, checked_at, anchored_at, broken, check_failed]
+    properties:
+      status:
+        description: |
+          ok: the last check matched. unchecked: not checked yet since this engine opened the app. tampered: the log
+          does not match its chain or its anchor.
+        enum: [ok, unchecked, tampered]
+      entries:
+        description: Entries of the log.
+        type: integer
+        minimum: 0
+      seq:
+        description: Number of the last link; 0 with no entry.
+        type: integer
+        minimum: 0
+      checked_seq:
+        description: The link up to which the last check matched; 0 when none.
+        type: integer
+        minimum: 0
+      checked_at:
+        type: [string, 'null']
+        format: date-time
+      anchored_at:
+        description: When the tail was last anchored; null when it never was.
+        type: [string, 'null']
+        format: date-time
+      broken:
+        description: Where it does not match; null unless tampered.
+        oneOf:
+          - $ref: '#/schemas/AuditChainBreak'
+          - type: 'null'
+      check_failed:
+        description: The last try to check or anchor it failed (the database or the disk); it is tried again every minute.
+        type: boolean
+  AuditChainBreak:
+    type: object
+    required: [seq, entry, reason]
+    additionalProperties: false
+    properties:
+      seq:
+        description: The link; null when the entry has none.
+        type: [integer, 'null']
+      entry:
+        description: The audit entry; null when there is none.
+        type: [integer, 'null']
+      reason:
+        $ref: '#/schemas/AuditChainReason'
+  AuditChainReason:
+    description: |
+      unlinked: an entry without a link. entry_missing: a link whose entry is gone. content: the entry is not the one
+      that was sealed. hash, prev, gap: the chain itself does not follow. redacted_content: struck out but with
+      contents. redacted_without_purge: struck out with no purge of that record after it. tail_missing: the chain ends
+      before its anchor. anchor_mismatch: the anchored link has another hash. anchor_invalid: the anchor is missing,
+      unreadable or not signed by this engine.
+    enum: [unlinked, entry_missing, content, hash, prev, gap, redacted_content, redacted_without_purge, tail_missing, anchor_mismatch, anchor_invalid]
+  StoreState:
+    description: |
+      How the engine keeps what is its own: sealed; clear, when this computer has no key keeper (`reason` says why);
+      or locked, when it is sealed and the key is missing or does not open it.
+    type: object
+    required: [state, reason]
+    properties:
+      state:
+        enum: [sealed, clear, locked]
+      reason:
+        description: |
+          null when sealed. clear: no_keeper (this system has none), engine_not_signed (a Mac engine without a Developer
+          ID signature, which its keychain needs), keeper_unavailable (it did not pass its own test) or
+          service_reinstall_needed (a server installed before sealing existed). locked: key_missing, key_mismatch
+          (it does not open the control file), keeper_unavailable (the system's key store did not answer), or why this
+          engine has no keeper for a store that is sealed: engine_not_signed or no_keeper. With those two neither
+          retryStore nor startOverStore can open it: it takes the installed, signed engine.
+        enum: [no_keeper, engine_not_signed, keeper_unavailable, service_reinstall_needed, key_missing, key_mismatch, null]
+  StartOverRequest:
+    type: object
+    required: [confirm]
+    additionalProperties: false
+    properties:
+      confirm:
+        description: The person read what is lost.
+        const: true
+  ProtectedLoss:
+    description: |
+      What restoring over an app would lose, counted against the file: frozen or retired records of the live app that
+      the file does not bring (`records`) or brings with the same dates and other contents (`changed`, added within
+      v1), what the file protects less than the live app, screen by screen (`weakened`, added within v1), and audit
+      entries after the file's tail, or all of them when the file brings no chain (`no_chain`, added within v1). Present
+      only when something of this would be lost: an app with no frozen or retired record and no `keeping` only has it
+      for `no_chain`. Opening the file as a new app loses nothing. What is accepted with `accept_loss` is what was said,
+      record by record and item by item. Once restored, the entry `audit_restored` says it, and `log_changed` each screen that notes
+      less.
+    type: object
+    required: [records, audit_entries, message]
+    properties:
+      records:
+        type: integer
+        minimum: 0
+      changed:
+        type: integer
+        minimum: 0
+        description: |
+          Added within v1. Frozen or retired records the file brings with the same id and dates and
+          other contents: any stored column or relation, so also one that comes in a value that does not freeze.
+      weakened:
+        type: array
+        description: Added within v1. What the file protects less than the live app; empty when nothing.
+        items:
+          $ref: '#/schemas/WeakenedProtection'
+      no_chain:
+        type: boolean
+        description: |
+          Added within v1. The file brings no audit chain and the live app has one: `audit_entries` are
+          all of the live app's.
+      audit_entries:
+        type: integer
+        minimum: 0
+      message:
+        description: The warning to show, in the caller's language.
+        type: string
+  WeakenedProtection:
+    description: Added within v1. One thing a screen of the live app protects and the file does not.
+    type: object
+    required: [screen, what]
+    properties:
+      screen:
+        description: The live app's screen id.
+        type: string
+      what:
+        description: |
+          keeping (the file does not have the screen, or its `keeping`), freeze (`value` no longer freezes, or the field
+          that freezes is another), delete (`delete: retire` is gone), retain (kept records end sooner, or end at all)
+          or log (`value` is no longer noted). Treat a value you do not know as one more thing protected less.
+        enum: [keeping, freeze, delete, retain, log]
+      value:
+        description: freeze, the option; log, `read` or `print`.
+        type: string
+      from:
+        description: retain, how long the live app keeps (`5 years`); absent, forever.
+        type: string
+      to:
+        description: retain, how long the file does; absent, forever.
+        type: string
+      records:
+        description: retain, how many kept records the file brings, whose time ends sooner.
+        type: integer
+        minimum: 0

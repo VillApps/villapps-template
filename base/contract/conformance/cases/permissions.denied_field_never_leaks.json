@@ -1,0 +1,506 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.denied_field_never_leaks",
+  "title": "A denied field is absent from records, relation labels, declared list columns, totals and search, and the audit log",
+  "description": "For both the ai audience and the app page (person), which acts with the ai group's grants. The person sees and edits the field only on the engine's full record screen.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_d",
+              "title": "Conformance D",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/clientes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.clientes",
+              "title": "Clientes",
+              "table": "clientes",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text"
+                },
+                {
+                  "name": "saldo",
+                  "label": "Balance",
+                  "type": "decimal",
+                  "decimals": 2
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre",
+                  "secreto",
+                  "saldo"
+                ],
+                "search": [
+                  "nombre",
+                  "secreto"
+                ],
+                "totals": [
+                  "saldo"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Pedidos",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Concept",
+                  "type": "text"
+                },
+                {
+                  "name": "cliente",
+                  "label": "Customer",
+                  "type": "relation",
+                  "relation": {
+                    "screen": "app.clientes",
+                    "display": [
+                      "secreto"
+                    ]
+                  }
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto",
+                  "cliente"
+                ],
+                "search": [
+                  "concepto",
+                  "cliente"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_d",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.clientes.secreto",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.clientes.saldo",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.clientes",
+            "id": 1,
+            "values": {
+              "nombre": "Ana",
+              "secreto": "SECRET-D-7731",
+              "saldo": "1234.50"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "concepto": "Order one",
+              "cliente": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the person edits the denied field on the full record screen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_d/full/screens/app.clientes/records/1",
+        "body": {
+          "values": {
+            "secreto": "SECRET-D-9902"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/secreto",
+            "equals": "SECRET-D-9902"
+          },
+          {
+            "pointer": "/denied_fields",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai: record",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.clientes/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/nombre",
+            "equals": "Ana"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "secreto"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "saldo"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/record/secreto"
+          },
+          {
+            "pointer": "/record/saldo"
+          },
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai: declared list columns and totals",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.clientes/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/denied_fields",
+            "contains": "secreto"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "saldo"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/columns",
+            "contains": "secreto"
+          },
+          {
+            "pointer": "/columns",
+            "contains": "saldo"
+          },
+          {
+            "pointer": "/totals/saldo"
+          },
+          {
+            "text": "1234.5"
+          },
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai: declared search skips the denied field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.clientes/records?search=SECRET-D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai: relation label built on the denied field is null",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.pedidos/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/cliente/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/record/cliente/label",
+            "equals": null
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai: search through the relation label finds nothing",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.pedidos/records?search=SECRET-D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ai: audit log without the denied field",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/audit"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person: record",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.clientes/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/nombre",
+            "equals": "Ana"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "secreto"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "saldo"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/record/secreto"
+          },
+          {
+            "pointer": "/record/saldo"
+          },
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person: declared list columns and totals",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.clientes/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/denied_fields",
+            "contains": "secreto"
+          },
+          {
+            "pointer": "/denied_fields",
+            "contains": "saldo"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/columns",
+            "contains": "secreto"
+          },
+          {
+            "pointer": "/columns",
+            "contains": "saldo"
+          },
+          {
+            "pointer": "/totals/saldo"
+          },
+          {
+            "text": "1234.5"
+          },
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person: declared search skips the denied field",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.clientes/records?search=SECRET-D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person: relation label built on the denied field is null",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.pedidos/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/cliente/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/record/cliente/label",
+            "equals": null
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person: search through the relation label finds nothing",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/screens/app.pedidos/records?search=SECRET-D"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 0
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "person: audit log without the denied field",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/audit"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "text": "SECRET-D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "control: the engine screen sees the whole audit entry",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/audit"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "SECRET-D-9902"
+          }
+        ]
+      }
+    }
+  ]
+}

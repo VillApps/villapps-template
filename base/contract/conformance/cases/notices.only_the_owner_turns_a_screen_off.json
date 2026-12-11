@@ -1,0 +1,216 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "notices.only_the_owner_turns_a_screen_off",
+  "title": "Only the owner turns the notices of a screen off, and then none goes out",
+  "description": "The owner lists the capture screens with what they notify and their last problem, and turns the orders off on the engine screen; the app page cannot. With the screen off a manual notice is refused with notices_off (and no automatic one goes out: covered by the engine's tests, with the actions on change still running).",
+  "requires": [
+    "notices",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_nt5",
+              "title": "Conf conf_nt5",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Titulo",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              },
+              "notices": {
+                "events": [
+                  "create",
+                  "edit",
+                  "delete"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_nt5",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "titulo": "Table"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the owner lists the screens",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt5/notices/screens"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screens/0/screen",
+            "equals": "app.pedidos"
+          },
+          {
+            "pointer": "/screens/0/enabled",
+            "equals": true
+          },
+          {
+            "pointer": "/screens/0/events",
+            "equals": [
+              "create",
+              "edit",
+              "delete"
+            ]
+          },
+          {
+            "pointer": "/screens/0/last_problem",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app page cannot turn it off",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_nt5/notices/screens/app.pedidos",
+        "body": {
+          "enabled": false
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "the owner turns it off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_nt5/notices/screens/app.pedidos",
+        "body": {
+          "enabled": false
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/enabled",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a manual notice is refused",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_nt5/notices",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "screen": "app.pedidos",
+          "record": 1,
+          "to": [
+            "owner"
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "notices_off"
+      }
+    },
+    {
+      "name": "it stays off",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_nt5/notices/screens"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/screens/0/enabled",
+            "equals": false
+          }
+        ]
+      }
+    }
+  ]
+}

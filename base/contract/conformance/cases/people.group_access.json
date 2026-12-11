@@ -1,0 +1,318 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.group_access",
+  "title": "A group's access rule: who sets it, its validation, and the door obeying it",
+  "description": "Added within v1 (capability group-access). The owner reads and sets the access rule of a custom group; the AI has no operation; a bad rule says its rule and field; a person of the group with a rule that leaves her outside its hours (refuse_cut) is refused with outside_hours, also her kept session; a person of admins sets a custom group's rule but not the rule of admins (owner_only); removing the rule lets her in again; owner and ai admit no rule. Origins by route (local network, private network, internet) need a real tunnel or another address and are covered by the engine's own tests.",
+  "requires": [
+    "groups",
+    "people",
+    "test-account",
+    "test-people",
+    "me",
+    "group-access"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_ga",
+              "title": "Conf conf_ga",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_ga",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "label": "Captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.notas",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          },
+          {
+            "account": "900102",
+            "email": "p900102@example.com",
+            "name": "Beto",
+            "group": "admins"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "no rule yet, with the machine's time",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_ga/groups/captura/access"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "captura"
+          },
+          {
+            "pointer": "/access",
+            "equals": null
+          },
+          {
+            "pointer": "/machine/utc_server"
+          },
+          {
+            "pointer": "/machine/offset"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI has no operation",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ga/groups/captura/access",
+        "body": {
+          "access": {
+            "origins": "lan"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "outside without hours says its rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ga/groups/captura/access",
+        "body": {
+          "access": {
+            "origins": "any",
+            "outside": "notify"
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "group_access_invalid"
+      }
+    },
+    {
+      "name": "owner and ai admit no rule",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_ga/groups/owner/access"
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "group_reserved"
+      }
+    },
+    {
+      "name": "Ana enters before the rule",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_ga/me",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "captura"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner sets hours that leave the group outside, and takes it out",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ga/groups/captura/access",
+        "body": {
+          "access": {
+            "origins": "any",
+            "schedule": [
+              {
+                "days": [
+                  "sun"
+                ],
+                "from": "00:00",
+                "to": "00:01"
+              }
+            ],
+            "outside": "refuse_cut"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/access/outside",
+            "equals": "refuse_cut"
+          },
+          {
+            "pointer": "/closed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana's kept session was cut: it answers like any closed session, so her engine enters again",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_ga/me",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 401,
+        "error_code": "unauthenticated",
+        "rule": "session_revoked"
+      }
+    },
+    {
+      "name": "opening a new session of Ana is an entry and is refused too",
+      "when": {
+        "audience": "test",
+        "method": "POST",
+        "path": "/v1/test/sessions",
+        "body": {
+          "app": "conf_ga",
+          "level": "person-trusted",
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "outside_hours"
+      }
+    },
+    {
+      "name": "a person of admins cannot set the rule of admins",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ga/groups/admins/access",
+        "as": {
+          "account": "900102"
+        },
+        "body": {
+          "access": {
+            "origins": "lan"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "a person of admins removes the rule of a custom group",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_ga/groups/captura/access",
+        "as": {
+          "account": "900102"
+        },
+        "body": {
+          "access": null
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/access",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ana enters again",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_ga/me",
+        "as": {
+          "account": "900101"
+        },
+        "fresh_session": true
+      },
+      "then": {
+        "status": 200
+      }
+    }
+  ]
+}

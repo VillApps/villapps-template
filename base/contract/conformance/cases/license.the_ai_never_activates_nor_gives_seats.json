@@ -1,0 +1,377 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.the_ai_never_activates_nor_gives_seats",
+  "title": "Neither the AI nor the app page activates a license, gives seats or chooses the own folder",
+  "description": "Those are the owner's acts on an engine screen (or an admin's, for seats). The AI and the page read the license's state.",
+  "requires": [
+    "systems",
+    "license",
+    "own-layer",
+    "admin",
+    "test-admin",
+    "test-account"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lai_sys",
+              "title": "Conf conf_lai_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/ingresos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.ingresos",
+              "title": "Income",
+              "sql": "SELECT id, texto FROM reportes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/functions/cancelar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.cancelar",
+              "title": "Cancel an appointment",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.citas",
+                    "label": "Cancel",
+                    "selection": "one"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.citas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/cancelar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.update('app.citas', ctx.input.id, { estado: 'cancelled' });\n  return 'ok';\n}\n"
+          }
+        ],
+        "instance": {
+          "id": "conf_lai",
+          "version": "1.0.0"
+        },
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lai",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "activate: the app page cannot",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lai/license/activate",
+        "body": {
+          "code": "AAAAAAAAAAAAAAAA"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "activate: the owner's AI through an admin session cannot",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lai/license/activate",
+        "body": {
+          "code": "AAAAAAAAAAAAAAAA"
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "refresh: the app page cannot",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lai/license/refresh"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "refresh: the owner's AI through an admin session cannot",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lai/license/refresh",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "seats: the app page cannot",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_lai/license/seats",
+        "body": {
+          "holders": [
+            "900001"
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "seats: the owner's AI through an admin session cannot",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_lai/license/seats",
+        "body": {
+          "holders": [
+            "900001"
+          ]
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "choose the own folder: the app page cannot",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_lai/own-layer",
+        "body": {
+          "folder": "/tmp/own"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "choose the own folder: the owner's AI through an admin session cannot",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_lai/own-layer",
+        "body": {
+          "folder": "/tmp/own"
+        },
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "remove the own folder: the app page cannot",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_lai/own-layer"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "remove the own folder: the owner's AI through an admin session cannot",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_lai/own-layer",
+        "as_admin": {
+          "account": "900001",
+          "admin_device": true
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "the AI reads the state",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_lai/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "not_activated"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/license/holders"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page reads the state",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lai/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "not_activated"
+          }
+        ]
+      }
+    }
+  ]
+}

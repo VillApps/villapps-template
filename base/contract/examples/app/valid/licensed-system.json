@@ -1,0 +1,25 @@
+{
+  "kind": "app",
+  "id": "clinica_demo",
+  "title": {
+    "es": "Clínica",
+    "en": "Clinic"
+  },
+  "language": "es",
+  "api_version": "1.0",
+  "license": {
+    "grace_days": 7,
+    "allowed_when_expired": [
+      "action:app.citas.edit",
+      "function:app.cancelar_cita"
+    ],
+    "plans": {
+      "basico": [
+        "screen:app.reportes",
+        "query:app.ingresos",
+        "ai-step:app.resumir"
+      ],
+      "completo": []
+    }
+  }
+}

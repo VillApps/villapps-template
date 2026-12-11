@@ -1,0 +1,8 @@
+{
+  "kind": "tool",
+  "id": "app.both",
+  "title": "Both",
+  "description": "Runs a query and a function.",
+  "query": "app.q",
+  "function": "app.f"
+}

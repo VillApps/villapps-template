@@ -1,0 +1,542 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "loads.a_person_confirms_what_it_counted",
+  "title": "A run of a screen a person writes waits for them, with its counts and fingerprint",
+  "description": "accumulate: a row whose key is there updates its record, one whose key is not enters, the last of a repeated key counts and a bad row is listed. Nothing changes until a person confirms that fingerprint on an engine screen; the app page (the ai group, like the AI that started it) sees no fingerprint and cannot confirm. One run in progress per screen.",
+  "requires": [
+    "loads"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_ld1",
+              "title": "Conf conf_ld1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/stock/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.stock",
+              "title": "Stock",
+              "table": "stock",
+              "fields": [
+                {
+                  "name": "code",
+                  "label": "Code",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "units",
+                  "label": "Units",
+                  "type": "integer"
+                },
+                {
+                  "name": "cost",
+                  "label": "Cost",
+                  "type": "decimal"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "code"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/loads/stock_file/load.json",
+            "json": {
+              "kind": "load",
+              "id": "app.stock_file",
+              "title": "Stock file",
+              "source": {
+                "file_pattern": "stock*.csv"
+              },
+              "target": {
+                "screen": "app.stock",
+                "mode": "accumulate",
+                "key": [
+                  "code"
+                ]
+              },
+              "columns": [
+                {
+                  "from": "Code",
+                  "to": "code",
+                  "required": true
+                },
+                {
+                  "from": "Units",
+                  "to": "units"
+                },
+                {
+                  "from": "Cost",
+                  "to": "cost"
+                }
+              ]
+            }
+          },
+          {
+            "path": "app/data/stock.csv",
+            "text": "Code,Units,Cost\nA1,5,\nB2,uno,\nC3,1,\nC3,2,\n"
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_ld1",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.stock",
+            "id": 1,
+            "values": {
+              "code": "A1",
+              "units": 1,
+              "cost": "9"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI sees the load and that it would wait",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/loads"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/loads/0/id",
+            "equals": "app.stock_file"
+          },
+          {
+            "pointer": "/loads/0/ref",
+            "equals": "load:app.stock_file"
+          },
+          {
+            "pointer": "/loads/0/mode",
+            "equals": "accumulate"
+          },
+          {
+            "pointer": "/loads/0/runnable",
+            "equals": true
+          },
+          {
+            "pointer": "/loads/0/missing",
+            "equals": []
+          },
+          {
+            "pointer": "/loads/0/confirms",
+            "equals": true
+          },
+          {
+            "pointer": "/loads/0/file/name",
+            "equals": "stock.csv"
+          },
+          {
+            "pointer": "/loads/0/in_progress",
+            "equals": null
+          },
+          {
+            "pointer": "/loads/0/last_run",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "it tries it: nothing is written",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/preview",
+        "body": {}
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/headings",
+            "equals": [
+              "Code",
+              "Units",
+              "Cost"
+            ]
+          },
+          {
+            "pointer": "/counts",
+            "equals": {
+              "read": 4,
+              "dropped": 0
+            }
+          },
+          {
+            "pointer": "/table_rows",
+            "equals": 1
+          },
+          {
+            "pointer": "/rows/0",
+            "equals": {
+              "row": 2,
+              "values": [
+                "A1",
+                5,
+                null
+              ]
+            }
+          },
+          {
+            "pointer": "/rejects/0/row",
+            "equals": 3
+          },
+          {
+            "pointer": "/rejects/0/cells/0/column",
+            "equals": "Units"
+          },
+          {
+            "pointer": "/rejects/0/cells/0/value",
+            "equals": "uno"
+          },
+          {
+            "pointer": "/rejects/0/rule",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "it runs it",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs",
+        "body": {
+          "note": "weekly"
+        }
+      },
+      "then": {
+        "status": 202,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "reading"
+          },
+          {
+            "pointer": "/note",
+            "equals": "weekly"
+          },
+          {
+            "pointer": "/counts",
+            "equals": null
+          }
+        ],
+        "save": {
+          "run": "/id"
+        }
+      }
+    },
+    {
+      "name": "it waits with its counts and, on the app page, no fingerprint",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "awaiting_confirmation"
+          },
+          {
+            "pointer": "/counts",
+            "equals": {
+              "read": 4,
+              "dropped": 0,
+              "rejected": 1,
+              "omitted": 0,
+              "inserted": 1,
+              "updated": 1,
+              "repeated": 1,
+              "removed": 0
+            }
+          },
+          {
+            "pointer": "/fingerprint",
+            "equals": null
+          },
+          {
+            "pointer": "/confirmable",
+            "equals": false
+          },
+          {
+            "pointer": "/cancellable",
+            "equals": false
+          },
+          {
+            "pointer": "/reject_groups/0/column",
+            "equals": "Units"
+          },
+          {
+            "pointer": "/reject_groups/0/count",
+            "equals": 1
+          }
+        ],
+        "within_seconds": 30
+      }
+    },
+    {
+      "name": "nothing entered",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/screens/app.stock/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/units",
+            "equals": 1
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/records/1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "another run of that screen is refused",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "load_run_in_progress"
+      }
+    },
+    {
+      "name": "the app page has no way to confirm",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}/confirm",
+        "body": {
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a fingerprint it does not show",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}/confirm",
+        "body": {
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "load_fingerprint_stale"
+      }
+    },
+    {
+      "name": "the owner sees it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/confirmable",
+            "equals": true
+          },
+          {
+            "pointer": "/cancellable",
+            "equals": true
+          }
+        ],
+        "save": {
+          "print": "/fingerprint"
+        }
+      }
+    },
+    {
+      "name": "and confirms it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}/confirm",
+        "body": {
+          "fingerprint": "{{print}}"
+        }
+      },
+      "then": {
+        "status": 202
+      }
+    },
+    {
+      "name": "it ends done",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "done"
+          },
+          {
+            "pointer": "/reason",
+            "equals": null
+          },
+          {
+            "pointer": "/confirmed_by",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/fingerprint",
+            "equals": null
+          },
+          {
+            "pointer": "/expires_at",
+            "equals": null
+          },
+          {
+            "pointer": "/cancellable",
+            "equals": false
+          }
+        ],
+        "within_seconds": 30
+      }
+    },
+    {
+      "name": "the mapped fields changed",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/screens/app.stock/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/records/0/units",
+            "equals": 2
+          },
+          {
+            "pointer": "/records/1/units",
+            "equals": 5
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/records/2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the rejected row, as the person sees it",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}/rejects"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/kept",
+            "equals": 1
+          },
+          {
+            "pointer": "/next_cursor",
+            "equals": null
+          },
+          {
+            "pointer": "/rejects/0/row",
+            "equals": 3
+          },
+          {
+            "pointer": "/rejects/0/cells/0/field",
+            "equals": "units"
+          }
+        ]
+      }
+    },
+    {
+      "name": "it no longer waits",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}/confirm",
+        "body": {
+          "fingerprint": "{{print}}"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "load_not_awaiting"
+      }
+    },
+    {
+      "name": "cancelling one that ended answers it as it is",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_ld1/loads/app.stock_file/runs/{{run}}/cancel"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "done"
+          }
+        ]
+      }
+    }
+  ]
+}

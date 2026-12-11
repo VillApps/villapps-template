@@ -1,0 +1,22 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "bluetooth",
+      "service": "181",
+      "characteristic": "2A9D",
+      "mode": "read",
+      "format": "utf8"
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

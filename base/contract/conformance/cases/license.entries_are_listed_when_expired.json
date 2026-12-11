@@ -1,0 +1,289 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.entries_are_listed_when_expired",
+  "title": "An expired license closes making links, not seeing them",
+  "description": "The entries and their links are listed the same with the license active and expired (paused links are seen: EntryLink.paused), and making a link is refused by the license, or by the plan when it leaves the entry out. A link itself needs an engine in server mode with an account server, which the runner does not have: what paused, waiting and waiting_since say on one is checked by the engine's own test (license_entries).",
+  "requires": [
+    "systems",
+    "license",
+    "test-license",
+    "test-account",
+    "entries"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "instance": {
+          "id": "conf_lent",
+          "version": "1.0.0"
+        },
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lent_sys",
+              "title": "Conf conf_lent_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "plans": {
+                  "basico": [
+                    "screen:app.citas"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Visits",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Name",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/entries/preconsulta.json",
+            "json": {
+              "kind": "entry",
+              "id": "app.preconsulta",
+              "title": "Before your visit",
+              "mode": "form",
+              "screen": "app.citas",
+              "fields": [
+                "nombre"
+              ]
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lent",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "a license with the whole plan",
+      "license": {
+        "app": "conf_lent",
+        "descriptor": {
+          "issued": "2040-01-01T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "reason": "payment_failed"
+        }
+      }
+    },
+    {
+      "name": "the license is not what stops making a link",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lent/entries/app.preconsulta/links",
+        "body": {}
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "entries_need_server"
+      }
+    },
+    {
+      "name": "the machine clock says 2040-02-07T00:00:00Z",
+      "clock": {
+        "now": "2040-02-07T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is expired",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lent/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner still lists the entries",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lent/entries"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/id",
+            "equals": "app.preconsulta"
+          },
+          {
+            "pointer": "/entries/0/state",
+            "equals": "ready"
+          },
+          {
+            "pointer": "/entries/0/links",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "and the links of one",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lent/entries/app.preconsulta/links"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/links",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app page too",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lent/entries/app.preconsulta/links"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/links",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "no link is made",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lent/entries/app.preconsulta/links",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "and the page is offered none",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lent/entries/available"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "a plan without the entry",
+      "license": {
+        "app": "conf_lent",
+        "descriptor": {
+          "issued": "2040-01-02T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "plan": "basico",
+          "included": [
+            "screen:app.citas"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the owner still sees its links",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lent/entries/app.preconsulta/links"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/links",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "no link is made of it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lent/entries/app.preconsulta/links",
+        "body": {}
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_outside_plan"
+      }
+    }
+  ]
+}

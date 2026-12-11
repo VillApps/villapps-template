@@ -1,0 +1,80 @@
+{
+  "es": {
+    "field.reading.steps": "pasos",
+    "field.reading.sensor": "sensor",
+    "field.reading.hand": "a mano",
+    "field.reading.no_time": "sin hora",
+    "field.reading.true": "verdadero",
+    "field.reading.magnetic": "magnético",
+    "field.reading.ellipsoid": "elipsoide",
+    "field.reading.interrupted": "interrumpida",
+    "field.reading.outside": "fuera de la medida",
+    "field.reading.newer": "versión más nueva",
+    "field.reading.none": "Sin lectura. Se mide con el teléfono."
+  },
+  "en": {
+    "field.reading.steps": "steps",
+    "field.reading.sensor": "sensor",
+    "field.reading.hand": "manual",
+    "field.reading.no_time": "no time",
+    "field.reading.true": "true",
+    "field.reading.magnetic": "magnetic",
+    "field.reading.ellipsoid": "ellipsoid",
+    "field.reading.interrupted": "interrupted",
+    "field.reading.outside": "outside the range",
+    "field.reading.newer": "newer version",
+    "field.reading.none": "No reading. It is measured with the phone."
+  },
+  "zh-CN": {
+    "field.reading.steps": "步",
+    "field.reading.sensor": "传感器",
+    "field.reading.hand": "手动",
+    "field.reading.no_time": "无时间",
+    "field.reading.true": "真北",
+    "field.reading.magnetic": "磁北",
+    "field.reading.ellipsoid": "椭球面",
+    "field.reading.interrupted": "已中断",
+    "field.reading.outside": "超出范围",
+    "field.reading.newer": "较新版本",
+    "field.reading.none": "没有读数。请用手机测量。"
+  },
+  "ru": {
+    "field.reading.steps": "шагов",
+    "field.reading.sensor": "датчик",
+    "field.reading.hand": "вручную",
+    "field.reading.no_time": "без времени",
+    "field.reading.true": "истинный",
+    "field.reading.magnetic": "магнитный",
+    "field.reading.ellipsoid": "эллипсоид",
+    "field.reading.interrupted": "прервано",
+    "field.reading.outside": "вне диапазона",
+    "field.reading.newer": "более новая версия",
+    "field.reading.none": "Показания нет. Оно измеряется телефоном."
+  },
+  "hi": {
+    "field.reading.steps": "कदम",
+    "field.reading.sensor": "सेंसर",
+    "field.reading.hand": "हाथ से",
+    "field.reading.no_time": "समय नहीं",
+    "field.reading.true": "वास्तविक",
+    "field.reading.magnetic": "चुंबकीय",
+    "field.reading.ellipsoid": "एलिप्सॉइड",
+    "field.reading.interrupted": "बाधित",
+    "field.reading.outside": "माप से बाहर",
+    "field.reading.newer": "नया संस्करण",
+    "field.reading.none": "कोई रीडिंग नहीं। इसे फ़ोन से मापा जाता है।"
+  },
+  "ar": {
+    "field.reading.steps": "خطوات",
+    "field.reading.sensor": "مستشعر",
+    "field.reading.hand": "يدويًا",
+    "field.reading.no_time": "بدون وقت",
+    "field.reading.true": "حقيقي",
+    "field.reading.magnetic": "مغناطيسي",
+    "field.reading.ellipsoid": "مجسم إهليلجي",
+    "field.reading.interrupted": "منقطعة",
+    "field.reading.outside": "خارج نطاق القياس",
+    "field.reading.newer": "إصدار أحدث",
+    "field.reading.none": "لا توجد قراءة. تُقاس بالهاتف."
+  }
+}

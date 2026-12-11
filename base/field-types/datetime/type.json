@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.datetime",
+  "title": { "es": "Fecha y hora", "en": "Date and time" },
+  "description": { "es": "Un instante con su zona horaria.", "en": "A moment with its time zone." },
+  "base": "datetime"
+}

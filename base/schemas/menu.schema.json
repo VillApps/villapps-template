@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/menu.schema.json",
+  "title": "Menu atom (app/menus/<name>.json; the app menu is app/menus/main.json)",
+  "description": "Menus are never granted: an entry is shown only when the caller may view its target screen, and a group is shown only when at least one of its items is.",
+  "type": "object",
+  "required": ["kind", "id", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "kind": { "const": "menu" },
+    "id": { "$ref": "common.schema.json#/$defs/atomId" },
+    "aliases": { "$ref": "common.schema.json#/$defs/aliases" },
+    "title": { "$ref": "common.schema.json#/$defs/localizedTitle" },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/entry" }
+    },
+    "home": {
+      "description": "Added within v1 (app-state.yaml, capability screen-pieces). The home page of the app: up to 12 large accesses, in this order, and \"Pending for you\" (the screens that declare pending and have something pending for whoever looks, always there and never declared here; getHome). Only in the app menu (app.main). An access names a screen that exists (unknown_reference), that is not hidden (rule home_hidden_screen) and only once (duplicate_id); like a menu entry, it is never granted and shows only to who may view its screen. With it, the app opens on the home page when app.json names no home screen.",
+      "type": "object",
+      "required": ["accesses"],
+      "additionalProperties": false,
+      "properties": {
+        "accesses": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/access" }
+        }
+      }
+    }
+  },
+  "if": { "required": ["home"], "properties": { "home": true } },
+  "then": { "properties": { "id": { "const": "app.main" } } },
+  "$defs": {
+    "access": {
+      "description": "One large access of the home page. label: default the screen's title.",
+      "type": "object",
+      "required": ["screen"],
+      "additionalProperties": false,
+      "properties": {
+        "screen": { "$ref": "common.schema.json#/$defs/atomId" },
+        "label": { "$ref": "common.schema.json#/$defs/localizedLabel" },
+        "icon": { "$ref": "#/$defs/icon" }
+      }
+    },
+    "icon": {
+      "description": "Built-in icon names.",
+      "enum": ["home", "report", "table", "chart", "source", "document", "box", "money", "people", "calendar", "folder", "gear", "tag", "refresh", "export"]
+    },
+    "leaf": {
+      "type": "object",
+      "required": ["label", "screen"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "common.schema.json#/$defs/localizedLabel" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "screen": { "$ref": "common.schema.json#/$defs/atomId" }
+      }
+    },
+    "entry": {
+      "description": "Either a link to a screen or a group of links (one level).",
+      "type": "object",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "common.schema.json#/$defs/localizedLabel" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "screen": { "$ref": "common.schema.json#/$defs/atomId" },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/leaf" }
+        }
+      },
+      "oneOf": [
+        { "required": ["screen"], "properties": { "screen": true, "items": false } },
+        { "required": ["items"], "properties": { "items": true, "screen": false } }
+      ]
+    }
+  }
+}

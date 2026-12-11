@@ -1,0 +1,119 @@
+# VillApps engine contract v1: the state of VillApps on this machine, as the AI of the customer and the owner's screens
+# read it in one call.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './state.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `engine-state`); nothing earlier was renamed, removed or narrowed. An engine that does
+# not announce `engine-state` answers this route 501, rule `not_implemented`.
+#
+# Never a secret: no credential, key, passphrase, session nor invitation key travels here. An app the AI has no grant in
+# says so (`ai_grants: null`, `ai_denied: true`); it is not an error.
+paths:
+  /v1/engine-state:
+    get:
+      tags: [engine-state]
+      operationId: getEngineState
+      summary: The state of VillApps on this machine
+      description: |
+        Whether an account is linked and which, the engine version and any update, the linked servers, the `.villa` files
+        waiting to be opened, the plan and the last backup, the registered phones, the apps of this machine with their
+        state and what each one granted to the AI.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: engine-state
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/EngineState'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+schemas:
+  EngineState:
+    type: object
+    required: [account, engine, servers, villa_waiting, plan, last_backup, phones, apps]
+    properties:
+      account:
+        type: object
+        required: [linked]
+        properties:
+          linked:
+            type: boolean
+          account:
+            type: [string, 'null']
+          name:
+            type: [string, 'null']
+      engine:
+        type: object
+        required: [version]
+        properties:
+          version:
+            type: string
+          update:
+            type: [string, 'null']
+            description: The version of an update ready to install, if any.
+      servers:
+        type: array
+        items:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            reachable:
+              type: [boolean, 'null']
+      villa_waiting:
+        type: array
+        description: The `.villa` files waiting to be opened.
+        items:
+          type: object
+          required: [name]
+          properties:
+            name:
+              type: string
+      plan:
+        type: [object, 'null']
+        description: The account's plan, as the account server last said it.
+      last_backup:
+        type: [string, 'null']
+        format: date-time
+      phones:
+        type: array
+        items:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+      apps:
+        type: array
+        items:
+          type: object
+          required: [id, title, state, ai_denied]
+          properties:
+            id:
+              type: string
+            title:
+              type: string
+            state:
+              type: string
+            ai_denied:
+              type: boolean
+              description: true when the AI has no grant in this app ("sin permiso"), never an error.
+            ai_grants:
+              type: [array, 'null']
+              items:
+                type: string

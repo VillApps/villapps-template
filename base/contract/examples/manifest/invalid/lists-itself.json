@@ -1,0 +1,7 @@
+{
+  "version": "0.1.0",
+  "algorithm": "sha256",
+  "files": {
+    "manifest.json": "688d81408484abaf90aecc2137f76d08aafc8451eb26ac80df7c5b292ab05f56"
+  }
+}

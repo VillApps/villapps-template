@@ -1,0 +1,318 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.denied_field_default_stays",
+  "title": "While a field is denied to the AI, editing the files cannot set, change or remove its default",
+  "description": "A default is a write chosen by whoever declares it: the database puts it into every new record that does not name the column, the person's included. While a deny reaches the field, a screen file that sets, changes or removes its default keeps its last valid version (rule default_on_denied_field) and the default in force stays, in the served atom and in the database.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_d",
+              "title": "Conformance D",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secret",
+                  "type": "text",
+                  "default": "set before the deny"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              },
+              "allows": [
+                "create",
+                "edit",
+                "delete"
+              ]
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_d",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.tareas.secreto",
+            "effect": "deny"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI sets its own default on the denied field",
+      "change": {
+        "app": "conf_d",
+        "path": "app/screens/tareas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.tareas",
+          "title": "Tareas",
+          "table": "tareas",
+          "fields": [
+            {
+              "name": "titulo",
+              "label": "Title",
+              "type": "text"
+            },
+            {
+              "name": "secreto",
+              "label": "Secret",
+              "type": "text",
+              "default": "set by the AI"
+            }
+          ],
+          "list": {
+            "columns": [
+              "titulo"
+            ]
+          },
+          "allows": [
+            "create",
+            "edit",
+            "delete"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the screen keeps its last valid version and says why",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/tareas/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "default_on_denied_field"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/fields/1/default"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the served atom keeps the default in force",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/atoms"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "set before the deny"
+          }
+        ],
+        "absent": [
+          {
+            "text": "set by the AI"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI creates a record",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_d/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "By the AI"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/id",
+            "equals": 1
+          }
+        ],
+        "absent": [
+          {
+            "text": "set by the AI"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI's record holds the default in force",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/full/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/secreto",
+            "equals": "set before the deny"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person's record, with the field left empty, holds the default in force",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_d/full/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "By the person"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/secreto",
+            "equals": "set before the deny"
+          }
+        ],
+        "absent": [
+          {
+            "text": "set by the AI"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI removes the default of the denied field",
+      "change": {
+        "app": "conf_d",
+        "path": "app/screens/tareas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.tareas",
+          "title": "Tareas",
+          "table": "tareas",
+          "fields": [
+            {
+              "name": "titulo",
+              "label": "Title",
+              "type": "text"
+            },
+            {
+              "name": "secreto",
+              "label": "Secret",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "titulo"
+            ]
+          },
+          "allows": [
+            "create",
+            "edit",
+            "delete"
+          ]
+        }
+      }
+    },
+    {
+      "name": "removing it is refused the same way",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_d/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagnostics/0/file",
+            "equals": "app/screens/tareas/screen.json"
+          },
+          {
+            "pointer": "/diagnostics/0/rule",
+            "equals": "default_on_denied_field"
+          },
+          {
+            "pointer": "/diagnostics/0/field",
+            "equals": "/fields/1/default"
+          },
+          {
+            "pointer": "/diagnostics/0/using_last_valid",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person's record still gets the default in force",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_d/full/screens/app.tareas/records",
+        "body": {
+          "values": {
+            "titulo": "Again by the person"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "present": [
+          {
+            "pointer": "/record/secreto",
+            "equals": "set before the deny"
+          }
+        ],
+        "absent": [
+          {
+            "text": "set by the AI"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "kind": "screen",
+  "id": "app.ordenes",
+  "title": {
+    "es": "Órdenes",
+    "en": "Orders",
+    "ar": "الطلبات",
+    "zh-CN": "订单"
+  },
+  "table": "ordenes",
+  "fields": [
+    {
+      "name": "folio",
+      "label": "Folio",
+      "type": "code",
+      "required": true
+    },
+    {
+      "name": "cliente",
+      "label": "Cliente",
+      "type": "relation",
+      "required": true,
+      "relation": {
+        "screen": "app.clientes",
+        "display": [
+          "nombre"
+        ]
+      }
+    },
+    {
+      "name": "padre",
+      "label": "Orden madre",
+      "type": "relation",
+      "relation": {
+        "screen": "app.ordenes",
+        "display": [
+          "folio"
+        ]
+      }
+    },
+    {
+      "name": "notas",
+      "label": "Notas",
+      "type": "text"
+    },
+    {
+      "name": "donde",
+      "label": "Dónde",
+      "type": "location"
+    },
+    {
+      "name": "foto",
+      "label": "Foto",
+      "type": "photo",
+      "max_count": 1
+    },
+    {
+      "name": "area",
+      "label": "Área",
+      "type": "choice",
+      "options": [
+        "Norte",
+        "Sur"
+      ]
+    },
+    {
+      "name": "estado",
+      "label": "Estado",
+      "type": "choice",
+      "options": [
+        "Pendiente",
+        "Cerrada"
+      ],
+      "default": "Pendiente",
+      "required": true
+    },
+    {
+      "name": "monto",
+      "label": "Monto",
+      "type": "decimal"
+    },
+    {
+      "name": "entrega",
+      "label": "Entrega",
+      "type": "date"
+    },
+    {
+      "name": "cobrada",
+      "label": "Cobrada",
+      "type": "boolean"
+    }
+  ],
+  "list": {
+    "columns": [
+      "folio",
+      "vendedor",
+      "zona",
+      "notas",
+      "estado"
+    ],
+    "order": {
+      "column": "vendedor"
+    },
+    "search": [
+      "folio",
+      "notas"
+    ],
+    "hierarchy": "padre",
+    "wrap": [
+      "notas"
+    ]
+  },
+  "details": [
+    {
+      "screen": "app.partidas",
+      "by": "orden",
+      "title": {
+        "es": "Partidas",
+        "en": "Lines"
+      }
+    },
+    {
+      "screen": "app.pagos",
+      "by": "orden_id"
+    }
+  ],
+  "details_position": "right",
+  "joins": [
+    {
+      "via": "cliente",
+      "columns": [
+        {
+          "name": "vendedor",
+          "field": "vendedor"
+        },
+        {
+          "name": "zona",
+          "field": "zona",
+          "label": "Zona"
+        },
+        {
+          "name": "cliente_desde",
+          "field": "created_at",
+          "label": {
+            "es": "Cliente desde",
+            "en": "Customer since"
+          }
+        }
+      ]
+    }
+  ],
+  "pending": {
+    "field": "estado",
+    "equals": "Pendiente"
+  },
+  "derive": {
+    "when": "cobrada",
+    "screen": "app.movimientos",
+    "title": {
+      "es": "¿Registrar el cobro?",
+      "en": "Record the payment?"
+    },
+    "fields": [
+      {
+        "field": "concepto",
+        "from": "folio"
+      },
+      {
+        "field": "monto",
+        "from": "monto"
+      },
+      {
+        "field": "tipo",
+        "value": "Ingreso"
+      }
+    ]
+  },
+  "panel": true,
+  "capture": {
+    "sequences": [
+      {
+        "id": "alta",
+        "name": "Alta de orden",
+        "steps": [
+          "folio",
+          "foto",
+          "donde"
+        ],
+        "at_end": "save",
+        "in_series": true,
+        "keep": [
+          "area"
+        ]
+      }
+    ],
+    "update": [
+      {
+        "id": "revisar",
+        "name": {
+          "es": "Revisar orden",
+          "en": "Review order"
+        },
+        "steps": [
+          "folio",
+          "foto"
+        ]
+      }
+    ]
+  },
+  "layout": {
+    "form": [
+      {
+        "block": "folio",
+        "x": 0,
+        "y": 0,
+        "width": 4,
+        "height": 2
+      },
+      {
+        "block": "cliente",
+        "x": 4,
+        "y": 0,
+        "width": 8,
+        "height": 2
+      },
+      {
+        "block": "notas",
+        "x": 0,
+        "y": 2,
+        "width": 12,
+        "height": 2,
+        "hidden": true
+      },
+      {
+        "block": "donde",
+        "x": 0,
+        "y": 4,
+        "width": 6,
+        "height": 11
+      },
+      {
+        "block": "detail.app.partidas",
+        "x": 6,
+        "y": 4,
+        "width": 6,
+        "height": 11
+      }
+    ],
+    "list": [
+      {
+        "block": "table",
+        "x": 0,
+        "y": 0,
+        "width": 8,
+        "height": 10
+      },
+      {
+        "block": "panel",
+        "x": 8,
+        "y": 0,
+        "width": 4,
+        "height": 10
+      }
+    ]
+  }
+}

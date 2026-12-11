@@ -1,0 +1,52 @@
+{
+  "kind": "screen",
+  "id": "app.documentos",
+  "title": "Documentos",
+  "table": "documentos",
+  "fields": [
+    {
+      "name": "contratista",
+      "label": "Contratista",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "vence_el",
+      "label": "Vence el",
+      "type": "date",
+      "required": true,
+      "expires": {
+        "notice_days": 15,
+        "reject": true
+      }
+    }
+  ],
+  "list": {
+    "columns": [
+      "contratista",
+      "vence_el"
+    ],
+    "order": {
+      "column": "vence_el"
+    },
+    "filter": [
+      {
+        "any": [
+          {
+            "field": "vence_el",
+            "op": "validity",
+            "value": "attention"
+          },
+          {
+            "field": "contratista",
+            "op": "empty"
+          }
+        ]
+      }
+    ]
+  },
+  "pending": {
+    "field": "vence_el",
+    "due": true
+  }
+}

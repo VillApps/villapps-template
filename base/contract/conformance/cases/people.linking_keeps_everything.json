@@ -1,0 +1,416 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.linking_keeps_everything",
+  "title": "Linking the owner to an account and signing out change nothing of the owner's",
+  "description": "Links a test account (no account server) and signs out: records, grants of the AI and the audit log stay as they were, and entries written before keep saying owner. Creating the account with an e-mail code, signing in and recovering the password go through the account server and are covered by the runtime probe with a local account server and test accounts.",
+  "requires": [
+    "account",
+    "test-account",
+    "me"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p2",
+              "title": "Conf conf_p2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p2",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "before: three tasks",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/screens/app.tareas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "before: the ai grants",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "app:conf_p2",
+              "effect": "grant",
+              "state": "active"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "before: the import entry is the owner's",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/audit"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "import"
+          },
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "owner"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link a test account",
+      "when": {
+        "audience": "test",
+        "method": "PUT",
+        "path": "/v1/test/account",
+        "body": {
+          "account": "900001",
+          "email": "owner@example.com",
+          "name": "Owner"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/linked",
+            "equals": true
+          },
+          {
+            "pointer": "/account",
+            "equals": "900001"
+          },
+          {
+            "pointer": "/test",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "after: the same tasks",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/screens/app.tareas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          },
+          {
+            "text": "Alfa X"
+          }
+        ]
+      }
+    },
+    {
+      "name": "after: the same ai grants",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "app:conf_p2",
+              "effect": "grant",
+              "state": "active"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "after: the old entry still says owner and is shown with the linked account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/audit?action=import"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/entries/0/actor/person/account",
+            "equals": "900001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner is now the linked account",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/me"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/group",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/person/account",
+            "equals": "900001"
+          },
+          {
+            "pointer": "/account_linked",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a second account cannot be created while linked",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/account/signup",
+        "body": {
+          "email": "other@example.com",
+          "password": "not-used-here"
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "account_already_linked"
+      }
+    },
+    {
+      "name": "sign out",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/account"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/linked",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "signed out: the same tasks",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/screens/app.tareas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "signed out: the owner works locally",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/full/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/titulo",
+            "equals": "Alfa X"
+          }
+        ]
+      }
+    },
+    {
+      "name": "signed out: no person",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p2/me"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/person",
+            "equals": null
+          },
+          {
+            "pointer": "/account_linked",
+            "equals": false
+          }
+        ]
+      }
+    }
+  ]
+}

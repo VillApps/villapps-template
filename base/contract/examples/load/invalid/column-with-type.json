@@ -1,0 +1,19 @@
+{
+  "kind": "load",
+  "id": "app.catalogo",
+  "title": "Catálogo",
+  "source": {
+    "file_pattern": "catalogo.csv"
+  },
+  "target": {
+    "screen": "app.productos",
+    "mode": "replace"
+  },
+  "columns": [
+    {
+      "from": "Clave",
+      "to": "clave",
+      "type": "text"
+    }
+  ]
+}

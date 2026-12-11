@@ -1,0 +1,141 @@
+{
+  "$schema": "../../../base/schemas/screen.schema.json",
+  "kind": "screen",
+  "id": "app.tareas",
+  "title": {
+    "es": "Tareas",
+    "en": "Tasks"
+  },
+  "table": "tareas",
+  "allows": [
+    "create",
+    "edit",
+    "delete"
+  ],
+  "fields": [
+    {
+      "name": "titulo",
+      "label": "Título",
+      "type": "text",
+      "required": true,
+      "max": 200
+    },
+    {
+      "name": "descripcion",
+      "label": {
+        "es": "Descripción",
+        "en": "Description"
+      },
+      "type": "text"
+    },
+    {
+      "name": "estado",
+      "label": "Estado",
+      "type": "choice",
+      "options": [
+        "Abierto",
+        "Esperándote",
+        "Bloqueado",
+        "En espera",
+        "Resuelto"
+      ],
+      "default": "Abierto",
+      "required": true
+    },
+    {
+      "name": "prioridad",
+      "label": "Prioridad",
+      "type": "integer",
+      "min": 1,
+      "max": 5
+    },
+    {
+      "name": "avance",
+      "label": "Avance",
+      "type": "decimal",
+      "decimals": 1,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "para_cuando",
+      "label": "Para cuándo",
+      "type": "date"
+    },
+    {
+      "name": "visto_en",
+      "label": "Visto en",
+      "type": "datetime"
+    },
+    {
+      "name": "urgente",
+      "label": "Urgente",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "name": "padre",
+      "label": "Tarea padre",
+      "type": "relation",
+      "relation": {
+        "screen": "app.tareas",
+        "display": [
+          "titulo"
+        ]
+      }
+    },
+    {
+      "name": "etiquetas",
+      "label": "Etiquetas",
+      "type": "multi_relation",
+      "relation": {
+        "screen": "app.etiquetas",
+        "display": [
+          "nombre"
+        ]
+      }
+    },
+    {
+      "name": "riesgo",
+      "label": "Riesgo",
+      "type": "app.semaforo",
+      "aliases": [
+        "peligro"
+      ]
+    }
+  ],
+  "list": {
+    "columns": [
+      "id",
+      "titulo",
+      "estado",
+      "prioridad",
+      "para_cuando"
+    ],
+    "order": {
+      "column": "id",
+      "dir": "desc"
+    },
+    "filter": [
+      {
+        "field": "estado",
+        "op": "ne",
+        "value": "Resuelto"
+      }
+    ],
+    "search": [
+      "titulo",
+      "descripcion"
+    ],
+    "totals": [
+      "avance"
+    ]
+  },
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "field:app.tareas.descripcion",
+      "effect": "deny"
+    }
+  ]
+}

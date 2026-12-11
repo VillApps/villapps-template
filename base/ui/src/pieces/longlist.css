@@ -1,0 +1,7 @@
+/* The long list (base/ui/src/pieces/LongList.tsx): a bounded box that scrolls, with one compact row per item. */
+.long-list { box-sizing: border-box; inline-size: 100%; max-block-size: calc(var(--control-height) * 14); overflow-y: auto; overflow-x: hidden; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.long-list:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* Only the rows in view are in the page; the space of the others is an empty item before and after them (LongList.tsx). */
+.long-list > li { min-inline-size: 0; padding: var(--row-pad) var(--space-3); border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
+.long-list > li:last-child { border-block-end: 0; }
+.long-list > li.long-list-space { padding: 0; border: 0; }

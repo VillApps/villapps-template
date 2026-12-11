@@ -1,0 +1,103 @@
+{
+  "kind": "load",
+  "id": "app.ventas_del_mes",
+  "title": {
+    "es": "Ventas del mes",
+    "en": "Monthly sales"
+  },
+  "description": "Carga el Excel de ventas que exporta el sistema cada mes.",
+  "source": {
+    "file_pattern": "ventas*.xlsx",
+    "sheet": 1,
+    "header_row": 3
+  },
+  "format": {
+    "csv": {
+      "delimiter": ";",
+      "encoding": "windows-1252"
+    },
+    "number": {
+      "decimal": ",",
+      "thousands": ".",
+      "parentheses_negative": true,
+      "trailing_sign": false,
+      "percent": false
+    },
+    "boolean": {
+      "true_values": [
+        "activo",
+        "vigente"
+      ],
+      "false_values": [
+        "baja"
+      ]
+    }
+  },
+  "target": {
+    "screen": "app.ventas",
+    "mode": "accumulate",
+    "key": [
+      "factura"
+    ]
+  },
+  "columns": [
+    {
+      "from": "Factura",
+      "to": "factura",
+      "required": true
+    },
+    {
+      "from": "Cliente",
+      "to": "cliente"
+    },
+    {
+      "from": "Fecha Fact.",
+      "to": "fecha",
+      "formats": [
+        "dd/mm/yyyy",
+        "excel"
+      ]
+    },
+    {
+      "from": "Llegada",
+      "to": "llegada",
+      "formats": [
+        "dd/mm/yyyy h:mi ap"
+      ]
+    },
+    {
+      "from": "Importe USD",
+      "to": "importe_usd",
+      "number": {
+        "decimal": ".",
+        "thousands": ","
+      }
+    },
+    {
+      "from": "Vigente",
+      "to": "vigente",
+      "boolean": {
+        "true_values": [
+          "v"
+        ]
+      }
+    }
+  ],
+  "cleaning": {
+    "drop_empty_rows": true,
+    "drop_rows_with": {
+      "column": "Cliente",
+      "values": [
+        "TOTAL",
+        "Subtotal"
+      ]
+    }
+  },
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "load:app.ventas_del_mes",
+      "effect": "grant"
+    }
+  ]
+}

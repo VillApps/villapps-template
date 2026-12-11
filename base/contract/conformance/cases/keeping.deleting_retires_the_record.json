@@ -1,0 +1,321 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "keeping.deleting_retires_the_record",
+  "title": "With delete: retire, a deleted record stays and only the owner sees it",
+  "description": "The AI deletes a policy: it answers as a deletion, and the record is gone from its page, the list, the SQL of a query and the full record. The audit log says retire. The owner sees it as retired with listKeptRecords; neither the AI nor the page can call it. A record a retired one points at is not deleted.",
+  "requires": [
+    "keeping"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_kp3",
+              "title": "Conf conf_kp3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/clientes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.clientes",
+              "title": "Clients",
+              "table": "clientes",
+              "fields": [
+                {
+                  "name": "nombre",
+                  "label": "Nombre",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "nombre"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/polizas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.polizas",
+              "title": "Policies",
+              "table": "polizas",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Concepto",
+                  "type": "text"
+                },
+                {
+                  "name": "cliente",
+                  "label": "Cliente",
+                  "type": "relation",
+                  "relation": {
+                    "screen": "app.clientes",
+                    "display": [
+                      "nombre"
+                    ]
+                  }
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              },
+              "keeping": {
+                "delete": "retire"
+              }
+            }
+          },
+          {
+            "path": "app/queries/polizas.json",
+            "json": {
+              "kind": "query",
+              "id": "app.polizas",
+              "title": "polizas",
+              "sql": "SELECT id, concepto FROM polizas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_kp3",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.clientes",
+            "id": 1,
+            "values": {
+              "nombre": "Client one"
+            }
+          },
+          {
+            "screen": "app.polizas",
+            "id": 1,
+            "values": {
+              "concepto": "Policy one",
+              "cliente": 1
+            }
+          },
+          {
+            "screen": "app.polizas",
+            "id": 2,
+            "values": {
+              "concepto": "Policy two"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI deletes it",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp3/screens/app.polizas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/deleted/id",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "gone from its page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/screens/app.polizas/records/1"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "gone from the list",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/screens/app.polizas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          }
+        ],
+        "absent": [
+          {
+            "text": "Policy one"
+          }
+        ]
+      }
+    },
+    {
+      "name": "gone from a query",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp3/queries/app.polizas/run",
+        "body": {}
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Policy two"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Policy one"
+          }
+        ]
+      }
+    },
+    {
+      "name": "gone from the full record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/full/screens/app.polizas/records/1"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "nobody edits it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp3/full/screens/app.polizas/records/1",
+        "body": {
+          "values": {
+            "concepto": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "the audit log says retire",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/audit?screen=app.polizas&record=1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "retire"
+          },
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "ai"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner sees it as retired",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/keeping/records?state=retired"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/total",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/screen",
+            "equals": "app.polizas"
+          },
+          {
+            "pointer": "/records/0/record/id",
+            "equals": 1
+          },
+          {
+            "pointer": "/records/0/record/concepto",
+            "equals": "Policy one"
+          },
+          {
+            "pointer": "/records/0/keeping/retired_at"
+          },
+          {
+            "pointer": "/records/0/overdue",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/keeping/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "nor does the page",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp3/keeping/records"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "what a retired record points at is not deleted",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp3/full/screens/app.clientes/records/1"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_kept_reference"
+      }
+    }
+  ]
+}

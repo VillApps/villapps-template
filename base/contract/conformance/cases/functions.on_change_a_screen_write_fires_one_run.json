@@ -1,0 +1,278 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "functions.on_change_a_screen_write_fires_one_run",
+  "title": "A record saved on a screen of the app fires the listening action once",
+  "description": "The app page creates a note; the approved action that listens to the notes' creations gets one run, started by the group the owner chose, with the change in its trigger. The run is queued before the write answers, so the run list already shows it with its trigger (the events, counts and ids of the save, never values). The owner reads the runs; the AI does not see them, as it did not start them.",
+  "requires": [
+    "functions"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_chs",
+              "title": "Conf conf_chs",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/copias/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.copias",
+              "title": "Copies",
+              "table": "copias",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/copiar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.copiar",
+              "title": "Copy each saved change of the notes",
+              "triggers": {
+                "on": [
+                  {
+                    "screen": "app.notas",
+                    "events": [
+                      "create",
+                      "edit",
+                      "delete",
+                      "reload"
+                    ]
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.copias",
+                    "actions": [
+                      "create"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/copiar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.create('app.copias', { texto: 'copia' });\n  return ctx.event;\n}\n"
+          },
+          {
+            "path": "app/functions/contar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.contar",
+              "title": "Hear what another action wrote",
+              "triggers": {
+                "on": [
+                  {
+                    "screen": "app.copias",
+                    "events": [
+                      "create"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/contar/main.js",
+            "text": "export default async function (ctx) {\n  return ctx.event;\n}\n"
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_chs",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "list the actions to approve app.contar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_chs/functions"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "hash_contar": "/functions/0/hash"
+        }
+      }
+    },
+    {
+      "name": "the owner approves app.contar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_chs/functions/app.contar/approve",
+        "body": {
+          "hash": "{{hash_contar}}",
+          "group": "owner"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "approved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list the actions to approve app.copiar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_chs/functions"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "hash_copiar": "/functions/1/hash"
+        }
+      }
+    },
+    {
+      "name": "the owner approves app.copiar",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_chs/functions/app.copiar/approve",
+        "body": {
+          "hash": "{{hash_copiar}}",
+          "group": "owner"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/state",
+            "equals": "approved"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app page saves a note",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_chs/screens/app.notas/records",
+        "body": {
+          "values": {
+            "texto": "one"
+          }
+        }
+      },
+      "then": {
+        "status": 201
+      }
+    },
+    {
+      "name": "one run, with the creation in its trigger",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_chs/functions/app.copiar/runs"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/runs/0/started_by",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/runs/0/trigger/link",
+            "equals": 1
+          },
+          {
+            "pointer": "/runs/0/trigger/changes/0/screen",
+            "equals": "app.notas"
+          },
+          {
+            "pointer": "/runs/0/trigger/changes/0/event",
+            "equals": "create"
+          },
+          {
+            "pointer": "/runs/0/trigger/changes/0/count",
+            "equals": 1
+          },
+          {
+            "pointer": "/runs/0/trigger/changes/0/ids/0"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/runs/1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI does not see the runs it did not start",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_chs/functions/app.copiar/runs"
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "pointer": "/runs/0"
+          }
+        ]
+      }
+    }
+  ]
+}

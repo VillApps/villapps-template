@@ -1,0 +1,414 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "blueprint.the_owner_places_figures_and_reads_the_story",
+  "title": "The AI draws a process, the owner corrects and places figures on it and reads the story of a part",
+  "description": "The diagram the AI draws reaches the owner's view without places; a gesture of the owner is a correction the AI has not attended, a pair that does not join is refused, placing figures writes a batch of its own and the same places write nothing, a figure that is gone asks to read again, and the story of a part is drawn from the batches kept. A phone and the network door are not served by these operations (the engine's tests check the audience rules of those doors).",
+  "requires": [
+    "blueprint"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_bp3",
+              "title": "Conf conf_bp3",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/visits/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.visits",
+              "title": "Visits",
+              "table": "visits",
+              "fields": [
+                {
+                  "name": "name",
+                  "label": "Name",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "name"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_bp3",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the AI draws a process: two persons, two steps and a decision, joined",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/batches",
+        "body": {
+          "message": "Draw taking an order",
+          "changes": [
+            {
+              "kind": "area",
+              "new": "sales",
+              "nombre": "Sales"
+            },
+            {
+              "kind": "proceso",
+              "new": "orders",
+              "nombre": "Taking an order",
+              "area": "sales"
+            },
+            {
+              "kind": "parte",
+              "new": "form",
+              "titulo": "Order form",
+              "proceso": "orders",
+              "dijo": "take orders",
+              "dicho": "said",
+              "para_que": "Take orders by phone"
+            },
+            {
+              "kind": "dicho",
+              "new": "said",
+              "texto": "I want to take orders by phone"
+            },
+            {
+              "kind": "figura",
+              "new": "f1",
+              "proceso": "orders",
+              "clase": "persona",
+              "nombre": "Customer"
+            },
+            {
+              "kind": "figura",
+              "new": "f2",
+              "proceso": "orders",
+              "clase": "paso",
+              "nombre": "Order is placed"
+            },
+            {
+              "kind": "figura",
+              "new": "f3",
+              "proceso": "orders",
+              "clase": "decision",
+              "nombre": "Is there room that day?"
+            },
+            {
+              "kind": "linea",
+              "new": "l1",
+              "de": "f1",
+              "a": "f2"
+            },
+            {
+              "kind": "linea",
+              "new": "l2",
+              "de": "f2",
+              "a": "f3",
+              "rotulo": "then"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/written",
+            "equals": true
+          }
+        ],
+        "save": {
+          "process": "/ids/orders",
+          "part": "/ids/form",
+          "f1": "/ids/f1",
+          "f2": "/ids/f2",
+          "f3": "/ids/f3"
+        }
+      }
+    },
+    {
+      "name": "the owner reads the diagram with no places: the AI never places",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp3/blueprint"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/diagramas/0/figuras/2/clase",
+            "equals": "decision"
+          },
+          {
+            "pointer": "/diagramas/0/lineas/1/rotulo",
+            "equals": "then"
+          },
+          {
+            "pointer": "/posiciones",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a line that does not join is refused saying so, and nothing changes",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/corrections",
+        "body": {
+          "base": 1,
+          "correction": {
+            "tipo": "diagrama",
+            "proceso": "{{process}}",
+            "gesto": {
+              "que": "unir",
+              "de": "{{f1}}",
+              "a": "{{f1}}"
+            }
+          }
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "blueprint_correction"
+      }
+    },
+    {
+      "name": "the owner adds a step: a correction the AI has not attended",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/corrections",
+        "body": {
+          "base": 1,
+          "correction": {
+            "tipo": "diagrama",
+            "proceso": "{{process}}",
+            "gesto": {
+              "que": "agregar",
+              "clase": "paso",
+              "nombre": "Call the customer back",
+              "x": 64,
+              "y": 64
+            }
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/version",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner places a figure: it is kept and writes a batch of its own",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/positions",
+        "body": {
+          "proceso": "{{process}}",
+          "lugares": [
+            {
+              "figura": "{{f2}}",
+              "x": 320,
+              "y": 96
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/version",
+            "equals": 3
+          },
+          {
+            "pointer": "/written",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same place again writes nothing",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/positions",
+        "body": {
+          "proceso": "{{process}}",
+          "lugares": [
+            {
+              "figura": "{{f2}}",
+              "x": 320,
+              "y": 96
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/version",
+            "equals": 3
+          },
+          {
+            "pointer": "/written",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a figure that is not in the diagram asks to read again",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/positions",
+        "body": {
+          "proceso": "{{process}}",
+          "lugares": [
+            {
+              "figura": "fi-zzzzzzzz",
+              "x": 8,
+              "y": 8
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "blueprint_stale"
+      }
+    },
+    {
+      "name": "a place off the grid is refused saying where",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp3/blueprint/positions",
+        "body": {
+          "proceso": "{{process}}",
+          "lugares": [
+            {
+              "figura": "{{f2}}",
+              "x": 5,
+              "y": 8
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "blueprint_correction"
+      }
+    },
+    {
+      "name": "the AI gets the owner's diagram corrections in one line",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp3/blueprint/summary"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/correcciones/0/tipo",
+            "equals": "diagrama"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the story of the part comes from the batches kept",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp3/blueprint/story?part={{part}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/clase",
+            "equals": "pediste"
+          },
+          {
+            "pointer": "/entries/0/texto",
+            "equals": "take orders"
+          },
+          {
+            "pointer": "/entries/0/de/que",
+            "equals": "parte"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the story asks for a part or a process, not neither",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp3/blueprint/story"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "a story cursor that is not a batch number is refused",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp3/blueprint/story?part={{part}}&before=0"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "blueprint_cursor"
+      }
+    },
+    {
+      "name": "a part that is not in the project is not found",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp3/blueprint/story?part=pa-zzzzzzzz"
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found",
+        "rule": "blueprint_unknown"
+      }
+    }
+  ]
+}

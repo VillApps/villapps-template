@@ -1,0 +1,25 @@
+# Operating VillApps (the account, servers, backups)
+
+This guide is the app's. What the person does in VillApps outside the app (their account, their servers, opening a
+`.villa` file, backups, the permissions of the AI and of people, the engine's screens and what only they do) is
+explained by the engine's guide, which travels inside the engine and not in this folder.
+
+## How to ask for it
+
+Call the `guide` tool. Without `app` (and without `--app` on the bridge) it gives only the topics on operating
+VillApps; with the app, it gives those of this guide and those same ones. The topics on operating VillApps have the
+prefix `villapps/`:
+
+- `villapps/account`: the account and its contacts.
+- `villapps/servers`: linked servers and "Manage".
+- `villapps/villa-files`: opening a `.villa` file.
+- `villapps/backups`: backups.
+- `villapps/permissions`: the permissions of the AI and of people.
+- `villapps/screens`: `state`, `screens` (seeing and taking the person), `run`, `approvals` and `operate`.
+- `villapps/owner-only`: what only the owner does (money, secrets, deletions that cannot be undone).
+
+## When
+
+When the person asks for something about VillApps that is not a change to this app ("take me to my servers", "open
+this `.villa`", "how do I make a backup"), read the topic before answering: it has the exact names of the screens and
+controls, and what is yours to do and what is theirs.

@@ -1,0 +1,73 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "server.engine_reports_its_mode",
+  "title": "GET /v1 says whether the engine runs as a server and what it does not offer",
+  "description": "A test-mode engine runs as a desktop engine: mode desktop, no halted state. In server mode (checked by the runtime probe on the virtual machines) mode is server, unavailable lists window, serial and bluetooth, and asking for a window answers 409 conflict, rule server_mode_no_window.",
+  "requires": [
+    "server-mode"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_srv",
+              "title": "Conf conf_srv",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notas",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "mode",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/mode",
+            "equals": "desktop"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/unavailable",
+            "contains": "window"
+          }
+        ]
+      }
+    }
+  ]
+}

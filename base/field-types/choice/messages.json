@@ -1,0 +1,8 @@
+{
+  "es": { "field.choice.none": "(ninguno)" },
+  "en": { "field.choice.none": "(none)" },
+  "zh-CN": { "field.choice.none": "（无）" },
+  "ru": { "field.choice.none": "(нет)" },
+  "hi": { "field.choice.none": "(कोई नहीं)" },
+  "ar": { "field.choice.none": "(لا شيء)" }
+}

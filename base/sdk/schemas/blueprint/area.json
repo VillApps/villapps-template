@@ -1,0 +1,15 @@
+{
+  "$id": "villapps/blueprint/area",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/areas/<ar-id>.yaml: an area of the business.",
+  "type": "object",
+  "required": ["version", "id", "nombre", "gente", "orden"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^ar-[0-9a-z]{8}$" },
+    "nombre": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "gente": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
+    "orden": { "type": "integer", "minimum": 0, "maximum": 100000 }
+  }
+}

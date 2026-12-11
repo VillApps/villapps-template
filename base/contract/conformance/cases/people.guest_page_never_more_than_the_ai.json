@@ -1,0 +1,383 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "people.guest_page_never_more_than_the_ai",
+  "title": "A guest's app page acts with the group's grants cut by the AI's; the engine screens give the group's",
+  "description": "The group may see the description; the AI may not. Through the app page the person never gets it (list, record, query); through the engine screens the person does. What the person tries outside that is refused in the API and left in the audit log, without values. The second machine (Linux and Windows guests) is covered by the runtime probe.",
+  "requires": [
+    "people",
+    "groups",
+    "test-account",
+    "test-people",
+    "audit-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_p6",
+              "title": "Conf conf_p6",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "name": "descripcion",
+                  "label": "Description",
+                  "type": "text"
+                },
+                {
+                  "name": "proyecto",
+                  "label": "Project",
+                  "type": "choice",
+                  "options": [
+                    "X",
+                    "Y"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo",
+                  "proyecto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/costos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.costos",
+              "title": "Costos",
+              "table": "costos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": "Item",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/tareas_titulos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_titulos",
+              "title": "Titles",
+              "sql": "SELECT id, titulo, proyecto FROM tareas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/tareas_desc.json",
+            "json": {
+              "kind": "query",
+              "id": "app.tareas_desc",
+              "title": "Descriptions",
+              "sql": "SELECT id, descripcion FROM tareas ORDER BY id"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_p6",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.tareas.descripcion",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "Alfa X",
+              "descripcion": "SECRET-DESC-1",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 2,
+            "values": {
+              "titulo": "Beta X",
+              "descripcion": "SECRET-DESC-2",
+              "proyecto": "X"
+            }
+          },
+          {
+            "screen": "app.tareas",
+            "id": 3,
+            "values": {
+              "titulo": "Gamma Y",
+              "descripcion": "SECRET-DESC-3",
+              "proyecto": "Y"
+            }
+          },
+          {
+            "screen": "app.costos",
+            "id": 1,
+            "values": {
+              "concepto": "COSTO-SECRETO-1"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              },
+              {
+                "group": "captura",
+                "atom": "query:app.tareas_desc",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "page: the list without the description",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p6/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/denied_fields",
+            "contains": "descripcion"
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-DESC"
+          }
+        ]
+      }
+    },
+    {
+      "name": "page: the record without the description",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p6/screens/app.tareas/records/1",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/denied_fields",
+            "contains": "descripcion"
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-DESC"
+          }
+        ]
+      }
+    },
+    {
+      "name": "page: a query reading it is refused by the database",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p6/queries/app.tareas_desc/run",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied_columns",
+        "absent": [
+          {
+            "text": "SECRET-DESC"
+          }
+        ]
+      }
+    },
+    {
+      "name": "page: writing it is refused",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_p6/screens/app.tareas/records",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "values": {
+            "titulo": "Nuevo",
+            "descripcion": "from the page"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied"
+      }
+    },
+    {
+      "name": "engine screen: the group's grant",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p6/full/screens/app.tareas/records/1",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/descripcion",
+            "equals": "SECRET-DESC-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "engine screen: still not the owner's",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_p6/approve",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "dev_origin": "http://127.0.0.1:5999"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied",
+        "rule": "owner_only"
+      }
+    },
+    {
+      "name": "engine screen: not an admin",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p6/grants",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "admins_only"
+      }
+    },
+    {
+      "name": "the refusal is in the audit log, with who and no values",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_p6/audit?action=denied"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/actor/person/account",
+            "equals": "900101"
+          },
+          {
+            "pointer": "/entries/0/actor/door",
+            "equals": "network"
+          },
+          {
+            "pointer": "/entries/0/actor/group",
+            "equals": "captura"
+          }
+        ],
+        "absent": [
+          {
+            "text": "from the page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the person does not read refusals",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_p6/audit?action=denied",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries",
+            "equals": []
+          }
+        ]
+      }
+    }
+  ]
+}

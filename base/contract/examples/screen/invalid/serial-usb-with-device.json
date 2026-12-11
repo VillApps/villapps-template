@@ -1,0 +1,22 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "serial",
+      "transport": "usb",
+      "mode": "read",
+      "format": "text",
+      "device": "HC-06"
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

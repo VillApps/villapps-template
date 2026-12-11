@@ -1,0 +1,717 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "exports.what_goes_out",
+  "title": "What goes out is what the page sees, whole and as a person reads it",
+  "description": "A list goes out with the rows, order and allowed columns of listRecords; a query goes out whole, without max_rows, only from a screen that names it. A text that looks like a formula goes out with a tab before it in CSV; a negative number does not.",
+  "requires": [
+    "exports",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_x2",
+              "title": "Conf conf_x2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/pedidos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.pedidos",
+              "title": "Orders",
+              "table": "pedidos",
+              "fields": [
+                {
+                  "name": "concepto",
+                  "label": {
+                    "en": "Item",
+                    "es": "Concepto"
+                  },
+                  "type": "text"
+                },
+                {
+                  "name": "monto",
+                  "label": {
+                    "en": "Amount",
+                    "es": "Monto"
+                  },
+                  "type": "decimal"
+                },
+                {
+                  "name": "urgente",
+                  "label": {
+                    "en": "Urgent",
+                    "es": "Urgente"
+                  },
+                  "type": "boolean"
+                },
+                {
+                  "name": "costo",
+                  "label": {
+                    "en": "Cost",
+                    "es": "Costo"
+                  },
+                  "type": "decimal"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "concepto",
+                  "monto",
+                  "urgente",
+                  "costo"
+                ],
+                "search": [
+                  "concepto"
+                ],
+                "order": {
+                  "column": "concepto"
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/reporte/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reporte",
+              "title": "Report",
+              "view": "custom",
+              "exports": [
+                "app.montos",
+                "app.textos"
+              ]
+            }
+          },
+          {
+            "path": "app/queries/montos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.montos",
+              "title": "Amounts",
+              "max_rows": 1,
+              "sql": "SELECT concepto, monto FROM pedidos WHERE monto >= $1 ORDER BY id",
+              "params": [
+                {
+                  "name": "desde",
+                  "type": "decimal",
+                  "default": 0
+                }
+              ]
+            }
+          },
+          {
+            "path": "app/queries/suelta.json",
+            "json": {
+              "kind": "query",
+              "id": "app.suelta",
+              "title": "Loose",
+              "sql": "SELECT concepto FROM pedidos ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/textos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.textos",
+              "title": "Texts",
+              "sql": "SELECT t FROM (VALUES (1, E'\\tNota'), (2, E'\\t=1'), (3, 'a;=1')) AS v (n, t) ORDER BY n"
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_x2",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.pedidos",
+            "id": 1,
+            "values": {
+              "concepto": "=1+1",
+              "monto": "-10.5",
+              "urgente": true,
+              "costo": "7771"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 2,
+            "values": {
+              "concepto": "Beta",
+              "monto": "20",
+              "urgente": false,
+              "costo": "7772"
+            }
+          },
+          {
+            "screen": "app.pedidos",
+            "id": 3,
+            "values": {
+              "concepto": "Gamma",
+              "monto": "30",
+              "urgente": false,
+              "costo": "7773"
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "ventas",
+            "label": "Sales",
+            "grants": [
+              {
+                "group": "ventas",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "field:app.pedidos.costo",
+                "effect": "deny"
+              },
+              {
+                "group": "ventas",
+                "atom": "screen:app.reporte",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "query:app.montos",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "action:app.pedidos.export",
+                "effect": "grant"
+              },
+              {
+                "group": "ventas",
+                "atom": "action:app.reporte.export",
+                "effect": "grant"
+              }
+            ]
+          },
+          {
+            "id": "mirones",
+            "label": "Viewers",
+            "grants": [
+              {
+                "group": "mirones",
+                "atom": "screen:app.pedidos",
+                "effect": "grant"
+              },
+              {
+                "group": "mirones",
+                "atom": "field:app.pedidos.costo",
+                "effect": "deny"
+              },
+              {
+                "group": "mirones",
+                "atom": "screen:app.reporte",
+                "effect": "grant"
+              },
+              {
+                "group": "mirones",
+                "atom": "query:app.montos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "101",
+            "email": "ana@example.com",
+            "name": "Ana",
+            "group": "ventas"
+          },
+          {
+            "account": "102",
+            "email": "beto@example.com",
+            "name": "Beto",
+            "group": "mirones"
+          },
+          {
+            "account": "103",
+            "email": "ada@example.com",
+            "name": "Ada",
+            "group": "admins"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the list in its own order and columns",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Item,Amount,Urgent,Cost\r\n\"\t=1+1\",-10.5,Yes,7771\r\nBeta,20,No,7772\r\nGamma,30,No,7773\r\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "in Spanish, only the asked columns, another order",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "es",
+          "columns": [
+            "monto",
+            "concepto"
+          ],
+          "order": "-id"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Monto,Concepto\r\n30,Gamma\r\n20,Beta\r\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the group's file has no denied field",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "as": {
+          "account": "101"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Item,Amount,Urgent\r\n"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Cost"
+          },
+          {
+            "text": "777"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a denied column",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "as": {
+          "account": "101"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "columns": [
+            "concepto",
+            "costo"
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "text": "field:app.pedidos.costo"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a denied order",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "as": {
+          "account": "101"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "order": "costo"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "text": "field:app.pedidos.costo"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a denied filter",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "as": {
+          "account": "101"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "filter": [
+            {
+              "field": "costo",
+              "op": "gt",
+              "value": 1
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "text": "field:app.pedidos.costo"
+          }
+        ]
+      }
+    },
+    {
+      "name": "searched",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "search": "bet"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Beta"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Gamma"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no rows: the headings",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "search": "nothing like it"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Item,Amount,Urgent,Cost\r\n"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Beta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a column the list does not have",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "columns": [
+            "concepto",
+            "nada"
+          ]
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "unknown_field",
+        "present": [
+          {
+            "text": "/columns/1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a repeated column",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "columns": [
+            "concepto",
+            "concepto"
+          ]
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "unique"
+      }
+    },
+    {
+      "name": "another format",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.pedidos/export",
+        "body": {
+          "format": "pdf"
+        }
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request",
+        "rule": "one_of"
+      }
+    },
+    {
+      "name": "what the report exports",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_x2/screens/app.reporte/export"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/allowed",
+            "equals": true
+          },
+          {
+            "pointer": "/formats",
+            "equals": [
+              "csv",
+              "xlsx"
+            ]
+          },
+          {
+            "pointer": "/queries",
+            "equals": [
+              "app.montos",
+              "app.textos"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the query stops at its max_rows",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/queries/app.montos/run",
+        "body": {}
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/truncated",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "its export does not",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/queries/app.montos/export",
+        "as": {
+          "account": "101"
+        },
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "screen": "app.reporte"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "concepto,monto\r\nBeta,20\r\nGamma,30\r\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "with its parameters",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/queries/app.montos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "screen": "app.reporte",
+          "params": {
+            "desde": 25
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Gamma"
+          }
+        ],
+        "absent": [
+          {
+            "text": "Beta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a query the screen does not name",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/queries/app.suelta/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "screen": "app.reporte"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "export_query_not_listed",
+        "present": [
+          {
+            "text": "action:app.reporte.export"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a screen with its own view has no list",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/screens/app.reporte/export",
+        "body": {
+          "format": "csv",
+          "language": "en"
+        }
+      },
+      "then": {
+        "status": 404,
+        "error_code": "not_found"
+      }
+    },
+    {
+      "name": "a text is marked by its sign, not by the blank it begins with",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_x2/queries/app.textos/export",
+        "body": {
+          "format": "csv",
+          "language": "en",
+          "screen": "app.reporte"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "\tNota"
+          },
+          {
+            "text": "\t\t=1"
+          },
+          {
+            "text": "a;\t=1"
+          }
+        ],
+        "absent": [
+          {
+            "text": "\t\tNota"
+          }
+        ]
+      }
+    }
+  ]
+}

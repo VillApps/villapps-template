@@ -1,0 +1,885 @@
+# VillApps engine contract v1: the license of a system (the lock in the engine) and the own layer of an instance.
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml, server.yaml, villa.yaml, ai-steps.yaml,
+# functions.yaml, notices.yaml, exports.yaml, loads.yaml, sources.yaml, entries.yaml, keeping.yaml, files.yaml,
+# devices.yaml, app-state.yaml and undo.yaml, which reference every path and schema below with `$ref: './license.yaml#/...'`. It
+# is not a second contract: Redocly lints and bundles the files as one, and every rule of openapi.yaml (audiences,
+# authority, errors, versioning) applies here. Everything here was added within v1; nothing earlier was renamed, removed or narrowed.
+#
+# Each operation names in `x-villapps-capability` the capability `GET /v1` announces once the engine serves it:
+# `license`, `own-layer` and, only on an engine compiled with the feature `license-test` and started with
+# `--test-mode`, `test-license`. The engine that is delivered never has it, not even with `--test-mode`: it has
+# neither those routes (`404 not_found`) nor the test keys.
+#
+# Free apps and licensed instances. An app without a license has no ceiling: everything works as it always did, its
+# `GET .../license` answers `{"license": null}` and its status has no `license`. An instance of a system
+# (server.yaml) is licensed when the `app/app.json` of its photo carries the key `license` (app.schema.json) or its
+# system already has an instance on this engine licensed by that key; a free instance updated to a version that carries
+# the key becomes licensed, and with it every instance of its system. A `.villa` marked `licensed` (villa.schema.json),
+# which is not signed, makes licensed only the instance it opens, updates or restores, and only if that succeeds. The
+# engine keeps that in its own database (`engine.licenses`): no file takes it away. In an app registered from a folder the
+# key does nothing (warning `license_needs_system`). A licensed instance is born not activated and read-only.
+#
+# The license (`schemas/license.schema.json`) is an envelope: the exact bytes of a descriptor with the Ed25519
+# signatures of the license server. The engine checks, in order, its form and signature (`license_altered`), the
+# system (`license_other_system`), the business (`license_other_business`, once one is bound), the engine and
+# the instance (`license_other_engine`) and that it is not older than the one kept (`license_stale`). One that fails
+# replaces nothing and lifts nothing; the app says why (`problems`). What the plan includes comes from the
+# descriptor, never from the app's files: with a list in `included`, every atom of the system that is not in it is
+# outside the plan; `allowed_when_expired` counts only while the photo that runs has the descriptor's `manifest`
+# (else problem `license_unregistered_version`). What the client added (origin `own`) is never outside the plan.
+#
+# State: with `end` = the earlier of `paid_until` and `refresh_by`, `active` before `end`, `grace` until `end` plus
+# `grace_days`, then `expired`. The time is the later of the machine's clock and a floor that the engine only raises
+# (also with the time that passes while it runs), so setting the clock back stops nothing; a newer license from the
+# server sets the floor at its `issued`.
+#
+# The ceiling applies to everybody, the owner included, in the same calculation of permissions and in the
+# privileges of the database:
+# - an atom outside the plan is not offered (the page, the menu and the AI connector do not list it, and `getAppStatus`
+#   names it, in its diagnostics and pending changes, only to whoever administers) and every use of it is `403 permission_denied`, rule `license_outside_plan`. The owner sees which ones in `outside_plan`. Its data
+#   stays and is exported; a record that only records outside the plan reference is not deleted (`409
+#   record_referenced`, whose message says so);
+# - `expired` and `not_activated`: viewing, querying, exporting and backing up work, and so do seeing and cancelling the
+#   runs of an action (functions.yaml); every write is
+#   `403 permission_denied`, rule `license_read_only`, also the initial load, opening or restoring a `.villa` or a
+#   backup over it and confirming a change that loses data, except what is allowed when expired;
+# - without a seat: the same as reading (view and query, export, see and cancel runs), and every write or run, also one
+#   allowed when expired, is `403 permission_denied`, rule `license_no_seat`. The owner of the engine and their AI count as
+#   the account linked to the engine. A run nobody started (scheduled, after a saved change) needs no seat, except that of
+#   an own action (`own.*`), which carries the owner's: without it, it does not run. Administering people, permissions and
+#   seats needs none.
+# - an entry from the internet (entries.yaml) is an atom of the system: with a list in `included`, it is outside the plan
+#   when the list does not name it or does not name its screen, and it is never allowed when expired. Making a link is a
+#   write (refused with the rules above; no form is offered to be given), seeing and revoking links and typing the secret
+#   of a `hook` are not. A link acts with the seat of who made it, and the license never revokes one: while the app is
+#   expired or not activated, the entry is outside the plan or who made the link has no seat, the link is paused. Nothing
+#   is written through it, and what was sent stays with the account server, as long as it keeps it, without running the 24
+#   hours of entries.yaml; it is written when the license allows it. A link whose maker lost what was granted to them
+#   is revoked as always, paused or not, and one whose entry is also unavailable is paused too. The database role of entries follows the ceiling.
+# - a load (loads.yaml) and an external source (sources.yaml) are atoms of the system: with a list in `included`, a load is
+#   outside the plan when the list does not name it or does not name its screen, a source when the list does not name it,
+#   and a query that reads a source also when its source is. A load is never allowed when expired, not even into a screen
+#   whose actions are. Running a load and confirming a run are writes (refused with the rules above, at the latest right
+#   before the run would keep anything: then it is `failed` with that rule as its `reason`); uploading a file, trying it
+#   (`previewLoad`), the settings of this machine and seeing loads, runs and rejected rows are not, and cancelling a run
+#   and deleting an upload are open even outside the plan, where the owner and administrators still see, on an engine
+#   screen, the loads with a run in progress and their runs, to cancel it (never its rejected rows). Confirming is refused while the license does not let whoever
+#   confirms or whoever started the run: the run goes on waiting, as any other, until its 24 hours end (`expired`, in its
+#   history). A source is only read: the owner connects, trusts, tests and disconnects it with any license, and outside
+#   the plan only disconnects it. Its key and its connection are never touched by the license. Exporting
+#   (exports.yaml) is reading.
+# - what protects people's data (keeping.yaml) is never closed by the license, in any state, without a seat or outside the
+#   plan: freezing, retiring, hiding, noting reads and prints, chaining, anchoring and checking the audit log go on by
+#   themselves, and the owner lists the kept records (of a screen outside the plan, without values) and purges those whose
+#   time is over, while every other write stays closed (confirming `freeze_existing` is a write, rejecting it is not;
+#   printing is reading). The same for the deletion period of the routes (tracking.yaml): the owner withdraws their yes with any
+#   license and the daily deletion they accepted goes on; accepting a period is a write.
+# - the files of the records (files.yaml) follow their screen: starting an upload, linking and unlinking are writes
+#   (refused with the rules above; the database refuses linking and unlinking to a role that may not write the table),
+#   reading a file, its thumbnail and its image for the AI are reading, and cancelling an upload is always open. Reading a
+#   device for a field (devices.yaml) is capturing, a write. Undoing an AI call and asking for it (undo.yaml) are writes:
+#   the plan of a call is always seen, says that it is the license that stops it and has no seal; rejecting a request is
+#   open. A proposal of the AI is asked with what the AI may write and saved as any write; seeing,
+#   discarding and showing are open. Setting and resetting the layout of a screen, the brand (app-state.yaml) or
+#   the map settings (map.yaml) and restoring from the trash (trash.yaml) are writes, and accepting a map background is not;
+#   reading them is not. Changing the device switches (switches.yaml) is a write; reading them is not. An instance is never in production, so nothing of it meets the license.
+# - no new class of atom came with those: the plan names the same atoms as always. An own screen takes their field types
+#   (file, photo, video, audio, scan, code, currency, location, nfc, link, reading, bluetooth, serial) and never a `panel`,
+#   which is code of the page (`layer_custom_view`, at `/panel`).
+# The license itself is kept sealed (keeping.yaml, sealed store); one that no longer opens, or that `startOverStore` forgets,
+# leaves the instance not activated, never free.
+# The ceiling is recalculated when a license arrives and when the clock crosses a state; the engine never restarts
+# for it and no data is touched.
+#
+# Rules of these operations (all listed in ErrorDetail.rule; the ErrorCode list does not grow):
+# - a license that does not fit (activate, refresh, seats and the test route): `422 validation_failed`, rules
+#   `license_altered`, `license_other_system`, `license_other_business`, `license_other_engine`, `license_stale`;
+# - the app is not licensed: `409 conflict`, rule `license_not_licensed`; seats of an instance not activated yet, and
+#   refresh of one the license server has not activated: `409 conflict`, rule `license_not_activated`; the engine has no account linked (no installation to
+#   sign with): `409 conflict`, rule `account_required`;
+# - what the license server refuses: the code does not exist, was used or expired, `422 validation_failed`, rule
+#   `license_code_invalid`; the code is for another system, `422 validation_failed`, rule `license_code_other_system`;
+#   the code is for another business than the kept license's (the code is not spent), `422 validation_failed`, rule
+#   `license_other_business`; too many failed codes, `403 permission_denied`, rule `license_code_blocked`; this engine no longer has that
+#   instance active (the business activated on another machine), `409 conflict`, rule `license_moved` (the kept
+#   license stays and ends by itself); more holders than seats, `422 validation_failed`, rule
+#   `license_seats_exceeded`; a holder that is not an account, `422 validation_failed`, rule
+#   `license_account_unknown`; the engine's signature refused twice, the second time signed with the server's hour,
+#   `409 conflict`, rule `license_clock_wrong`; the server has no key to sign with, `500 internal_error`, rule
+#   `license_server_no_key`; no answer, `500 internal_error`, rule `service_unreachable`; any other refusal,
+#   `409 conflict`, rule `service_rejected`. Nothing changed with any of them, except that without an answer (or with one
+#   that does not fit) the server may have done what was asked: refresh gets the license it gave;
+# - opening the `.villa` of a licensed instance over an app registered from a folder, or as one: `409 conflict`, rule
+#   `license_instance_only` (villa.schema.json, `licensed`);
+# - own layer: the app is not an instance, `409 conflict`, rule `layer_needs_instance`; the folder is not an existing
+#   folder named by its absolute path, or it is inside the engine's home, `422 validation_failed`, rule
+#   `layer_folder_invalid`; it is the folder of an app or of another instance's own layer, or inside or around one,
+#   `409 conflict`, rule `folder_taken`;
+# - file rules (diagnostics of `getAppStatus` and `villapps-engine check`): `license_unknown_atom` (warning: the block
+#   names an atom the system does not have), `license_needs_system` (warning: the block in an app registered from a
+#   folder), and of the own layer, errors: `layer_locked_atom`, `layer_app_card`, `layer_license_key`,
+#   `layer_custom_view`.
+#
+# A new version of the system (added within v1). The license may carry an `offer`
+# (`schemas/license.schema.json`): a published version higher than the one the instance runs, where its packed photo is
+# and its hashes, all under the license's signature. An engine that does not know the key ignores it, and so is one that
+# is malformed or not higher (semantic version; what follows `+` does not count) than the version the instance runs: the
+# license counts the same, and an offer that comes, changes or goes is not a changed license in the audit. The offer is
+# of the system: the highest one of the licenses that count on this engine. One of a license whose `refresh_by`
+# already passed does not count, and a version is no longer offered when, of the licenses of the instances that run a
+# lower one, the last issued offers neither it nor a higher one (an instance that already runs it has no reason to
+# offer it). The engine downloads it by itself (`https` only, at most 100 MiB, only from a public address, also after
+# each redirect), checks it and installs it as `installSystemPhoto` does, which changes no instance. Applying it is
+# the owner's act, with `updateSystem`, and moves every instance of the system; only then does what loses data wait
+# for a person. A failed one blocks nothing and is tried again with a refresh; while the offer stays the same, it is
+# tried again at most once a day, whatever its rule, so one that always fails is not downloaded on every refresh; what
+# an offer installed and no
+# instance runs is deleted when the offer is gone or another version takes its place, unless a person installed it
+# too. Until an instance runs it, a version that only an offer installed is neither the default of `createInstance`
+# nor the source of the system's title. `LicenseStatus.offer` says the state; its `rule`, only while `failed`, is one
+# of:
+# - `offer_unreachable`: the address did not answer, or not with the file;
+# - `offer_address_not_allowed`: the address, or one it redirects to, is not `https` or is not public (this machine or
+#   its local network);
+# - `offer_too_large`: it is larger than 100 MiB;
+# - `offer_altered`: its size or its SHA-256 is not the offered one;
+# - `offer_other_system`: the photo is of another system or of another version;
+# - `offer_other_manifest`: the SHA-256 of the photo's `manifest.json` is not the offered one;
+# - `offer_engine_failed`: this engine could not keep it (its disk, its database), whatever the photo is;
+# - any rule with which `installSystemPhoto` refuses a photo (`system_photo_invalid`, `system_photo_hash_mismatch`,
+#   `system_version_exists`, `payload_too_large` and those of its files).
+# None of them is the answer of an operation. A version gets to the license server with its registration card
+# (`getSystemRegistration`), which refuses a photo without the block `license` (`409 conflict`, rule
+# `system_without_license`).
+#
+# The business owner (added within v1, capability `business-control`). The license of a business with an account that
+# administers it carries `control` (`schemas/license.schema.json`): that account (`owner`), whether the whole business
+# is closed (`closed`), the accounts and the guest installations its owner blocked, and an opaque seal `seq` of that
+# content. An engine that does not know the key ignores it, and so is a malformed one: the license counts the same. One
+# that obeys it announces the capability and declares it when it asks for a license, so the account server can tell the
+# owner which systems still need an update. On an instance whose stored license names it, the owner:
+# - acts through the network door with `VillApps-Via: engine_screen` wherever `admins` does, on that instance only,
+#   without being a person of any list (openapi.yaml, Authority). Nobody adds, removes, deactivates, regroups or signs
+#   out the owner, nor removes or signs out the owner's computers: `409 conflict`, rule `is_business_owner`, and nothing
+#   changes (not the owner of the machine either);
+# - is never shut out. A blocked account, or a person entering from a blocked installation, is `403 permission_denied`,
+#   rule `business_blocked`, on every entry route and with every network session of that instance; with `closed`, every
+#   network session that is not the owner's is `403 permission_denied`, rule `business_closed`. A license that brings
+#   them cuts the sessions it shuts out at once; credentials, people and devices stay, so a license without them lets
+#   them in again with what they had, without a new invitation. The local doors, the other apps of the machine, the
+#   admin device of a server (server.yaml) and the registered phone of the account linked to that machine are never shut
+#   out: what belongs to the machine stays its owner's. The screens say it: the computer that holds each system is not
+#   affected.
+# - Blocking, unblocking, closing and reopening are the owner's acts on the account server, from an engine screen of the
+#   owner's own engine (business.yaml); never an app page (`403 audience_denied`), and the AI does not call them but prepares them in the approvals (`prepareAct`) for the owner to approve. They reach every system the
+#   account administers with its next license. With internet the engine asks the account server, once a minute and
+#   signed with its installation, for the `seq` of each activated instance, and refreshes that license when it differs
+#   from the stored one: a change counts in less than two minutes. The seal is not signed: it can only cause a refresh.
+#   An engine without internet gets nothing until it connects; its license expires as always.
+#
+# The own layer: what the client adds over a system they bought. A folder per instance, chosen and approved by the
+# owner on an engine screen (the AI prepares the choice in the approvals and the owner approves it; the app page never makes it; both only write inside it), with a folder `own/` laid out
+# as `app/` is (`own/screens/<name>/screen.json`, `own/queries/<name>.json`, `own/functions/<name>/function.json`, ...)
+# and atoms of origin `own` (`own.<name>`). The registry of the instance is the photo plus the own layer. It takes every
+# class but `app`, `entry`, `load` and `source`, and no screen with a custom view (the page is the photo's). Refused, with the last valid version
+# kept: an own atom whose id, alias or table belongs to the photo, any atom file under `app/` or `base/` of the
+# own folder, and any entry from the internet, load or external source (`layer_locked_atom`); an `app.json` (`layer_app_card`); any license key, that is `license` at the top of
+# any atom file or of a JSON file right under `own/` (`layer_license_key`); a screen with `view: custom` (`layer_custom_view`). When the license is expired the
+# own layer is read-only too; a plan excludes no own atom. Permissions are granted to own atoms as to any other, and an
+# own query or function reaches only what the caller's permissions reach. `ctx.read` of an own function is relative to
+# `own/` of the own folder. A folder that cannot be read (or whose path now goes through a link) keeps the last valid
+# versions; so does one without `own/` when the instance had own atoms, or with a class folder (`own/screens`, ...) that
+# cannot be read or is not a real folder. What is wrong in the own layer stops no new version of the system, except one
+# that claims a table of an own screen that holds records: that update fails (`layer_locked_atom`, naming the table and
+# the own file). The table of an own screen without records never stops one. What is exported or backed up with data is
+# what the engine serves, so it opens as it was served; an own layer over the photo's limits is not exported
+# (`villa_too_large`).
+paths:
+  /v1/apps/{app}/license:
+    get:
+      tags: [license]
+      operationId: getLicense
+      summary: The license of an app
+      description: |
+        The state of the license of an instance, as the caller may know it; `license` is null for a free app. The screens
+        and the page show from here the warning, the date it blocks, where to pay and whether the caller has a seat.
+        `holders`, `outside_plan` and `host` come only to whoever administers (the owner and `admins` on engine screens, the
+        admin device) and in the answer of the test route; `offer` comes to the same people also from the app page, never
+        to the AI.
+      x-villapps-audience: [person-trusted, person, ai, test]
+      x-villapps-authority: [owner, admins, group, ai]
+      x-villapps-capability: license
+      x-villapps-ai:
+        path: see
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The license, or null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LicenseEnvelope'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/license/activate:
+    post:
+      tags: [license]
+      operationId: activateLicense
+      summary: Activate the license of an instance with a code
+      description: |
+        Takes the one-use code the business received, sends it to the license server signed by this engine's installation
+        (business, engine and instance are bound there) and keeps the license it answers. The owner's act on an engine
+        screen or from the admin device: never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. Activating again with a new code of the same business
+        is accepted; the previous activation ends on the server. The business of the kept license is sent along: a code of
+        another business is refused without spending it. If the answer is lost, refresh gets the license. Audited (`license_activated`), never with the code. Right
+        after activating nobody has a seat; giving them needs none.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: license
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [code]
+        title:
+          es: "Activar la licencia con un código"
+          en: "Activate the license with a code"
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/LicenseActivation'
+      responses:
+        '200':
+          description: The license now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LicenseEnvelope'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/LicenseServerProblem'
+  /v1/apps/{app}/license/refresh:
+    post:
+      tags: [license]
+      operationId: refreshLicense
+      summary: Ask the license server for the license now
+      description: |
+        What the engine does by itself once a day (every hour in grace, expired or while the server could not be reached, and at
+        once when another version of the photo starts to run), now. No body. A refusal keeps the license
+        there was, is answered with its rule and stays in `problems` until a refresh works. A license that changed is audited
+        (`license_changed`). Of an instance not activated, it asks for a license the server already gave it (an activation
+        whose answer was lost; the engine, while it stays open, also asks by itself every hour after one): it counts as activating
+        (`license_activated`), and a refusal is only answered, `license_not_activated` when the server has none.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admins]
+      x-villapps-capability: license
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Pedir la licencia al servidor ahora"
+          en: "Ask the license server for the license now"
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The license now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LicenseEnvelope'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/LicenseServerProblem'
+  /v1/apps/{app}/license/seats:
+    put:
+      tags: [license]
+      operationId: setLicenseSeats
+      summary: Choose who has the seats of the license
+      description: |
+        Replaces the whole list of accounts that hold a seat of the business. The server holds the number of seats bought
+        and that each account exists, and answers the new license, which applies at once, without a restart. The owner or a
+        person of `admins`, on an engine screen (or the admin device): never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. Audited
+        (`license_seats`, with the accounts added and removed).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admins]
+      x-villapps-capability: license
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        replaces: getLicense
+        title:
+          es: "Elegir quién tiene los asientos de la licencia"
+          en: "Choose who holds the seats of the license"
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/LicenseSeats'
+      responses:
+        '200':
+          description: The license now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LicenseEnvelope'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/responses/LicenseServerProblem'
+  /v1/apps/{app}/own-layer:
+    get:
+      tags: [own-layer]
+      operationId: getOwnLayer
+      summary: The own layer of an instance
+      description: |
+        The folder the owner approved for what the client adds over the system, and its state. `folder` is null when there is
+        none. What its files have wrong is in `getAppStatus`, as for any file (`file` starts with `own/`, or is the file's
+        path in that folder).
+      x-villapps-audience: [person-trusted, test, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: own-layer
+      x-villapps-ai:
+        path: see
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The own layer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/OwnLayerEnvelope'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    put:
+      tags: [own-layer]
+      operationId: setOwnLayer
+      summary: Choose and approve the folder of the own layer
+      description: |
+        The owner's act on an engine screen: choosing the folder is approving it: never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. The engine
+        reads it at once and follows its changes while it runs, as an app's folder. With another folder already there, it is
+        replaced: the atoms the new one does not have are removed with the rules of a folder (what holds data waits for the
+        person). Nothing is granted by this. Audited (`own_layer_set`).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: own-layer
+      x-villapps-ai:
+        path: prepare
+        replaces: getOwnLayer
+        title:
+          es: "Elegir la carpeta de la capa propia"
+          en: "Choose the folder of the own layer"
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/OwnLayerFolder'
+      responses:
+        '200':
+          description: The own layer, with its folder.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/OwnLayerEnvelope'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+    delete:
+      tags: [own-layer]
+      operationId: removeOwnLayer
+      summary: Remove the own layer of an instance
+      description: |
+        Forgets the folder (its files stay on disk, untouched; also when there was none). Its atoms are removed with the rules
+        of a folder: what holds data waits for the person. The owner's act on an engine screen. Audited
+        (`own_layer_removed`).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: own-layer
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Quitar la capa propia de una instancia"
+          en: "Remove the own layer of an instance"
+      security:
+        - windowSession: []
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The own layer, without a folder.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/OwnLayerEnvelope'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/systems/{system}/versions/{version}/registration:
+    get:
+      tags: [license]
+      operationId: getSystemRegistration
+      summary: The registration card of an installed version of a system
+      description: |
+        Added within v1. What whoever sells the system gives to the license server to register that
+        version, as it takes it: the version, the SHA-256 of its `manifest.json`, its atoms and its `license` block. It
+        comes from the installed photo, whose hashes are checked first, never from a running instance nor its own layer:
+        the same photo always gives the same card. The AI reads it too (whatever a person sees,
+        the AI sees). A system not installed here is `404 not_found`, rule
+        `system_not_found`; a version not installed, rule `system_version_not_found`; a photo that no longer is the one
+        installed, `422 validation_failed` (the rules of `installSystemPhoto`); one without the block, `409 conflict`,
+        rule `system_without_license`.
+      x-villapps-audience: [person-trusted, test, ai]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: license
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './server.yaml#/parameters/System'
+        - $ref: '#/parameters/SystemVersion'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The card.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/SystemRegistration'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/test/apps/{app}/license:
+    put:
+      tags: [test]
+      operationId: setTestLicense
+      summary: Give an instance a license (engines compiled for license tests only)
+      description: |
+        Exists only with the capability `test-license` (else `404 not_found`). Checks and keeps the envelope exactly as if the
+        license server had answered it to an activation or a refresh (the keys are the test ones, `tl1` and `tl2`), binding
+        the business if none is. On an engine with no installation of its own (a test account) `host` is the public key of the
+        fixture, `d75a9801...511a` (contract/v1/fixtures/license). Applies before answering.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: test-license
+      x-villapps-ai:
+        path: none
+        reason: "A test route."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/license.schema.json#/$defs/envelope'
+      responses:
+        '200':
+          description: The license now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/LicenseEnvelope'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/test/license-clock:
+    put:
+      tags: [test]
+      operationId: setTestLicenseClock
+      summary: Set the machine clock that licenses read (engines compiled for license tests only)
+      description: |
+        Exists only with the capability `test-license` (else `404 not_found`). From now on every license of this engine reads
+        `now` as the machine's clock, stopped there; null goes back to the real one. The floor still applies, so an earlier
+        time lowers nothing. Every license is recalculated before answering, with the time it ends up using in `effective`
+        of each one.
+      x-villapps-audience: [test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: test-license
+      x-villapps-ai:
+        path: none
+        reason: "A test route."
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/TestLicenseClock'
+      responses:
+        '200':
+          description: The clock, and the time each license uses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/TestLicenseClockState'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+responses:
+  LicenseServerProblem:
+    description: internal_error - the license server did not answer (rule service_unreachable) or has no key to sign with (rule license_server_no_key). Nothing changed in the engine and the same call can be retried; after an activation without an answer, refresh (its code may be spent).
+    content:
+      application/json:
+        schema:
+          $ref: './openapi.yaml#/components/schemas/Error'
+parameters:
+  SystemVersion:
+    name: version
+    in: path
+    required: true
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/systemVersion'
+schemas:
+  LicenseActivation:
+    type: object
+    required: [code]
+    additionalProperties: false
+    properties:
+      code:
+        description: The one-use code of the business - 16 characters; spaces and hyphens are ignored, as is the case. Never written to a log nor to the audit.
+        type: string
+        minLength: 1
+        maxLength: 64
+  LicenseSeats:
+    type: object
+    required: [holders]
+    additionalProperties: false
+    properties:
+      holders:
+        description: The accounts that hold a seat from now on (an empty list leaves none).
+        type: array
+        maxItems: 10000
+        uniqueItems: true
+        items:
+          $ref: './schemas/common.schema.json#/$defs/accountId'
+  LicenseEnvelope:
+    type: object
+    required: [license]
+    properties:
+      license:
+        description: Null for a free app.
+        oneOf:
+          - $ref: '#/schemas/LicenseStatus'
+          - type: 'null'
+  LicenseState:
+    description: Open list. not_activated, no license yet (read-only); active; grace, everything works until blocks_at; expired, read-only.
+    enum: [not_activated, active, grace, expired]
+  LicenseStatus:
+    type: object
+    description: The license of an instance. Every value that comes from the license is null while it is not activated.
+    required: [state, system, system_version, business_name, plan, reason, pay_url, paid_until, refresh_by, grace_days, ends_at, blocks_at, cause, seats, taken, own_seat, problems]
+    properties:
+      state:
+        $ref: '#/schemas/LicenseState'
+      system:
+        $ref: './schemas/common.schema.json#/$defs/systemId'
+      system_version:
+        description: The version of the photo that runs.
+        $ref: './schemas/common.schema.json#/$defs/systemVersion'
+      business_name:
+        type: [string, 'null']
+      plan:
+        description: The name of the plan. Shown as text.
+        type: [string, 'null']
+      reason:
+        description: Why the license is as it is, as the server says. Open list.
+        oneOf:
+          - enum: [paid, trial, courtesy, payment_failed, suspended, cancelled]
+          - type: 'null'
+      pay_url:
+        description: Where the business pays (https).
+        type: [string, 'null']
+      paid_until:
+        type: [string, 'null']
+        format: date-time
+      refresh_by:
+        description: Without a newer license by then, it counts as ended (35 days after it was issued).
+        type: [string, 'null']
+        format: date-time
+      grace_days:
+        type: [integer, 'null']
+        minimum: 0
+      ends_at:
+        description: The earlier of paid_until and refresh_by, when the grace starts.
+        type: [string, 'null']
+        format: date-time
+      blocks_at:
+        description: When it becomes (or became) read-only - ends_at plus grace_days.
+        type: [string, 'null']
+        format: date-time
+      cause:
+        description: What ends it at ends_at - unpaid (paid_until comes first or both fall together) or offline (refresh_by comes first). Null while not activated.
+        oneOf:
+          - enum: [unpaid, offline]
+          - type: 'null'
+      seats:
+        description: Seats the business bought.
+        type: [integer, 'null']
+        minimum: 0
+      taken:
+        description: Seats that have a holder.
+        type: [integer, 'null']
+        minimum: 0
+      own_seat:
+        description: Whether the caller holds a seat. The owner of the engine, their page and their AI count as the account linked to the engine (without one linked, without). not_applicable while not activated.
+        enum: [with, without, not_applicable]
+      seat_url:
+        description: Added within v1. The page where whoever has a seat stops their personal charge (https), while the seats cover accounts. Null without one, and when the caller's own_seat is not with.
+        type: [string, 'null']
+      problems:
+        description: What does not fit now, most recent first, one per rule; empty when nothing does. A license that fits clears them all except license_unregistered_version, which lasts while the photo that runs is not the registered one.
+        type: array
+        items:
+          $ref: '#/schemas/LicenseProblem'
+      holders:
+        description: The accounts with a seat. Only to whoever administers.
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/accountId'
+      outside_plan:
+        description: The atoms of the system the plan does not include (screens, queries, tools, functions, AI steps, loads, external sources and entries from the internet), which the engine screens mark. Only to whoever administers.
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/atomRef'
+      host:
+        description: The installation public key of this engine (hex), the one its license names. Only to whoever administers; null without one.
+        type: [string, 'null']
+        pattern: '^[0-9a-f]{64}$'
+      offer:
+        description: Added within v1. The new version of the system the license offers, as it is on this engine; null when there is none. Only to the owner and `admins`, also on the app page.
+        oneOf:
+          - $ref: '#/schemas/LicenseOffer'
+          - type: 'null'
+  LicenseOffer:
+    type: object
+    required: [version, state, rule, message, at]
+    properties:
+      version:
+        $ref: './schemas/common.schema.json#/$defs/systemVersion'
+      state:
+        description: Open list. offered, known and not here yet; ready, installed and waiting for the owner to apply it; failed, it could not be downloaded or is not what was offered (tried again with a refresh, at most once a day while the offer stays the same).
+        enum: [offered, ready, failed]
+      rule:
+        description: Why it failed (the rules of an offer, above). Null in any other state. Open list.
+        type: [string, 'null']
+      message:
+        description: The same in the caller's language, shown as text. Null in any other state.
+        type: [string, 'null']
+      at:
+        description: Since when it is in this state.
+        type: string
+        format: date-time
+  SystemRegistration:
+    type: object
+    required: [system, version, manifest, atoms, license]
+    properties:
+      system:
+        $ref: './schemas/common.schema.json#/$defs/systemId'
+      version:
+        $ref: './schemas/common.schema.json#/$defs/systemVersion'
+      manifest:
+        description: SHA-256 of the manifest.json of the photo.
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+      atoms:
+        description: Every atom of the photo, in order and by its current id. A plan's list is made of those it can name (screens, queries, tools, functions, AI steps, loads, external sources and entries).
+        type: array
+        maxItems: 10000
+        uniqueItems: true
+        items:
+          $ref: './schemas/common.schema.json#/$defs/atomRef'
+      license:
+        $ref: './schemas/app.schema.json#/$defs/license'
+  LicenseProblem:
+    type: object
+    required: [rule, message, at]
+    properties:
+      rule:
+        description: A rule of ErrorDetail.rule - license_altered, license_other_system, license_other_business, license_other_engine, license_stale (the last license that was refused), license_clock_wrong, license_moved, license_unregistered_version, license_server_no_key, service_unreachable, service_rejected or account_required (no installation to sign with). Open list.
+        type: string
+      message:
+        description: In the caller's language. Shown as text.
+        type: string
+      at:
+        type: string
+        format: date-time
+  OwnLayerFolder:
+    type: object
+    required: [folder]
+    additionalProperties: false
+    properties:
+      folder:
+        description: Absolute path of an existing folder of the engine's machine.
+        type: string
+        minLength: 1
+        maxLength: 4096
+  OwnLayerEnvelope:
+    type: object
+    required: [own_layer]
+    properties:
+      own_layer:
+        $ref: '#/schemas/OwnLayer'
+  OwnLayer:
+    type: object
+    required: [app, folder, state, approved_at]
+    properties:
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      folder:
+        type: [string, 'null']
+      state:
+        description: none, no folder chosen; active; folder_missing, the folder is not there or cannot be read now (the last valid version of its atoms keeps being served).
+        enum: [none, active, folder_missing]
+      approved_at:
+        type: [string, 'null']
+        format: date-time
+  TestLicenseClock:
+    type: object
+    required: [now]
+    additionalProperties: false
+    properties:
+      now:
+        type: [string, 'null']
+        format: date-time
+  TestLicenseClockState:
+    type: object
+    required: [now, effective]
+    properties:
+      now:
+        type: [string, 'null']
+        format: date-time
+      effective:
+        type: array
+        description: For each licensed instance, the time its state was calculated with (the later of the clock and its floor).
+        items:
+          type: object
+          required: [app, at, state]
+          properties:
+            app:
+              $ref: './schemas/common.schema.json#/$defs/appId'
+            at:
+              type: string
+              format: date-time
+            state:
+              $ref: '#/schemas/LicenseState'

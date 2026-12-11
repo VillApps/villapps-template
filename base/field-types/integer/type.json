@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.integer",
+  "title": { "es": "Entero", "en": "Integer" },
+  "description": { "es": "Número entero; admite mínimo y máximo.", "en": "Whole number; supports minimum and maximum." },
+  "base": "integer"
+}

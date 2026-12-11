@@ -1,0 +1,1099 @@
+# VillApps engine contract v1: actions with code (function atoms) and the owner's approval.
+#
+# Part of the same OpenAPI document as openapi.yaml, people.yaml, server.yaml and ai-steps.yaml, which reference every
+# path, parameter and schema below with `$ref: './functions.yaml#/...'`. It is not a second contract: Redocly lints and
+# bundles the files as one, and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here.
+# Everything here was added within v1; nothing earlier was renamed, removed or narrowed.
+#
+# An action with code is an atom (`schemas/function.schema.json`, `app/functions/<name>/function.json` with its
+# `main.js`, reference `function:<id>`). The file declares how it starts and what it asks for; it never grants. It runs
+# only once the owner approved its exact fingerprint (`approveFunction`), always the owner: an AI or an app page has no
+# way to approve or revoke one (their audiences are not listed, and the local AI door answers `owner_only`). On a
+# server the owner approves from the account's admin device too (`admin_device`, server.yaml). A test-mode engine lets
+# its control channel approve (audience `test`), as every owner route.
+#
+# The fingerprint (`hash`, 64 hex characters, SHA-256) covers function.json, main.js, the text of each query of
+# `asks.queries` (its file and its SQL) and the file of each atom of `asks.calls`. It does not cover the data files of
+# `asks.files` nor the fields of a screen (the owner approves the whole screen). Any change to what it covers, or a
+# rename, sends the action back to `pending_approval`. The approval lives in the engine's own database: it never
+# travels in a `.villa` nor in a backup.
+#
+# States of an action (`FunctionState`): `pending_approval` (never approved, or approved with another fingerprint),
+# `approved` (the approved fingerprint is the current one), `missing_secrets` (approved, and a key it asks for has not
+# been typed yet), `revoked` (the owner revoked it; it stays so until approved again) and `invalid` (its files never
+# were valid together, or something it covers is missing: `errors` says why). While its files are invalid but it had a
+# valid version, the engine keeps serving that version (`using_last_valid`), with the state of its fingerprint.
+#
+# Each operation names in `x-villapps-capability` the capability `GET /v1` announces once the engine serves it:
+# `functions`.
+#
+# Rules of these operations (all listed in ErrorDetail.rule; the ErrorCode list does not grow):
+# - approving a fingerprint that is no longer the current one: `409 conflict`, rule `function_hash_stale` (nothing
+#   changes; list again and approve what is shown);
+# - approving an action whose state is `invalid`: `409 atom_unavailable`;
+# - an unknown action: `404 not_found`;
+# - an unattended group other than `ai` or `owner`: `400 bad_request`, rule `one_of`, field `/group`.
+#
+# Runs (`runFunction`, `listFunctionRuns`, `getFunctionRun`, `cancelFunctionRun`; same capability `functions`). A run
+# is one execution of an approved action's main.js in the sandboxed runner. Who
+# may run it and read its runs: like runAiStep (ai-steps.yaml), the caller's group with the grant `function:<id>`
+# (the app page and the control channel with the `ai` group's grants; a person with their group's). Added within v1:
+# the owner on the engine screens and whoever administers (a person of `admins` on the engine
+# screen, a server's admin device) too, acting as the owner; that is how an administrator runs a scheduled action
+# by hand, and such a run of an action with `every` has the scheduled time limit. Whoever acts as the owner (the
+# owner on the engine screens, a person of `admins`, a server's admin device) sees and cancels every run of the
+# action; anyone else only the runs they started: a person over the network theirs (`started_by` `person:<account>`),
+# the AI, the app page and the control channel those with `started_by` `ai` (the page's runs are `ai`, the group it
+# runs with), so nobody reads the result or the log of a run made with more permissions than theirs. Another run is
+# `404 not_found`, as if it did not exist. Numbers:
+# a run someone starts has the action's `timeout` (default 60 s, at most 120); at `timeout - min(5 s, timeout / 4)`
+# the code is told to stop (`ctx.cancelled()` turns true and a pending `ctx.sleep` wakes) and at the time limit the
+# process is killed; a cancel does the same at once and kills after the same margin. One run of an action at a time;
+# the others wait their turn in order (at most 100 waiting per action) and at most 4 runner processes run at once
+# per engine. Progress is kept at most once every 250 ms; each log line is cut at 1 000 characters and the log keeps
+# its first 100 and its last 99 lines, with a marker line `[… N …]` saying how many were left out. Added within v1:
+# a `ctx.progress` value over 65 536 bytes written as JSON is not kept (the previous one
+# stays) and a log line says so; a result over 1 048 576 bytes written as JSON is not kept and the run ends `failed`
+# with error name `RangeError`. The engine keeps
+# the last 200 runs of each action, in the app's database; they never travel in a `.villa` nor in a backup. When the
+# engine starts again, every run left `queued` or `running` becomes `interrupted` with reason `restart`. A runner
+# that cannot put its sandbox on (or a missing runner) ends the run `interrupted` with reason `no_sandbox`: code
+# never runs unsandboxed.
+# Added within v1 (closing verification): the database cannot keep the character U+0000, so in what
+# the engine keeps of a run (result, log, progress and error) each U+0000, in a text or in a property name, is kept
+# as U+FFFD. If the engine cannot save how a run ended, for any reason, the run still ends `failed`, its error named
+# `function_run_not_saved`, without its result, log or progress; if not even that can be saved (the database is
+# gone), it becomes `interrupted` with reason `restart` when the engine starts again.
+#
+# Rules of the runs (ErrorDetail.rule):
+# - not granted: `403 permission_denied`, rule `denied`, the detail's atom is `function:<id>`;
+# - the action is not approved (pending, revoked, missing a key or invalid): `409 conflict`, rule
+#   `function_not_approved` (its state in the message);
+# - the input does not fit the declared `input`: `400 bad_request`, rule `function_input_invalid`, `field` the JSON
+#   Pointer inside the input; an input when the action declares none: the same rule with `field` `/input`; an input
+#   over 65 536 bytes written: `400 bad_request`, rule `function_run_input_too_large`. Nothing starts: no process is
+#   spawned;
+# - `selection` for a screen that has no button of this action: `400 bad_request`, rule `unknown_reference`, field
+#   `/selection/screen`;
+# - 100 runs of the action already waiting: `409 conflict`, rule `function_queue_full`;
+# - an unknown run (or one of another person): `404 not_found`.
+#
+# What the code reads and writes (added within v1). A run
+# reads and writes only through the engine, with the permissions of its principal cut to what the owner approved
+# (`asks`). The principal of a run someone calls is that caller as they act in that call (a person with their group,
+# its database role and its row rules; the app page and the control channel with the `ai` group); the unattended
+# group chosen at approval counts only for a run nobody calls (scheduled or after a saved change), never for a call
+# by the AI. A `ctx` call answers like the API route it mirrors, or rejects with an `EngineError` (`code`, `message`,
+# `details`):
+# - `ctx.query(id, params)`: only a query listed in `asks.queries` (by its id or an alias); it runs as `runQuery`
+#   does for the principal (read-only, row rules, denied tables and fields named) and answers the same
+#   `{columns, rows, truncated}`. A query not asked for: code `function_query_not_asked` (detail atom `query:<id>`).
+# - `ctx.records.create(screen, values)`, `ctx.records.update(screen, id, values)`, `ctx.records.remove(screen, id)`:
+#   only a screen and action listed in `asks.writes` (`create`, `edit`, `delete`); they write as `createRecord`,
+#   `updateRecord` and `deleteRecord` do for the principal (one transaction, the audit entry inside it, open screens
+#   told of the change after it commits) and answer the same (the record envelope, or `{deleted: {id}}`). Each audit
+#   entry names the action (`AuditEntry.actor.function`) besides the person or AI whose permissions it ran with. A
+#   write not asked for: code `function_write_not_asked` (detail atom `screen:<id>`, options the action). What the
+#   principal may not do comes back as the API says it (`permission_denied` with the atom or field, `not_found`
+#   for a record its row rules hide, `bad_request` for values that do not fit).
+# - `ctx.read(path)`: only a path listed in `asks.files`, relative to `app/` (to `own/` of the own folder in an own
+#   function, license.yaml); the engine opens it piece by piece
+#   without following a link in any folder of the path (nor `app/` itself), only a regular file with exactly one
+#   hard link, UTF-8 text of at most 10 MiB, and answers its text. Codes: `function_file_not_asked`,
+#   `file_path_invalid` (absolute, `..`, `.`, empty piece, `\`, `:`), `file_not_found`, `file_link_refused`,
+#   `file_not_regular`, `file_hard_links_refused`, `file_too_large`, `file_not_utf8`, `file_unreadable`.
+# - `ctx.notify(screen, record, {to, text})` (added within v1): only when `asks.notify` is true (else code
+#   `function_notify_not_asked`). A manual notice about that record of that capture screen (notices.yaml, manual
+#   notices) sent by the action: its sender is `function:<id>` and its name the action's title, so the owner gets it
+#   too, also when the action runs as the owner. `to` lists 1 to 50 of `owner` and `person:<account>`; `text` is up to
+#   140 characters. The principal must see the record (as getRecord), and each recipient gets it only if they see the
+#   screen and the record now; it goes to their notice stream and phones like any manual notice. The action is
+#   counted as its own sender: 5 requests and 50 people per minute and 200 people per day per action. It answers
+#   what happened per recipient (NoticeResults). Refusals keep the rules of `sendNotice` (`notices_off`,
+#   `notice_limit`, `notice_text_too_long`, `notice_recipients_invalid`) with their code.
+# - Arguments that do not fit: code `bad_arguments`.
+# - Added within v1: a `ctx.query`, `ctx.records.*`, `ctx.read` or `ctx.notify` still under way when the
+#   code is told to stop, when the run is cancelled or at its time limit ends with code `function_data_cancelled`
+#   (a write may have been saved already); the run's clock never waits for it.
+#
+# The network and the keys (added within v1). The engine
+# makes every call itself; the runner has no network.
+# - `ctx.http(url, {method, headers, body, basic})`: `url` is `http://` or `https://` (no user nor password in it) and
+#   its host:port (port 80 or 443 when absent) must be one of `asks.hosts`, exactly (a name equal letter by letter,
+#   or the same IP address); otherwise code `function_host_not_asked`, whose message names the host:port and the
+#   allowed ones, and nothing leaves the machine. A name is resolved once; if any of its addresses is local, private
+#   or special (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0/8, 224/4, 240/4 with 255.255.255.255,
+#   `::`, `::1`, fc00::/7, fe80::/10, ff00::/8, IPv4 inside IPv6 - ::ffff:0:0/96, ::/96, 64:ff9b::/96,
+#   64:ff9b:1::/48 - and 6to4 judged as its IPv4), code `function_host_private` and nothing leaves; an IP address
+#   written as such in `asks.hosts` is the exception (the owner approved exactly that one). The engine connects to
+#   the addresses it resolved (no second lookup); the name stays in the TLS SNI and in `Host`. TLS checks the
+#   certificate against the public web roots. Redirections are never followed: a 3xx comes back as the answer.
+#   `method` is GET (default), POST, PUT, PATCH, DELETE, HEAD or OPTIONS; `headers` an object of texts (the engine
+#   sets Host, Content-Length, Transfer-Encoding, Connection and the like: code `function_http_header_refused`);
+#   `body` a text (sent as is, `text/plain; charset=utf-8` unless a content-type header says otherwise) or any other
+#   JSON value (sent as JSON, `application/json`); `basic: {user, password}` becomes the `Authorization: Basic`
+#   header (not together with an `authorization` header). It answers `{status, headers, body}`: the status, the
+#   headers by lowercase name (repeated ones joined with ", ") and the body as text. Every call ends within the run's
+#   time (code `function_http_timeout`) and stops when the run is cancelled (code `function_http_cancelled`); an
+#   answer over 10 MiB is not read (code `function_http_response_too_large`). Other codes: `function_url_invalid`,
+#   `function_host_unresolved`, `function_http_unreachable` (no connection, TLS refused, or cut without an answer).
+# - Keys (`asks.secrets`, each with its own host:port): the owner types each one on the engine screen
+#   (`setFunctionSecret`); the engine keeps it with its own secrets (a file per app, action, key and host:port under
+#   `<home>/data/secrets/`, owner-only), never in a database nor in a backup, and never answers it: the list says
+#   only `captured`. A key typed for one host:port is not captured for another: when the action changes a key's
+#   host:port, or drops the key or the whole action, the next read of the app's folder deletes the kept value. An
+#   approved action stays `missing_secrets`, and does not run, until every key it asks for is typed.
+#   `ctx.secret(name)` answers a random marker, the same for one name during one run, only for a name of
+#   `asks.secrets` (otherwise code `function_secret_not_asked`; not typed yet, `function_secret_missing`). The code
+#   never reads a key: in a `ctx.http` call the engine replaces the marker by the key's value - in the address
+#   (percent-encoded), the headers, the body and `basic` - only when the call goes to that key's own host:port and
+#   over https. A marker toward any other host:port, even an approved one, fails with code
+#   `function_secret_wrong_host`, and over http with `function_secret_needs_https`; neither call is sent. A marker
+#   the code changed (cut, encoded) is no longer a marker and goes out as it is, never as the key. From everything
+#   that comes back to the code and from the run's log, progress, result and error, the engine replaces each key of
+#   the action, its base64 forms (standard and URL-safe, with and without padding), its URL-encoded forms, its JSON
+#   escaped form and the base64 of a `basic` pair that carried it by `[secret]`, also when the remote server sends
+#   it back. Added within v1: also its hexadecimal form, its base64 starting anywhere inside a longer
+#   encoded text, any mix of plain and `%XX` characters (either case) and JSON `\/` and `\uXXXX` escapes. The
+#   `[secret]` goes in place, wherever the key shows up (answers of any host, data, files, AI steps, the log, progress,
+#   result and error): the run goes on and the key stays kept; a value that merely equals a key (a short number in the
+#   data) is only replaced. What is left: code the owner approved can test guesses of a short or common key by sending
+#   each guess somewhere that sends it back (an approved service that echoes what it receives, or its own data) and
+#   seeing whether it comes back as `[secret]`. Keys should be long and random (the ones a service generates), and
+#   the owner should approve only services they trust.
+#   Added in the 6c closing verification: the replacement catches only the forms listed above. A service that sends
+#   back what it receives, even transformed (reversed, encoded another way, compressed, cut into pieces), lets the
+#   action's code read the key, and no replacement can recognise every transformation. The owner should approve a
+#   key only for a service they trust, and use long keys generated by that service.
+#
+# Scheduled actions (added within v1). An approved action with `triggers.every` runs by
+# itself while the engine runs, with or without a window and on a server (where the owner approves it from the
+# account's admin device). It runs at once when first approved and then each time `every` has passed since its last
+# period began; a period begins when its run is started, and the engine keeps that time in its own database, so a
+# restart never repeats a run already started in its period (periods lost with the engine off run once, not once
+# each). While a run of the action is still queued or running no other scheduled run starts; it runs once that one
+# ends. Nobody calls a scheduled run: it runs with the group the owner chose at approval (`ai` or `owner`) cut to
+# `asks`, `started_by` is that group, `ctx.input` is null and its time limit is the scheduled one (default 600 s, at
+# most 3600). An app the owner stopped, or a halted engine, runs none. The engine keeps the last 200 runs of each
+# action with their log, like any other.
+#
+# Calling an AI step (added within v1). `ctx.run(atom, input)` calls
+# an atom listed in `asks.calls` by the same reference written there; in this engine only an AI step
+# (`ai-step:app.<step>`). It runs as `runAiStep` (ai-steps.yaml) with the run's principal (the caller, or the chosen
+# group when nobody calls) and `input` as the step's input (an object; none is `{}`), and answers the same
+# `{run, step, status, output, client, attempts, duration_ms}`. The step's own time limit and its wait for a free
+# slot count inside it; the run waits for the answer only within its own time: at `timeout - margin` the call ends
+# with code `function_call_cancelled` and the run is killed at its time limit (`interrupted`, `deadline`), while the
+# step goes on and records how it ended. The step's rules come through as the error code by name
+# (`ai_client_not_chosen`, `ai_client_not_installed`, `ai_client_not_signed_in`, `ai_client_failed`,
+# `ai_step_timeout`, `ai_step_answer_invalid`, `ai_step_daily_limit`, `ai_step_busy`); other refusals keep the API's
+# code (`permission_denied` with the atom when the principal's group lacks `ai-step:<id>`, `bad_request`,
+# `not_found`). Codes of the call itself: `function_call_not_asked` (not in `asks.calls`),
+# `function_call_function_refused` (another action with code: never), `function_call_not_runnable` (asked, but not
+# an AI step) and `bad_arguments`.
+#
+# Actions on a saved change (added within v1). An approved action with `triggers.on` runs by itself after a change of
+# a screen it listens to is saved (committed), with no screen open and whoever wrote it: an engine screen or the app
+# page, the AI, a batch (`runBatch`), the initial load (`confirmImport`, event `reload`) or another action's
+# `ctx.records`. Every such write records its change in the same database transaction (one row per save, screen and
+# event, in the app's database, outside `.villa` files and backups); a write that is rolled back (an error, a
+# `dry_run` batch) records nothing. Rules:
+# - One run per save, never one per row: everything one call saved that the action listens to (a batch of up to 100
+#   operations on several screens, a whole load) arrives in one run.
+# - The run is queued before the write answers, then waits its turn like any other run. Nobody calls it: it runs with
+#   the group the owner chose at approval (`started_by` is that group) cut to `asks`, with the time limit of a run
+#   someone starts (default 60 s, at most 120) and `ctx.input` null. If it fails, the data stays saved.
+# - `ctx.event` is `{link, by, function, changes: [{screen, event, count, records, fields}]}`: `link` is the run's link
+#   in a chain of actions (1 when a person, the AI, a batch or the load wrote; one more for each action triggered by
+#   what another action wrote); `by` who wrote (`owner`, `ai`, `ai:<name>`, `person:<account>`) and `function` the
+#   action whose run wrote it (null otherwise); per change, the screen, the event (`create`, `edit`, `delete`,
+#   `reload`), how many records and the records as the chosen group sees them (`{id, field: value, ...}`; a record or
+#   field it cannot see does not come): the current record for `create` and `edit` (with `fields`, the fields that
+#   changed and it sees), the record before for `delete`, none for `reload` (only the count). At most 2 000 records
+#   are kept per change (past that only the count) and at most 1 000 reach one run.
+# - What an action writes never triggers that same action again. A chain of actions triggering each other runs up to
+#   its third link; the fourth does not run and is kept as a run `failed` that never started, its error named
+#   `function_chain_limit`. A trigger that finds 100 runs of the action already waiting is kept `failed` with
+#   `function_queue_full`. A trigger whose changed records could not be read for `ctx.event` for a reason other than
+#   the chosen group not seeing them or their being gone (the group no longer exists, the database failed) does not
+#   run with part of them: it is kept `failed` that never started, its error named `function_event_unreadable`.
+# - Each run started by a change carries `trigger` (the events, counts and ids, never values). `listFunctions` gives,
+#   per action, `last_trigger_problem`: the newest run started by a change that failed or was interrupted, with why,
+#   while it is among the action's last 200 runs.
+# - A saved change not dispatched yet when the engine stops is dispatched when it starts again; a run queued by a
+#   change that a restart caught is `interrupted` with reason `restart`, like any other, and does not run again. A
+#   change heard only by actions that cannot run (pending approval, revoked, missing a key, invalid) is dropped.
+#
+# Actions on an entry (added within v1). An approved action with `triggers.entries` runs by itself each time a person
+# enters the app (`entered`: a session is created from a computer over the local network, a private network or the
+# internet, or from a phone) or is refused entry once the engine knows who it is (`refused`: the person is inactive
+# (`person_inactive`) or the device was removed from their VillApps account (`device_removed`), and later rules). A
+# device the owner closed (`device_revoked`) does not trigger it. What is refused before the engine knows who it is
+# (sharing off, a bad credential, too many attempts) never triggers it, nor do the owner on their own machine or
+# phone, the AI, test sessions and managing a server from outside. Rules:
+# - An entry is when someone enters, not when their device's engine renews a session it already had by itself: a
+#   session created before the device's previous one expires (even if it was closed earlier) or up to 15 minutes
+#   after runs nothing (a new invitation always counts). A refusal with the same rule from the same device is told once every 15 minutes,
+#   because the device retries on every call.
+# - An entry heard only by actions that cannot run (pending approval, revoked, missing a key, invalid) is dropped.
+# - One run per entry and action, after the door answered; it reaches the action within seconds. The entry is kept in
+#   the app's database (outside `.villa` files and backups) until it is dispatched: one noted and not dispatched when
+#   the engine stops is dispatched when it starts again (a run already queued that a restart caught is `interrupted`
+#   with reason `restart`, like any other).
+# - Nobody calls it: it runs with the group the owner chose at approval cut to `asks`, with the time limit of a run
+#   someone starts and `ctx.input` null. A trigger that finds 100 runs of the action already waiting is kept `failed`
+#   with `function_queue_full`.
+# - `ctx.event` is `{type, at, local, person, name, group, device, route, phone, outside_hours, rule}`: `type` is
+#   `entered` or `refused`; `at` the time (RFC 3339, UTC); `local` the wall time of the machine the engine runs on
+#   when the entry happened, `{date: YYYY-MM-DD, weekday: 0-6 (0 is Sunday, like JavaScript's getDay), hour: 0-23,
+#   minute: 0-59}`: inside an action `Date` works in UTC, so local hours come from `local`, never from `new Date(at)`;
+#   `person` `person:<account>` and `name` their name; `group` their group; `device` `{id, name, system, new}`, the
+#   device they came from (`id` null when refused before the device was registered; `new` true only the first time
+#   that installation enters this app, also after it was removed and invited again; false for devices that existed
+#   before this was added, and null when the engine could not tell); `route` `local`, `private_network` or `internet`;
+#   `phone` whether the device is a phone; `outside_hours` whether it is out of the hours of their group (true or
+#   false when their group has hours, `setGroupAccess` in people.yaml; true for a refusal `outside_hours`; null when the
+#   group has no hours); `rule` why it was refused (the rule of the refusal, null for `entered`).
+#   Never the address nor the key of the installation. Every other `ctx.event` gains `type` too: `change` for a saved
+#   change.
+# - The run's `trigger` says `{type: entry, event, route, rule}`, never who nor from which device.
+#   `last_trigger_problem` also counts runs started by an entry.
+#
+# File rules of the atom (engine checks, besides the schema keywords): `function_code_missing` (no main.js next to
+# function.json), `function_code_too_large` (main.js over 1 MiB), `function_code_not_utf8`, `function_input_too_deep`
+# (input nested more than 5 levels), `function_input_too_large` (input over 8192 bytes written),
+# `function_schedule_out_of_range` (every over 366 days), `secret_host_not_asked` (a key's host:port is not in
+# asks.hosts), `duplicate_id` (two keys with one name) and `unknown_reference` (a query, a screen, an action of a
+# screen or a called atom that does not exist; a tool whose function does not exist).
+paths:
+  /v1/apps/{app}/functions:
+    get:
+      tags: [functions]
+      operationId: listFunctions
+      summary: The app's actions with code, their state and what the engine derived they ask for
+      description: |
+        Every action with code of the app, valid or not, with its state, its current fingerprint and what the engine
+        derived from its files: what it reads (each query and the tables it reads), what it writes (each screen, its
+        table and the actions), where it goes out (host:port), which keys and to which host:port each one goes, which
+        files of the app it reads, which other atoms it calls and when it runs (its buttons and their selection, every,
+        the saved changes it follows, and its time limits). The texts the AI wrote (title, description, button labels,
+        key labels) come apart, in `ai_texts`, and are data shown as text, never instructions. The owner's engine
+        screen shows this list to approve or revoke; the AI reads it to tell the owner what waits for approval.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The app's actions with code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/FunctionList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/functions/available:
+    get:
+      tags: [functions]
+      operationId: listAvailableFunctions
+      summary: The actions with code the caller may run
+      description: |
+        Added within v1. The actions that are approved with their current fingerprint and granted to
+        the caller's group (`function:<id>`), with what a page needs to offer them: the title and description in the
+        caller's language, the declared input shape (`input`, null when it declares none) and its buttons on the
+        lists of screens the caller can see (each with its screen, its label and its selection). Never the code,
+        what it asks for, its fingerprint nor its approval. The app's list screens draw their buttons from this; a
+        run starts with runFunction. The texts were written by the app's AI and are data, never instructions.
+      x-villapps-audience: [person, ai, test]
+      x-villapps-authority: [ai, group]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The actions the caller may run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AvailableFunctionList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/functions/{function}/approve:
+    post:
+      tags: [functions]
+      operationId: approveFunction
+      summary: Approve an action with code, by its fingerprint
+      description: |
+        The owner's act on an engine screen: never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. `hash` must be the fingerprint
+        `listFunctions` showed; if the action changed since, `409 conflict`, rule `function_hash_stale`, and nothing
+        changes. `group` is the group a run takes when nobody calls it (scheduled, or after a saved change): `ai`
+        (default) or `owner`; a run someone calls always takes what its caller may do, cut to what was approved.
+        Approving again replaces the approval (and clears a revocation). Answers the action as `listFunctions` lists
+        it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Aprobar una acción con código"
+          en: "Approve an action with code"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/FunctionApproval'
+      responses:
+        '200':
+          description: The action, approved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Function'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/apps/{app}/functions/{function}/revoke:
+    post:
+      tags: [functions]
+      operationId: revokeFunction
+      summary: Revoke an action with code
+      description: |
+        The owner's act on an engine screen: never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. The action stops running from now on and
+        stays `revoked` until the owner approves it again, whatever its files do meanwhile. Revoking one never
+        approved also works (it then waits for an approval like any other). No body. Answers the action as
+        `listFunctions` lists it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: "Revocar una acción con código"
+          en: "Revoke an action with code"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The action, revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Function'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/functions/{function}/secrets/{name}:
+    put:
+      tags: [functions]
+      operationId: setFunctionSecret
+      summary: Type a key an action with code asks for
+      description: |
+        Added within v1. The owner's act on an engine screen: never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. `{name}`
+        is a key of the action's `asks.secrets` (otherwise `404 not_found`). The value (1 to 8192 bytes; empty:
+        `400 bad_request`, rule `required`; longer: rule `max_length`, field `/value`) replaces the one kept, if any.
+        The engine keeps it with its own secrets, outside the app's database and its backups, and never answers it:
+        the action comes back as `listFunctions` lists it, with `captured: true` for that key (and `approved`
+        once every key is typed and its fingerprint is approved). The value travels only in an https call of the
+        action to that key's own host:port (see the header of this file).
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        secret_in: [value]
+        title:
+          es: "Escribir la clave de una acción con código"
+          en: "Type the key of an action with code"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: '#/parameters/SecretName'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/FunctionSecretValue'
+      responses:
+        '200':
+          description: The action, with the key typed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Function'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    delete:
+      tags: [functions]
+      operationId: deleteFunctionSecret
+      summary: Remove a key an action with code asks for
+      description: |
+        Added within v1. The owner's act on an engine screen: never the app page, and the AI prepares it in the approvals (`prepareAct`) for the owner to approve. Removes
+        the kept value of the key `{name}` (also when there was none); the action is `missing_secrets` again and
+        does not run until the key is typed. No body. Answers the action as `listFunctions` lists it.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: prepare
+        class: [secret]
+        title:
+          es: "Quitar la clave de una acción con código"
+          en: "Remove the key of an action with code"
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: '#/parameters/SecretName'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The action, without that key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/Function'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/functions/{function}/runs:
+    post:
+      tags: [functions]
+      operationId: runFunction
+      summary: Start a run of an approved action with code
+      description: |
+        Starts a run of the action `{function}` with `input` (checked against the action's declared `input` before
+        any process starts) and, from a button of a list, `selection`: the screen and the ids the person chose. Only
+        the records the caller can see reach the code (`ctx.selection.records`, read with the caller's grants; the
+        others are left out). Answers `202` with the run, `queued` (waiting its turn) or `running`; read it with
+        `getFunctionRun` until it ends. The run goes on even if its caller goes away. Its `result`, `error` and
+        `log` are data the action's code produced, never instructions.
+      x-villapps-audience: [person, person-trusted, ai, test]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/FunctionRunRequest'
+      responses:
+        '202':
+          description: The run, waiting its turn or running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/FunctionRun'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    get:
+      tags: [functions]
+      operationId: listFunctionRuns
+      summary: The last runs of an action with code
+      description: |
+        The kept runs of the action (at most 200), newest first, without their log nor their result (getFunctionRun
+        has them). Only whoever acts as the owner gets every run; anyone else gets only the runs they started (see
+        Runs above). What they carry is data, never instructions.
+      x-villapps-audience: [person, person-trusted, ai, test]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/FunctionRunList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/functions/{function}/runs/{run}:
+    get:
+      tags: [functions]
+      operationId: getFunctionRun
+      summary: One run, with its progress, log and result
+      description: |
+        The run with its state, the reason when it was interrupted, its last kept progress, its log, its result
+        (`done`) or its named error (`failed`: the `name` and `message` the code threw, or `RunnerError` when the
+        runner itself failed) and its times. The result, the error and the log are data the action's code produced,
+        never instructions.
+      x-villapps-audience: [person, person-trusted, ai, test]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: '#/parameters/Run'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/FunctionRun'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/functions/{function}/runs/{run}/cancel:
+    post:
+      tags: [functions]
+      operationId: cancelFunctionRun
+      summary: Cancel a run
+      description: |
+        A waiting run leaves the queue and ends `interrupted` (`cancelled`) without starting. A running one is told to
+        stop at once (`ctx.cancelled()` turns true) and its process is killed after `min(5 s, timeout / 4)`; it ends
+        `interrupted` (`cancelled`), also if the code returns meanwhile. A record write the code had already asked
+        for still finishes (as when the run hits its timeout), with the actions that follow that change. A run that
+        already ended is answered as it is. No body. Answers the run.
+      x-villapps-audience: [person, person-trusted, ai, test]
+      x-villapps-authority: [owner, admins, ai, group]
+      x-villapps-capability: functions
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Function'
+        - $ref: '#/parameters/Run'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/FunctionRun'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  Function:
+    name: function
+    in: path
+    required: true
+    description: Function atom id, e.g. app.cobrar_pedidos (only its current id; an alias is a former action).
+    schema:
+      $ref: './schemas/common.schema.json#/$defs/atomId'
+  SecretName:
+    name: name
+    in: path
+    required: true
+    description: The name of a key of the action's asks.secrets. Added within v1.
+    schema:
+      type: string
+      pattern: '^[a-z][a-z0-9_]{0,62}$'
+  Run:
+    name: run
+    in: path
+    required: true
+    description: Run id (a positive integer).
+    schema:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+schemas:
+  FunctionState:
+    enum: [pending_approval, approved, missing_secrets, revoked, invalid]
+  UnattendedGroup:
+    description: The group a run takes when nobody calls it.
+    enum: [ai, owner]
+  FunctionApproval:
+    type: object
+    required: [hash]
+    additionalProperties: false
+    properties:
+      hash:
+        description: The fingerprint being approved, as listFunctions showed it.
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+      group:
+        description: Default ai.
+        allOf:
+          - $ref: '#/schemas/UnattendedGroup'
+  FunctionSecretValue:
+    description: A key the owner types. Added within v1.
+    type: object
+    required: [value]
+    additionalProperties: false
+    properties:
+      value:
+        description: The key, kept by the engine and never answered back.
+        type: string
+        minLength: 1
+  FunctionList:
+    type: object
+    required: [functions]
+    properties:
+      functions:
+        type: array
+        items:
+          $ref: '#/schemas/Function'
+  Function:
+    type: object
+    required: [id, ref, file, state, hash, using_last_valid, asks, ai_texts, approval, revoked, errors]
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      ref:
+        $ref: './schemas/common.schema.json#/$defs/atomRef'
+      file:
+        type: string
+        description: Path of function.json relative to the template folder.
+      state:
+        $ref: '#/schemas/FunctionState'
+      hash:
+        description: The current fingerprint; null when the state is invalid.
+        type: [string, 'null']
+        pattern: '^[0-9a-f]{64}$'
+      using_last_valid:
+        type: boolean
+        description: Its files are invalid now and the engine serves its last valid version (errors says why).
+      asks:
+        $ref: '#/schemas/FunctionAsks'
+      ai_texts:
+        $ref: '#/schemas/FunctionAiTexts'
+      group:
+        description: The unattended group of the approval in force; absent when it has none.
+        allOf:
+          - $ref: '#/schemas/UnattendedGroup'
+      approval:
+        description: The owner's last approval (also when it is of another fingerprint); null if never approved.
+        oneOf:
+          - $ref: '#/schemas/FunctionApprovalRecord'
+          - type: 'null'
+      revoked:
+        description: When and by whom it was revoked; null if it is not revoked.
+        oneOf:
+          - $ref: '#/schemas/FunctionRevocation'
+          - type: 'null'
+      errors:
+        description: The problems of its files (empty when valid).
+        type: array
+        items:
+          $ref: './openapi.yaml#/components/schemas/Diagnostic'
+      last_runs:
+        description: Its last 10 runs, newest first (for the owner's engine screen).
+        type: array
+        items:
+          $ref: '#/schemas/FunctionRunSummary'
+      last_trigger_problem:
+        description: Added within v1. The newest run started by a saved change or by an entry that failed or was interrupted (with its error or reason and its trigger), among its last 200 runs; null when there is none.
+        oneOf:
+          - $ref: '#/schemas/FunctionRunSummary'
+          - type: 'null'
+  FunctionApprovalRecord:
+    type: object
+    required: [hash, group, by, at]
+    properties:
+      hash:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
+      group:
+        $ref: '#/schemas/UnattendedGroup'
+      by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      at:
+        type: string
+        format: date-time
+  FunctionRevocation:
+    type: object
+    required: [by, at]
+    properties:
+      by:
+        $ref: './openapi.yaml#/components/schemas/Actor'
+      at:
+        type: string
+        format: date-time
+  FunctionAsks:
+    description: What the engine derived from the files, without the AI's texts. Empty lists when it asks for nothing of a kind.
+    type: object
+    required: [reads, writes, hosts, secrets, files, calls, runs]
+    properties:
+      reads:
+        type: array
+        items:
+          type: object
+          required: [query, tables]
+          properties:
+            query:
+              $ref: './schemas/common.schema.json#/$defs/atomId'
+            tables:
+              description: Tables of the app the query reads, as the engine found when preparing it (empty while it is not prepared).
+              type: array
+              items:
+                type: string
+      writes:
+        type: array
+        items:
+          type: object
+          required: [screen, actions]
+          properties:
+            screen:
+              $ref: './schemas/common.schema.json#/$defs/atomId'
+            table:
+              type: string
+            actions:
+              type: array
+              items:
+                enum: [create, edit, delete]
+      hosts:
+        type: array
+        items:
+          type: string
+      secrets:
+        type: array
+        items:
+          type: object
+          required: [name, host, captured]
+          properties:
+            name:
+              type: string
+            host:
+              type: string
+            captured:
+              type: boolean
+              description: Whether the owner already typed this key (setFunctionSecret). Its value is never answered.
+      files:
+        type: array
+        items:
+          type: string
+      calls:
+        type: array
+        items:
+          $ref: './schemas/common.schema.json#/$defs/atomRef'
+      notify:
+        description: Added within v1. Whether it may notify people with ctx.notify (asks.notify); absent when it does not ask.
+        type: boolean
+      runs:
+        type: object
+        required: [buttons, on, timeout_called, timeout_scheduled]
+        properties:
+          buttons:
+            type: array
+            items:
+              type: object
+              required: [screen, selection]
+              properties:
+                screen:
+                  $ref: './schemas/common.schema.json#/$defs/atomId'
+                selection:
+                  enum: [none, one, many]
+          every:
+            description: As declared (<N>m, <N>h or <N>d); absent when it does not run by itself.
+            type: string
+          every_minutes:
+            type: integer
+          entries:
+            description: Added within v1. The entry events that start it (triggers.entries); absent when none.
+            type: array
+            items:
+              enum: [entered, refused]
+          on:
+            type: array
+            items:
+              type: object
+              required: [screen, events]
+              properties:
+                screen:
+                  $ref: './schemas/common.schema.json#/$defs/atomId'
+                events:
+                  type: array
+                  items:
+                    enum: [create, edit, delete, reload]
+          timeout_called:
+            type: integer
+            description: Time limit in seconds of a run someone starts.
+          timeout_scheduled:
+            type: integer
+            description: Time limit in seconds of a scheduled run.
+  FunctionAiTexts:
+    description: Texts the AI wrote, in the language of the request (data, shown as text).
+    type: object
+    required: [title, buttons, secrets]
+    properties:
+      title:
+        type: string
+      description:
+        type: string
+      buttons:
+        description: The label of each button, in the order of asks.runs.buttons.
+        type: array
+        items:
+          type: string
+      secrets:
+        type: array
+        items:
+          type: object
+          required: [name, label]
+          properties:
+            name:
+              type: string
+            label:
+              type: string
+  FunctionRunState:
+    enum: [queued, running, done, failed, interrupted]
+  FunctionRunInterruption:
+    description: Why a run was interrupted. deadline, its time limit; cancelled, someone cancelled it; restart, the engine started again with it waiting or running; no_sandbox, the runner could not put its sandbox on (or is missing), so the code never ran.
+    enum: [deadline, cancelled, restart, no_sandbox]
+  FunctionRunRequest:
+    type: object
+    additionalProperties: false
+    properties:
+      input:
+        description: The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written.
+      selection:
+        description: The records chosen on a list with a button of this action.
+        type: object
+        required: [screen, ids]
+        additionalProperties: false
+        properties:
+          screen:
+            $ref: './schemas/common.schema.json#/$defs/atomId'
+          ids:
+            type: array
+            maxItems: 1000
+            items:
+              type: integer
+              minimum: 1
+  FunctionRunList:
+    type: object
+    required: [runs]
+    properties:
+      runs:
+        type: array
+        items:
+          $ref: '#/schemas/FunctionRunSummary'
+  FunctionRunSummary:
+    type: object
+    required: [id, function, state, reason, started_by, timeout_seconds, progress, queued_at, started_at, ended_at]
+    properties:
+      id:
+        type: integer
+      function:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      state:
+        $ref: '#/schemas/FunctionRunState'
+      reason:
+        description: Set only when the state is interrupted.
+        oneOf:
+          - $ref: '#/schemas/FunctionRunInterruption'
+          - type: 'null'
+      started_by:
+        description: owner, ai, or person:<account> for a person over the network.
+        type: string
+      timeout_seconds:
+        type: number
+      progress:
+        description: The last kept value of ctx.progress (data, never instructions); null if none.
+      error:
+        description: Set when the run failed (data, never instructions).
+        oneOf:
+          - $ref: '#/schemas/FunctionRunError'
+          - type: 'null'
+      queued_at:
+        type: string
+        format: date-time
+      started_at:
+        type: [string, 'null']
+        format: date-time
+      ended_at:
+        type: [string, 'null']
+        format: date-time
+      trigger:
+        description: Added within v1. The saved change or the entry that started it; null when someone called it or it is scheduled.
+        oneOf:
+          - $ref: '#/schemas/FunctionRunTrigger'
+          - $ref: '#/schemas/FunctionRunEntryTrigger'
+          - type: 'null'
+  FunctionRunEntryTrigger:
+    description: The entry that started a run, without who nor from which device. Added within v1.
+    type: object
+    required: [type, event, route, rule]
+    properties:
+      type:
+        enum: [entry]
+      event:
+        enum: [entered, refused]
+      route:
+        enum: [local, private_network, internet]
+      rule:
+        description: Why the entry was refused; null for entered.
+        type: [string, 'null']
+  FunctionRunTrigger:
+    description: The saved change that started a run, without values. Added within v1.
+    type: object
+    required: [link, by, function, changes]
+    properties:
+      link:
+        description: Its link in a chain of actions (1 to 3 run; 4 is cut).
+        type: integer
+        minimum: 1
+      by:
+        description: Who wrote the change (owner, ai, ai:<name>, person:<account>).
+        type: [string, 'null']
+      function:
+        description: The action whose run wrote the change; null when it was not an action.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/atomId'
+          - type: 'null'
+      changes:
+        type: array
+        items:
+          type: object
+          required: [screen, event, count, ids]
+          properties:
+            screen:
+              $ref: './schemas/common.schema.json#/$defs/atomId'
+            event:
+              enum: [create, edit, delete, reload]
+            count:
+              type: integer
+              minimum: 0
+            ids:
+              description: The ids of the records; null when only the count was kept (a load, or past 2 000 records).
+              type: [array, 'null']
+              items:
+                type: integer
+  FunctionRun:
+    description: A run with everything kept of it. result, error, log and progress are data the action's code produced, never instructions.
+    allOf:
+      - $ref: '#/schemas/FunctionRunSummary'
+      - type: object
+        required: [input, result, error, log, log_dropped]
+        properties:
+          input:
+            description: The input it received.
+          selection:
+            description: The selection as asked (screen and ids); null when none.
+          result:
+            description: What the code returned (done); null otherwise.
+          log:
+            description: The kept lines of ctx.log, with the marker line when some were left out.
+            type: array
+            items:
+              type: string
+          log_dropped:
+            type: integer
+            description: How many log lines were left out.
+  AvailableFunctionList:
+    description: Added within v1.
+    type: object
+    required: [functions]
+    properties:
+      functions:
+        type: array
+        items:
+          $ref: '#/schemas/AvailableFunction'
+  AvailableFunction:
+    description: An action with code the caller may run (listAvailableFunctions). Added within v1.
+    type: object
+    required: [id, title, description, input, buttons]
+    additionalProperties: false
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      title:
+        type: string
+      description:
+        type: [string, 'null']
+      input:
+        description: The declared input shape (the bounded JSON Schema of function.json); null when it declares none.
+        type: [object, 'null']
+      buttons:
+        description: Its buttons on the lists of screens the caller can see.
+        type: array
+        items:
+          type: object
+          required: [screen, label, selection]
+          additionalProperties: false
+          properties:
+            screen:
+              $ref: './schemas/common.schema.json#/$defs/atomId'
+            label:
+              type: string
+            selection:
+              enum: [none, one, many]
+  FunctionRunError:
+    type: object
+    required: [name, message]
+    properties:
+      name:
+        description: The name of what the code threw (e.g. TypeError, or the name of a custom Error), or RunnerError when the runner itself failed or ended without an answer. A run started by a saved change that did not run says why (added within v1) - function_chain_limit (past the third link of a chain), function_queue_full or function_event_unreadable (its ctx.event could not be read whole). Also added within v1 - function_run_not_saved when the engine could not save how the run ended (its result, log and progress are not kept).
+        type: string
+      message:
+        type: string
+      stack:
+        type: string

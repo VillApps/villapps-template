@@ -1,0 +1,491 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "license.expired_is_read_only_but_for_what_is_allowed",
+  "title": "Past its grace an instance is read-only for everybody, except what the license allows when expired",
+  "description": "Viewing, querying and exporting work; the function allowed when expired edits a record the API does not let anyone edit; no data changed by itself. A photo that is not the registered one keeps nothing allowed.",
+  "requires": [
+    "systems",
+    "license",
+    "test-license",
+    "test-account",
+    "functions",
+    "villa"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_lexp_sys",
+              "title": "Conf conf_lexp_sys",
+              "language": "en",
+              "api_version": "1.0",
+              "license": {
+                "grace_days": 7,
+                "allowed_when_expired": [
+                  "function:app.cancelar"
+                ],
+                "plans": {
+                  "basico": [
+                    "screen:app.reportes",
+                    "query:app.ingresos"
+                  ],
+                  "completo": []
+                }
+              }
+            }
+          },
+          {
+            "path": "app/screens/citas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.citas",
+              "title": "Citas",
+              "table": "citas",
+              "fields": [
+                {
+                  "name": "paciente",
+                  "label": "Paciente",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "Estado",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "paciente"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/screens/reportes/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.reportes",
+              "title": "Reportes",
+              "table": "reportes",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/queries/agenda.json",
+            "json": {
+              "kind": "query",
+              "id": "app.agenda",
+              "title": "Schedule",
+              "sql": "SELECT id, paciente, estado FROM citas ORDER BY id"
+            }
+          },
+          {
+            "path": "app/queries/ingresos.json",
+            "json": {
+              "kind": "query",
+              "id": "app.ingresos",
+              "title": "Income",
+              "sql": "SELECT id, texto FROM reportes ORDER BY id"
+            }
+          },
+          {
+            "path": "app/functions/cancelar/function.json",
+            "json": {
+              "kind": "function",
+              "id": "app.cancelar",
+              "title": "Cancel an appointment",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "triggers": {
+                "buttons": [
+                  {
+                    "screen": "app.citas",
+                    "label": "Cancel",
+                    "selection": "one"
+                  }
+                ]
+              },
+              "asks": {
+                "writes": [
+                  {
+                    "screen": "app.citas",
+                    "actions": [
+                      "edit"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/functions/cancelar/main.js",
+            "text": "export default async function (ctx) {\n  await ctx.records.update('app.citas', ctx.input.id, { estado: 'cancelled' });\n  return 'ok';\n}\n"
+          }
+        ],
+        "instance": {
+          "id": "conf_lexp",
+          "version": "1.0.0"
+        },
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_lexp",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the machine clock says 2040-01-02T00:00:00Z",
+      "clock": {
+        "now": "2040-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "a license that will not be renewed",
+      "license": {
+        "app": "conf_lexp",
+        "descriptor": {
+          "issued": "2040-01-01T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "reason": "payment_failed",
+          "allowed_when_expired": [
+            "function:app.cancelar"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a record",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 201,
+        "save": {
+          "id": "/record/id"
+        }
+      }
+    },
+    {
+      "name": "the function to approve",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lexp/functions"
+      },
+      "then": {
+        "status": 200,
+        "save": {
+          "hash": "/functions/0/hash"
+        }
+      }
+    },
+    {
+      "name": "the owner approves it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/functions/app.cancelar/approve",
+        "body": {
+          "hash": "{{hash}}"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the machine clock says 2040-02-07T00:00:00Z",
+      "clock": {
+        "now": "2040-02-07T00:00:00Z"
+      }
+    },
+    {
+      "name": "the license is expired",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lexp/license"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/license/state",
+            "equals": "expired"
+          },
+          {
+            "pointer": "/license/blocks_at",
+            "equals": "2040-02-07T00:00:00Z"
+          },
+          {
+            "pointer": "/license/cause",
+            "equals": "unpaid"
+          },
+          {
+            "pointer": "/license/reason",
+            "equals": "payment_failed"
+          },
+          {
+            "pointer": "/license/pay_url",
+            "equals": "https://example.com/pay"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page does not create",
+      "when": {
+        "audience": "person",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/screens/app.citas/records",
+        "body": {
+          "values": {
+            "paciente": "Ana"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "the AI does not edit",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_lexp/screens/app.citas/records/{{id}}",
+        "body": {
+          "values": {
+            "estado": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "the AI does not delete",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_lexp/screens/app.citas/records/{{id}}"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "the owner does not edit on the full record screen",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_lexp/full/screens/app.citas/records/{{id}}",
+        "body": {
+          "values": {
+            "estado": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    },
+    {
+      "name": "viewing works",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lexp/screens/app.citas/records"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "querying works",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/queries/app.agenda/run",
+        "body": {}
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "Ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "exporting works",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/villa",
+        "body": {
+          "mode": "data"
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the allowed function starts",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/functions/app.cancelar/runs",
+        "body": {
+          "input": {
+            "id": "{{id}}"
+          }
+        }
+      },
+      "then": {
+        "status": 202
+      }
+    },
+    {
+      "name": "and ends",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_lexp/functions/app.cancelar/runs"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/runs/0/state",
+            "equals": "done"
+          }
+        ],
+        "within_seconds": 30
+      }
+    },
+    {
+      "name": "it edited the record",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_lexp/screens/app.citas/records/{{id}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/estado",
+            "equals": "cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a later one, expired too, made for another photo",
+      "license": {
+        "app": "conf_lexp",
+        "descriptor": {
+          "issued": "2040-01-03T00:00:00Z",
+          "paid_until": "2040-01-31T00:00:00Z",
+          "refresh_by": "2040-02-05T00:00:00Z",
+          "reason": "payment_failed",
+          "allowed_when_expired": [
+            "function:app.cancelar"
+          ],
+          "manifest": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "license_unregistered_version"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the machine clock says 2040-02-08T00:00:00Z",
+      "clock": {
+        "now": "2040-02-08T00:00:00Z"
+      }
+    },
+    {
+      "name": "nothing is allowed when expired with it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_lexp/functions/app.cancelar/runs",
+        "body": {
+          "input": {
+            "id": "{{id}}"
+          }
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "license_read_only"
+      }
+    }
+  ]
+}

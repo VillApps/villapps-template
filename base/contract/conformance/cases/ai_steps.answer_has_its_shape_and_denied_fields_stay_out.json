@@ -1,0 +1,286 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "ai_steps.answer_has_its_shape_and_denied_fields_stay_out",
+  "title": "An AI step answers with exactly its declared shape, the AI never receives a denied field, and the run is in the audit log",
+  "description": "With the test fake AI (no real AI runs). The engine reads the record input with the caller's grants; the run is written to the audit log by the engine.",
+  "requires": [
+    "ai-steps",
+    "test-ai-steps"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_ia",
+              "title": "Conformance AI steps",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/quejas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.quejas",
+              "title": "Complaints",
+              "table": "quejas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Text",
+                  "type": "text"
+                },
+                {
+                  "name": "privado",
+                  "label": "Private",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              }
+            }
+          },
+          {
+            "path": "app/ai-steps/clasificar.json",
+            "json": {
+              "kind": "ai-step",
+              "id": "app.clasificar",
+              "title": "Classify a complaint",
+              "instructions": "Classify the complaint as urgent or normal and give the reason.",
+              "input": [
+                {
+                  "name": "queja",
+                  "type": "record",
+                  "screen": "app.quejas",
+                  "required": true
+                }
+              ],
+              "output": {
+                "fields": {
+                  "nivel": {
+                    "type": "choice",
+                    "options": [
+                      "urgente",
+                      "normal"
+                    ]
+                  },
+                  "motivo": {
+                    "type": "text"
+                  }
+                }
+              },
+              "attempts": 2
+            }
+          },
+          {
+            "path": "app/ai-steps/resumir.json",
+            "json": {
+              "kind": "ai-step",
+              "id": "app.resumir",
+              "title": "Summarize",
+              "instructions": "Summarize the text.",
+              "input": [
+                {
+                  "name": "texto",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "output": {
+                "fields": {
+                  "resumen": {
+                    "type": "text"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_ia",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.quejas.privado",
+            "effect": "deny"
+          },
+          {
+            "group": "ai",
+            "atom": "ai-step:app.resumir",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.quejas",
+            "id": 1,
+            "values": {
+              "texto": "The order arrived late",
+              "privado": "SECRET-IA-4417"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "install the fake AI",
+      "when": {
+        "audience": "test",
+        "method": "PUT",
+        "path": "/v1/test/ai-steps/fake",
+        "body": {
+          "answers": [
+            {
+              "output": {
+                "nivel": "normal",
+                "motivo": "A delay without damage"
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200
+      }
+    },
+    {
+      "name": "the owner chooses it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/ai-steps/settings",
+        "body": {
+          "client": "test-fake"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/client",
+            "equals": "test-fake"
+          },
+          {
+            "pointer": "/status/ready",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the app runs the step",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_ia/ai-steps/app.clasificar/runs",
+        "body": {
+          "input": {
+            "queja": 1
+          },
+          "context": {
+            "process": "complaints",
+            "record": "app.quejas/1"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/status",
+            "equals": "answered"
+          },
+          {
+            "pointer": "/output",
+            "equals": {
+              "nivel": "normal",
+              "motivo": "A delay without damage"
+            }
+          },
+          {
+            "pointer": "/client/id",
+            "equals": "test-fake"
+          },
+          {
+            "pointer": "/attempts",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI received the record without the denied field",
+      "when": {
+        "audience": "test",
+        "method": "GET",
+        "path": "/v1/test/ai-steps/fake"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "The order arrived late"
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-IA-4417"
+          },
+          {
+            "text": "privado"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the run is in the audit log",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_ia/audit?action=ai_step"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "ai_step"
+          },
+          {
+            "pointer": "/entries/0/after/@step",
+            "equals": "app.clasificar"
+          },
+          {
+            "pointer": "/entries/0/after/@status",
+            "equals": "answered"
+          },
+          {
+            "pointer": "/entries/0/after/@client",
+            "equals": "test-fake"
+          },
+          {
+            "pointer": "/entries/0/after/@process",
+            "equals": "complaints"
+          }
+        ],
+        "absent": [
+          {
+            "text": "SECRET-IA-4417"
+          }
+        ]
+      }
+    }
+  ]
+}

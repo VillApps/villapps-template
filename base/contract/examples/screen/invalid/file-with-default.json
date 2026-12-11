@@ -1,0 +1,19 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "file",
+      "default": "a.pdf"
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

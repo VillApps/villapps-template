@@ -1,0 +1,71 @@
+{
+  "kind": "function",
+  "id": "app.cobrar_pedidos",
+  "title": {
+    "es": "Cobrar los pedidos elegidos",
+    "en": "Charge the chosen orders"
+  },
+  "description": {
+    "es": "Manda a cobrar cada pedido elegido y anota el folio del cobro.",
+    "en": "Sends each chosen order to be charged and writes down the charge number."
+  },
+  "timeout": 30,
+  "input": {
+    "type": "object",
+    "properties": {
+      "nota": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "additionalProperties": false
+  },
+  "triggers": {
+    "buttons": [
+      {
+        "screen": "app.pedidos",
+        "label": {
+          "es": "Cobrar",
+          "en": "Charge"
+        },
+        "selection": "many"
+      }
+    ]
+  },
+  "asks": {
+    "queries": [
+      "app.pedidos_por_cobrar"
+    ],
+    "writes": [
+      {
+        "screen": "app.pedidos",
+        "actions": [
+          "edit"
+        ]
+      }
+    ],
+    "hosts": [
+      "api.cobros.example:443"
+    ],
+    "secrets": [
+      {
+        "name": "llave_cobros",
+        "label": {
+          "es": "Llave de la cuenta de cobros",
+          "en": "Key of the payments account"
+        },
+        "host": "api.cobros.example:443"
+      }
+    ],
+    "calls": [
+      "ai-step:app.clasificar_queja"
+    ]
+  },
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "function:app.cobrar_pedidos",
+      "effect": "grant"
+    }
+  ]
+}

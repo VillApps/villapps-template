@@ -1,0 +1,15 @@
+{
+  "kind": "ai-step",
+  "id": "app.extraer_factura",
+  "title": "Extraer datos de una factura",
+  "instructions": "Read the invoice text and extract the supplier, the total and the date. Leave a value null when the text does not say it.",
+  "input": [{ "name": "texto", "type": "text", "required": true }],
+  "output": {
+    "fields": {
+      "proveedor": { "type": "text", "required": false },
+      "total": { "type": "decimal", "required": false },
+      "fecha": { "type": "date", "required": false },
+      "conceptos": { "type": "text", "list": true }
+    }
+  }
+}

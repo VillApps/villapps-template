@@ -1,0 +1,141 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "page_phone.only_the_page_reads_it",
+  "title": "What page a phone can open is told to the page, and to nobody else",
+  "description": "getPagePhone (capability page-phone): the page of a person of the app learns whether the app has a published page a phone can open. The AI and the engine screens are refused. That a phone's page acts as the page (via companion_page) and reaches only its own list needs a phone's session, which a case cannot carry; the engine's own tests cover it.",
+  "requires": [
+    "people",
+    "groups",
+    "test-account",
+    "test-people",
+    "page-phone"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_pp",
+              "title": "Conf conf_pp",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_pp",
+            "effect": "grant"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.tareas",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900151",
+            "email": "p900151@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "a person's page: nothing is published yet",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_pp/page/phone",
+        "as": {
+          "account": "900151"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/published",
+            "equals": false
+          },
+          {
+            "pointer": "/stale",
+            "equals": false
+          },
+          {
+            "pointer": "/embed",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI is refused",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_pp/page/phone"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "an engine screen is refused",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_pp/page/phone",
+        "as": {
+          "account": "900151"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    }
+  ]
+}

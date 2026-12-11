@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/release.schema.json",
+  "title": "Engine release manifest (release.json of the engine's update channel)",
+  "description": "Added within v1. One file per published engine version, at descargas/motor/<version>/release.json, next to release.json.sig ($defs/signature): Ed25519 over the exact bytes of release.json, with the key it names (k1 in use, k2 in reserve; t1 and t2 only in test mode). The engine reads it only after the signature verifies with a key compiled into it and not revoked; the privileged helper verifies it again with its own compiled key before installing. Each file it lists (a package of scripts/package.sh per target, and the installers) is used only when its size and SHA-256 match. min_from: the lowest installed version this one installs from. min_rollback: the lowest version this one may return to. one_way: this version changed the PostgreSQL major and does not return. revoked: only in a manifest signed with the reserve key; the engine keeps every revocation it saw and never undoes one. Beyond these shape rules the engine also requires min_from and min_rollback to be at most version, and each targets file to be villapps-engine-<version>-<target>.tar.gz (.zip on Windows).",
+  "type": "object",
+  "required": ["format", "version", "postgres_major", "min_from", "min_rollback", "one_way", "targets"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": 1 },
+    "version": { "$ref": "#/$defs/version" },
+    "postgres_major": { "type": "integer", "minimum": 1 },
+    "min_from": { "$ref": "#/$defs/version" },
+    "min_rollback": { "$ref": "#/$defs/version" },
+    "one_way": { "type": "boolean" },
+    "targets": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "aarch64-apple-darwin",
+          "x86_64-apple-darwin",
+          "x86_64-pc-windows-msvc",
+          "aarch64-unknown-linux-gnu",
+          "x86_64-unknown-linux-gnu"
+        ]
+      },
+      "additionalProperties": { "$ref": "#/$defs/artifact" }
+    },
+    "installers": {
+      "description": "Optional. The official installers of this version, served next to its packages. A version without installers omits this object (villapps-release manifest writes it only with --installer); an empty object means the same. A channel must accept both.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]{1,40}$" },
+      "additionalProperties": { "$ref": "#/$defs/artifact" }
+    },
+    "revoked": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/keyId" }
+    }
+  },
+  "$defs": {
+    "version": {
+      "type": "string",
+      "description": "Semantic version without build metadata.",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "keyId": { "type": "string", "pattern": "^[a-z0-9-]{1,16}$" },
+    "artifact": {
+      "type": "object",
+      "required": ["file", "bytes", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$", "description": "A file name inside descargas/motor/<version>/." },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 4294967296 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "signature": {
+      "description": "release.json.sig.",
+      "type": "object",
+      "required": ["key", "sig"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/keyId" },
+        "sig": { "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$", "description": "The 64-byte Ed25519 signature, standard base64." }
+      }
+    },
+    "checkResponse": {
+      "description": "The update service's 200 answer to GET /v1/motor/actualizacion?version=<installed>&target=<target> (204: nothing newer for this engine). release is the exact text of release.json; the engine verifies signature over its bytes. Files are downloaded from base_url + file, on the same service.",
+      "type": "object",
+      "required": ["release", "signature", "base_url"],
+      "additionalProperties": false,
+      "properties": {
+        "release": { "type": "string", "maxLength": 65536 },
+        "signature": { "$ref": "#/$defs/signature" },
+        "base_url": { "type": "string", "pattern": "^/descargas/motor/[0-9A-Za-z.+_-]+/$" }
+      }
+    }
+  }
+}

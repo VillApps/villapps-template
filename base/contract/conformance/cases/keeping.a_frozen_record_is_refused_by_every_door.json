@@ -1,0 +1,497 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "keeping.a_frozen_record_is_refused_by_every_door",
+  "title": "A frozen record is never edited, reopened or deleted, by any door",
+  "description": "Closing a note freezes it. After that the app page, the AI's connector, a batch and the owner's full record are all refused with 409 and rule record_frozen, and the note does not change. A file that loosens keeping is refused (keeping_weakened) and so is one that removes a field (keeping_holds_records): the screen keeps its last valid version and the note stays frozen.",
+  "requires": [
+    "keeping"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_kp1",
+              "title": "Conf conf_kp1",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/notas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.notas",
+              "title": "Notes",
+              "table": "notas",
+              "fields": [
+                {
+                  "name": "texto",
+                  "label": "Texto",
+                  "type": "text"
+                },
+                {
+                  "name": "estado",
+                  "label": "State",
+                  "type": "choice",
+                  "options": [
+                    "Abierta",
+                    "Cerrada"
+                  ]
+                }
+              ],
+              "list": {
+                "columns": [
+                  "texto"
+                ]
+              },
+              "keeping": {
+                "freeze": {
+                  "field": "estado",
+                  "values": [
+                    "Cerrada"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_kp1",
+            "effect": "grant"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.notas",
+            "id": 1,
+            "values": {
+              "texto": "First",
+              "estado": "Abierta"
+            }
+          },
+          {
+            "screen": "app.notas",
+            "id": 2,
+            "values": {
+              "texto": "Second",
+              "estado": "Abierta"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "an open note is edited as usual",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "texto": "changed"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "absent": [
+          {
+            "pointer": "/keeping"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page closes it",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "estado": "Cerrada"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/keeping/frozen_at"
+          },
+          {
+            "pointer": "/keeping/retain_until",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the page cannot edit it",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "texto": "changed"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the page cannot reopen it",
+      "when": {
+        "audience": "person",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "estado": "Abierta"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the page cannot delete it",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the AI cannot edit it",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "texto": "changed"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the AI cannot reopen it",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "estado": "Abierta"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the AI cannot delete it",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "a batch is refused whole, with the index",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_kp1/batch",
+        "body": {
+          "operations": [
+            {
+              "op": "update",
+              "screen": "app.notas",
+              "id": 2,
+              "values": {
+                "texto": "not applied"
+              }
+            },
+            {
+              "op": "update",
+              "screen": "app.notas",
+              "id": 1,
+              "values": {
+                "texto": "x"
+              }
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen",
+        "present": [
+          {
+            "pointer": "/error/details/0/index",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "the batch left nothing",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/2"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/texto",
+            "equals": "Second"
+          }
+        ],
+        "absent": [
+          {
+            "pointer": "/keeping"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner's full record cannot edit it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/full/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "texto": "changed"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the owner's full record cannot delete it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_kp1/full/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the owner closes the other one from the full record",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/full/screens/app.notas/records/2",
+        "body": {
+          "values": {
+            "estado": "Cerrada"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/keeping/frozen_at"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the file drops keeping",
+      "change": {
+        "app": "conf_kp1",
+        "path": "app/screens/notas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.notas",
+          "title": "Notes",
+          "table": "notas",
+          "fields": [
+            {
+              "name": "texto",
+              "label": "Texto",
+              "type": "text"
+            },
+            {
+              "name": "estado",
+              "label": "State",
+              "type": "choice",
+              "options": [
+                "Abierta",
+                "Cerrada"
+              ]
+            }
+          ],
+          "list": {
+            "columns": [
+              "texto"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "refused: it loosens what is kept",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "keeping_weakened"
+          },
+          {
+            "text": "app/screens/notas/screen.json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the note is still frozen",
+      "when": {
+        "audience": "ai",
+        "method": "PATCH",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1",
+        "body": {
+          "values": {
+            "texto": "changed"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "record_frozen"
+      }
+    },
+    {
+      "name": "the file drops a field",
+      "change": {
+        "app": "conf_kp1",
+        "path": "app/screens/notas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.notas",
+          "title": "Notes",
+          "table": "notas",
+          "fields": [
+            {
+              "name": "estado",
+              "label": "State",
+              "type": "choice",
+              "options": [
+                "Abierta",
+                "Cerrada"
+              ]
+            }
+          ],
+          "list": {
+            "columns": [
+              "estado"
+            ]
+          },
+          "keeping": {
+            "freeze": {
+              "field": "estado",
+              "values": [
+                "Cerrada"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "refused: the screen holds frozen records",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp1/status"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "text": "keeping_holds_records"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the note is as it was closed",
+      "when": {
+        "audience": "person",
+        "method": "GET",
+        "path": "/v1/apps/conf_kp1/screens/app.notas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/texto",
+            "equals": "changed"
+          },
+          {
+            "pointer": "/record/estado",
+            "equals": "Cerrada"
+          },
+          {
+            "pointer": "/keeping/frozen_at"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "kind": "screen",
+  "id": "app.tareas",
+  "titulo": "Tareas",
+  "title": "Tareas",
+  "table": "tareas",
+  "fields": [
+    {
+      "name": "titulo",
+      "label": "Título",
+      "type": "text"
+    }
+  ],
+  "list": {
+    "columns": [
+      "titulo"
+    ]
+  }
+}

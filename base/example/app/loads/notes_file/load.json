@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../schemas/load.schema.json",
+  "kind": "load",
+  "id": "app.notes_file",
+  "title": { "en": "Notes from a file", "es": "Notas desde un archivo" },
+  "description": {
+    "en": "Adds the notes of an Excel or CSV file and updates, by title, the ones already there.",
+    "es": "Agrega las notas de un archivo de Excel o CSV y actualiza, por título, las que ya están."
+  },
+  "source": { "file_pattern": "notes*.*" },
+  "target": { "screen": "app.notes", "mode": "accumulate", "key": ["title"] },
+  "columns": [
+    { "from": "Title", "to": "title", "required": true },
+    { "from": "Details", "to": "body" },
+    { "from": "Status", "to": "status" },
+    { "from": "Priority", "to": "priority" },
+    { "from": "Cost", "to": "cost" },
+    { "from": "Due date", "to": "due" }
+  ],
+  "cleaning": { "drop_empty_rows": true }
+}

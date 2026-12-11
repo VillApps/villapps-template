@@ -1,0 +1,586 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "pieces.the_owners_layout_wins",
+  "title": "The owner arranges a screen and nobody else does",
+  "description": "The declared layout, the owner's, its rules, who may set it, and how it outlives an edit of the folder.",
+  "requires": [
+    "screen-pieces",
+    "groups",
+    "people",
+    "test-account",
+    "test-people"
+  ],
+  "given": {
+    "account": {
+      "account": "900001",
+      "email": "owner@example.com",
+      "name": "Owner"
+    },
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_disp",
+              "title": "Conf conf_disp",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/gastos/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.gastos",
+              "title": "Gastos",
+              "table": "gastos",
+              "fields": [
+                {
+                  "name": "fecha",
+                  "label": "Fecha",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "name": "nota",
+                  "label": "Nota",
+                  "type": "text"
+                },
+                {
+                  "name": "secreto",
+                  "label": "Secreto",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "fecha"
+                ]
+              },
+              "layout": {
+                "form": [
+                  {
+                    "block": "fecha",
+                    "x": 0,
+                    "y": 0,
+                    "width": 4,
+                    "height": 2
+                  },
+                  {
+                    "block": "nota",
+                    "x": 4,
+                    "y": 0,
+                    "width": 8,
+                    "height": 2
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_disp",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "field:app.gastos.secreto",
+            "effect": "deny"
+          }
+        ],
+        "groups": [
+          {
+            "id": "captura",
+            "grants": [
+              {
+                "group": "captura",
+                "atom": "screen:app.gastos",
+                "effect": "grant"
+              }
+            ]
+          }
+        ],
+        "people": [
+          {
+            "account": "900101",
+            "email": "p900101@example.com",
+            "name": "Ana",
+            "group": "captura"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "declared",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/form/origin",
+            "equals": "app"
+          },
+          {
+            "pointer": "/form/changed_at",
+            "equals": null
+          },
+          {
+            "pointer": "/form/blocks/1/block",
+            "equals": "nota"
+          },
+          {
+            "pointer": "/form/blocks/2/block",
+            "equals": "secreto"
+          },
+          {
+            "pointer": "/form/blocks/2/y",
+            "equals": 2
+          },
+          {
+            "pointer": "/form_blocks/0/can_hide",
+            "equals": false
+          },
+          {
+            "pointer": "/list",
+            "equals": null
+          },
+          {
+            "pointer": "/can_arrange",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI sees its own",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/can_arrange",
+            "equals": false
+          }
+        ],
+        "absent": [
+          {
+            "text": "secreto"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI has no way to set it",
+      "when": {
+        "audience": "ai",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "form": [
+            {
+              "block": "nota",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 3
+            },
+            {
+              "block": "secreto",
+              "x": 0,
+              "y": 3,
+              "width": 6,
+              "height": 2,
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "audience_denied"
+      }
+    },
+    {
+      "name": "a guest neither",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "as": {
+          "account": "900101"
+        },
+        "body": {
+          "form": [
+            {
+              "block": "nota",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 3
+            },
+            {
+              "block": "secreto",
+              "x": 0,
+              "y": 3,
+              "width": 6,
+              "height": 2,
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a guest cannot drop it",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "as": {
+          "account": "900101"
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "not_admin_device"
+      }
+    },
+    {
+      "name": "a shape that is not a layout",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {}
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "an unknown block",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "form": [
+            {
+              "block": "nada",
+              "x": 0,
+              "y": 0,
+              "width": 4,
+              "height": 2
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "layout_unknown_block"
+      }
+    },
+    {
+      "name": "out of the grid",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "form": [
+            {
+              "block": "nota",
+              "x": 8,
+              "y": 0,
+              "width": 6,
+              "height": 2
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "layout_out_of_grid"
+      }
+    },
+    {
+      "name": "a required field hidden",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "form": [
+            {
+              "block": "fecha",
+              "x": 0,
+              "y": 0,
+              "width": 6,
+              "height": 2,
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "layout_required_hidden"
+      }
+    },
+    {
+      "name": "a list without a panel",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "list": [
+            {
+              "block": "table",
+              "x": 0,
+              "y": 0,
+              "width": 6,
+              "height": 4
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "layout_list_needs_panel"
+      }
+    },
+    {
+      "name": "the page: what it may not see is unknown",
+      "when": {
+        "audience": "person",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "form": [
+            {
+              "block": "nota",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 3
+            },
+            {
+              "block": "secreto",
+              "x": 0,
+              "y": 3,
+              "width": 6,
+              "height": 2,
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "layout_unknown_block"
+      }
+    },
+    {
+      "name": "nothing was kept",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/form/origin",
+            "equals": "app"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner arranges",
+      "when": {
+        "audience": "person-trusted",
+        "method": "PUT",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout",
+        "body": {
+          "form": [
+            {
+              "block": "nota",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 3
+            },
+            {
+              "block": "secreto",
+              "x": 0,
+              "y": 3,
+              "width": 6,
+              "height": 2,
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/form/origin",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/form/blocks/0/block",
+            "equals": "nota"
+          },
+          {
+            "pointer": "/form/blocks/1/hidden",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI edits the folder",
+      "change": {
+        "app": "conf_disp",
+        "path": "app/screens/gastos/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.gastos",
+          "title": "Gastos",
+          "table": "gastos",
+          "fields": [
+            {
+              "name": "fecha",
+              "label": "Fecha",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "apunte",
+              "label": "Apunte",
+              "type": "text",
+              "aliases": [
+                "nota"
+              ]
+            },
+            {
+              "name": "secreto",
+              "label": "Secreto",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "fecha"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "the owner's stays and follows the rename",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/form/origin",
+            "equals": "owner"
+          },
+          {
+            "pointer": "/form/blocks/0/block",
+            "equals": "apunte"
+          },
+          {
+            "pointer": "/form/blocks/0/height",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "drop it",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout?part=form"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/form",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_disp/screens/app.gastos/layout?part=x"
+      },
+      "then": {
+        "status": 400,
+        "error_code": "bad_request"
+      }
+    },
+    {
+      "name": "audited",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_disp/audit?limit=1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/action",
+            "equals": "layout_reset"
+          },
+          {
+            "pointer": "/entries/0/after/@parts",
+            "equals": "form"
+          }
+        ]
+      }
+    }
+  ]
+}

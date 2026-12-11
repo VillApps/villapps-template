@@ -1,0 +1,12 @@
+/* The steps piece (base/ui/src/pieces/Steps.tsx): header, body and footer spaced with the named measures. */
+.steps { display: flex; flex-direction: column; gap: var(--space-4); min-inline-size: 0; }
+.steps-header { display: flex; flex-direction: column; gap: var(--space-1); }
+.steps-position { margin: 0; font-size: var(--text-small); color: var(--muted); }
+.steps-title { margin: 0; font-size: var(--text-title); overflow-wrap: anywhere; }
+.steps-title:focus { outline: none; }
+.steps-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.steps-body { min-inline-size: 0; }
+.steps-hint { margin: 0; font-size: var(--text-small); color: var(--muted); }
+/* Back sits at the inline start and Next/Finish at the end (flipped by itself in right-to-left); the buttons wrap on a narrow screen. */
+.steps-footer { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
+.steps-footer > :only-child { margin-inline-start: auto; }

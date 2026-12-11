@@ -1,0 +1,272 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "permissions.deny_survives_remove_and_readd",
+  "title": "A denied action stays denied after it is removed from allows and added back",
+  "description": "Removing an atom never deletes its grants: they stay dormant and apply again when the same reference reappears.",
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_b",
+              "title": "Conformance B",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/tareas/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.tareas",
+              "title": "Tareas",
+              "table": "tareas",
+              "fields": [
+                {
+                  "name": "titulo",
+                  "label": "Title",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "titulo"
+                ]
+              },
+              "allows": [
+                "create",
+                "edit",
+                "delete"
+              ]
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_b",
+            "effect": "grant"
+          },
+          {
+            "group": "ai",
+            "atom": "action:app.tareas.delete",
+            "effect": "deny"
+          }
+        ],
+        "records": [
+          {
+            "screen": "app.tareas",
+            "id": 1,
+            "values": {
+              "titulo": "One"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "the deny holds",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_b/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "action:app.tareas.delete"
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove delete from allows",
+      "change": {
+        "app": "conf_b",
+        "path": "app/screens/tareas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.tareas",
+          "title": "Tareas",
+          "table": "tareas",
+          "fields": [
+            {
+              "name": "titulo",
+              "label": "Title",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "titulo"
+            ]
+          },
+          "allows": [
+            "create",
+            "edit"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the deny is kept, dormant",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_b/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "action:app.tareas.delete",
+              "effect": "deny",
+              "state": "dormant"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add delete back",
+      "change": {
+        "app": "conf_b",
+        "path": "app/screens/tareas/screen.json",
+        "json": {
+          "kind": "screen",
+          "id": "app.tareas",
+          "title": "Tareas",
+          "table": "tareas",
+          "fields": [
+            {
+              "name": "titulo",
+              "label": "Title",
+              "type": "text"
+            }
+          ],
+          "list": {
+            "columns": [
+              "titulo"
+            ]
+          },
+          "allows": [
+            "create",
+            "edit",
+            "delete"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the deny is active again",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_b/grants"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/grants",
+            "contains": {
+              "group": "ai",
+              "atom": "action:app.tareas.delete",
+              "effect": "deny",
+              "state": "active"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "still denied to the AI",
+      "when": {
+        "audience": "ai",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_b/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "action:app.tareas.delete"
+          }
+        ]
+      }
+    },
+    {
+      "name": "still denied to the app page",
+      "when": {
+        "audience": "person",
+        "method": "DELETE",
+        "path": "/v1/apps/conf_b/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied",
+        "present": [
+          {
+            "pointer": "/error/details/0/atom",
+            "equals": "action:app.tareas.delete"
+          }
+        ]
+      }
+    },
+    {
+      "name": "still denied inside a batch",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_b/batch",
+        "body": {
+          "operations": [
+            {
+              "op": "delete",
+              "screen": "app.tareas",
+              "id": 1
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 403,
+        "error_code": "permission_denied",
+        "rule": "denied"
+      }
+    },
+    {
+      "name": "the record is still there",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_b/screens/app.tareas/records/1"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/record/titulo",
+            "equals": "One"
+          }
+        ]
+      }
+    }
+  ]
+}

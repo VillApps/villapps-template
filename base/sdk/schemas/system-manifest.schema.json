@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/system-manifest.schema.json",
+  "title": "System photo manifest (manifest.json at the root of a photo)",
+  "description": "Added within v1 (server mode and instances). A photo of a system is the app's folder (app/, base/) with its built page (dist/) and this manifest at its root. It names the system and its version, the template version it was built from, the contract version it needs, and the SHA-256 of every file of the photo except itself. The engine installs a photo only when every file is listed with its hash and no other file is present (rules system_photo_invalid and system_photo_hash_mismatch), keeps it read-only at <home>/data/systems/<system>/<version>/ and checks the hashes again before using it. Paths are relative to the photo's root, use forward slashes on every system, start with app/, base/ or dist/ and are sorted; the hash is of the file's bytes as they are. The .villa package wraps a photo; it does not change this file.",
+  "type": "object",
+  "required": ["system", "version", "template_version", "api_version", "algorithm", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaPointer" },
+    "system": { "$ref": "common.schema.json#/$defs/systemId" },
+    "version": { "$ref": "common.schema.json#/$defs/systemVersion" },
+    "template_version": {
+      "description": "Version of the template's base the photo was built from (base/manifest.json version).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "api_version": {
+      "description": "The contract version the system needs, as app/app.json api_version (major 1).",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$"
+    },
+    "algorithm": { "const": "sha256" },
+    "files": {
+      "type": "object",
+      "description": "Path relative to the photo's root, with forward slashes, to the lowercase hexadecimal SHA-256 of the file's bytes. Keys sorted. app/app.json is always listed. A path is UTF-8 (added within v1: any character but control characters, so `dist/imágenes/logo.png` is a path), exactly as the file is named on disk (not normalized), without a backslash, an empty, `.` or `..` segment, and at most 512 characters.",
+      "required": ["app/app.json"],
+      "minProperties": 1,
+      "maxProperties": 5000,
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "pattern": "^(app|base|dist)/[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+        "not": {
+          "anyOf": [
+            { "pattern": "\\\\" },
+            { "pattern": "(^|/)\\.{0,2}(/|$)" }
+          ]
+        }
+      },
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }
+  }
+}

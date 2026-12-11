@@ -1,0 +1,403 @@
+{
+  "$schema": "../case.schema.json",
+  "id": "blueprint.the_ai_notes_and_the_owner_corrects",
+  "title": "The AI notes the project in batches and the owner corrects it; the AI attends the correction",
+  "description": "An all-or-nothing batch with labels, the owner's view and correction over a version, the stale refusal, the correction waiting for the AI until a batch attends it, the person's yes before a part works, and the history.",
+  "requires": [
+    "blueprint"
+  ],
+  "given": {
+    "apps": [
+      {
+        "files": [
+          {
+            "path": "app/app.json",
+            "json": {
+              "kind": "app",
+              "id": "conf_bp2",
+              "title": "Conf conf_bp2",
+              "language": "en",
+              "api_version": "1.0"
+            }
+          },
+          {
+            "path": "app/screens/visits/screen.json",
+            "json": {
+              "kind": "screen",
+              "id": "app.visits",
+              "title": "Visits",
+              "table": "visits",
+              "fields": [
+                {
+                  "name": "name",
+                  "label": "Name",
+                  "type": "text"
+                }
+              ],
+              "list": {
+                "columns": [
+                  "name"
+                ]
+              }
+            }
+          }
+        ],
+        "grants": [
+          {
+            "group": "ai",
+            "atom": "app:conf_bp2",
+            "effect": "grant"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "an empty project says so",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp2/blueprint/summary"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/empty",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI notes a first map in one batch: labels cite each other",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/batches",
+        "body": {
+          "message": "First map of orders",
+          "changes": [
+            {
+              "kind": "area",
+              "new": "sales",
+              "nombre": "Sales",
+              "gente": [
+                "Ana"
+              ]
+            },
+            {
+              "kind": "proceso",
+              "new": "orders",
+              "nombre": "Orders",
+              "area": "sales"
+            },
+            {
+              "kind": "parte",
+              "new": "form",
+              "titulo": "Order form",
+              "proceso": "orders"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/written",
+            "equals": true
+          },
+          {
+            "pointer": "/batch",
+            "equals": 1
+          }
+        ],
+        "save": {
+          "area": "/ids/sales",
+          "process": "/ids/orders",
+          "part": "/ids/form"
+        }
+      }
+    },
+    {
+      "name": "a batch that does not hold is refused naming the field and the guide, and writes nothing",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/batches",
+        "body": {
+          "message": "Bad",
+          "changes": [
+            {
+              "kind": "parte",
+              "new": "x",
+              "titulo": "Other",
+              "proceso": "pr-zzzzzzzz"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 422,
+        "error_code": "validation_failed",
+        "rule": "blueprint_batch",
+        "present": [
+          {
+            "pointer": "/error/details/0/guide"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the summary has what to pick the project up with",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp2/blueprint/summary"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/en_curso"
+          },
+          {
+            "pointer": "/correcciones",
+            "equals": []
+          },
+          {
+            "pointer": "/sin_acomodar",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner sees it drawn, with its version",
+      "when": {
+        "audience": "person-trusted",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp2/blueprint"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/version",
+            "equals": 1
+          },
+          {
+            "pointer": "/areas/0/nombre",
+            "equals": "Sales"
+          },
+          {
+            "pointer": "/procesos/0/cuenta/m",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner renames the part",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/corrections",
+        "body": {
+          "base": 1,
+          "correction": {
+            "tipo": "renombrar",
+            "sobre": {
+              "que": "parte",
+              "id": "{{part}}"
+            },
+            "nombre": "Phone order form"
+          }
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/version",
+            "equals": 2
+          }
+        ],
+        "save": {
+          "co": "/correction"
+        }
+      }
+    },
+    {
+      "name": "a correction over an old version is refused",
+      "when": {
+        "audience": "person-trusted",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/corrections",
+        "body": {
+          "base": 1,
+          "correction": {
+            "tipo": "nota",
+            "sobre": {
+              "que": "parte",
+              "id": "{{part}}"
+            },
+            "texto": "x"
+          }
+        }
+      },
+      "then": {
+        "status": 409,
+        "error_code": "conflict",
+        "rule": "blueprint_stale"
+      }
+    },
+    {
+      "name": "the AI receives the correction not attended",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp2/blueprint/summary"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/correcciones/0/id"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the AI attends it in its next batch",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/batches",
+        "body": {
+          "message": "Renamed as asked",
+          "attends": [
+            "{{co}}"
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/written",
+            "equals": true
+          },
+          {
+            "pointer": "/attended/0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "it is no longer pending",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp2/blueprint/summary"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/correcciones",
+            "equals": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "moving a part to working asks for the person's yes and writes nothing",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/batches",
+        "body": {
+          "message": "It works now",
+          "changes": [
+            {
+              "kind": "parte",
+              "id": "{{part}}",
+              "estado": "funcionando"
+            }
+          ]
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/written",
+            "equals": false
+          },
+          {
+            "pointer": "/needs_yes/0/id"
+          }
+        ],
+        "save": {
+          "seal": "/confirm"
+        }
+      }
+    },
+    {
+      "name": "with the seal and the same call it is written",
+      "when": {
+        "audience": "ai",
+        "method": "POST",
+        "path": "/v1/apps/conf_bp2/blueprint/batches",
+        "body": {
+          "message": "It works now",
+          "changes": [
+            {
+              "kind": "parte",
+              "id": "{{part}}",
+              "estado": "funcionando"
+            }
+          ],
+          "confirm": "{{seal}}"
+        }
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/written",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the history says who, when and what",
+      "when": {
+        "audience": "ai",
+        "method": "GET",
+        "path": "/v1/apps/conf_bp2/blueprint/history?part={{part}}"
+      },
+      "then": {
+        "status": 200,
+        "present": [
+          {
+            "pointer": "/entries/0/by",
+            "equals": "ai"
+          },
+          {
+            "pointer": "/entries/0/message",
+            "equals": "It works now"
+          },
+          {
+            "pointer": "/entries/1/by",
+            "equals": "owner"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "$id": "villapps/blueprint/root",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "app/seguimiento/seguimiento.yaml: the root of the project's memory.",
+  "type": "object",
+  "required": ["version", "meta"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "meta": { "type": ["string", "null"], "maxLength": 140 }
+  }
+}

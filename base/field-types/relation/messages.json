@@ -1,0 +1,32 @@
+{
+  "es": {
+    "field.relation.search": "Buscar…",
+    "field.relation.none": "(ninguno)",
+    "field.relation.loading": "Cargando opciones…"
+  },
+  "en": {
+    "field.relation.search": "Search…",
+    "field.relation.none": "(none)",
+    "field.relation.loading": "Loading options…"
+  },
+  "zh-CN": {
+    "field.relation.search": "搜索…",
+    "field.relation.none": "（无）",
+    "field.relation.loading": "正在加载选项…"
+  },
+  "ru": {
+    "field.relation.search": "Искать…",
+    "field.relation.none": "(нет)",
+    "field.relation.loading": "Загрузка вариантов…"
+  },
+  "hi": {
+    "field.relation.search": "खोजें…",
+    "field.relation.none": "(कोई नहीं)",
+    "field.relation.loading": "विकल्प लोड हो रहे हैं…"
+  },
+  "ar": {
+    "field.relation.search": "بحث…",
+    "field.relation.none": "(لا شيء)",
+    "field.relation.loading": "جارٍ تحميل الخيارات…"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "app",
+  "id": "clinica_demo",
+  "title": {
+    "es": "Clínica",
+    "en": "Clinic"
+  },
+  "language": "es",
+  "api_version": "1.0",
+  "license": {
+    "grace_days": 120
+  }
+}

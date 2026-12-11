@@ -1,0 +1,7 @@
+{
+  "kind": "field-type",
+  "id": "base.scan",
+  "title": { "es": "Escaneo 3D", "en": "3D scan" },
+  "description": { "es": "Un escaneo que toma el teléfono; en la computadora se ve.", "en": "A scan taken with the phone; a computer shows it." },
+  "base": "scan"
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "screen",
+  "id": "app.tablero",
+  "title": "Tablero",
+  "view": "custom",
+  "keeping": {"delete": "retire"}
+}

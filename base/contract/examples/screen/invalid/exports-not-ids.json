@@ -1,0 +1,16 @@
+{
+  "kind": "screen",
+  "id": "app.tablero_con_exportar",
+  "title": "Tablero",
+  "view": "custom",
+  "exports": [
+    "query:app.erp_pedidos"
+  ],
+  "suggested_grants": [
+    {
+      "group": "ai",
+      "atom": "action:app.tablero_con_exportar.export",
+      "effect": "deny"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../schemas/query.schema.json",
+  "kind": "query",
+  "id": "app.notes_by_status",
+  "title": { "en": "Notes by status", "es": "Notas por estado" },
+  "description": { "en": "How many notes there are in each status, only those with at least the given priority.", "es": "Cuántas notas hay en cada estado, solo las que tienen al menos la prioridad dada." },
+  "sql_file": "notes_by_status.sql",
+  "params": [
+    {
+      "name": "min_priority",
+      "type": "integer",
+      "default": 0,
+      "description": { "en": "Only notes with at least this priority (a note without priority counts as 0).", "es": "Solo las notas con al menos esta prioridad (una nota sin prioridad cuenta como 0)." }
+    }
+  ]
+}

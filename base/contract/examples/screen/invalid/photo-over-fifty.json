@@ -1,0 +1,19 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "photo",
+      "max_count": 51
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

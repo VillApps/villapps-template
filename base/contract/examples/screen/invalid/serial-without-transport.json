@@ -1,0 +1,20 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "serial",
+      "mode": "read",
+      "format": "text"
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}
