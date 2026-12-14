@@ -133,7 +133,7 @@
           }
         },
         "entries": {
-          "description": "Added within v1. Runs when a person enters (opens a session from a computer over the local network, a private network or the internet, or from a phone: entered) or is refused entry once the engine knows who it is (refused). One run per entry, with who, their group, from which device, whether the device is new, the route and the time in ctx.event (functions.yaml, actions on an entry). The owner on their own machine or phone, the AI, test sessions and managing a server from outside never trigger it.",
+          "description": "Added within v1. Runs when a person enters (opens a session from a computer over the local network or the internet, or from a phone: entered) or is refused entry once the engine knows who it is (refused). One run per entry, with who, their group, from which device, whether the device is new, the route and the time in ctx.event (functions.yaml, actions on an entry). The owner on their own machine or phone, the AI, test sessions and managing a server from outside never trigger it.",
           "type": "object",
           "required": ["events"],
           "additionalProperties": false,

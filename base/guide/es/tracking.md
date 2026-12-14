@@ -27,14 +27,14 @@ como siempre.
 
 - `point`: un campo `location` de la pantalla, donde queda cada ubicación.
 - `person`: un campo `text` de la pantalla. El motor escribe ahí la cuenta de la persona que subió el punto (`owner`
-  si es el dueño), igual que `to` en un aviso (`capture-screen.md`).
+  si es el dueño), igual que `to` en un aviso (`capture-screen-notices.md`).
 - `time`: un campo `datetime` de la pantalla, donde queda la hora en que el teléfono tomó el punto.
 - `job` (opcional): un campo `relation` de la pantalla hacia el registro de un trabajo (un pedido, una visita). Con él,
   la ficha de ese registro puede mostrar el recorrido que se hizo para él.
 - `schedule` (opcional): de 1 a 14 franjas `{ "days", "from", "to" }`, con días `mon` a `sun`, horas `HH:MM` (`to` puede
   ser `24:00`) y `from` antes de `to`, en la hora local del teléfono. Fuera de ellas no se rastrea. Dos franjas del
   mismo día no se encinan, y una que cruza la medianoche se escribe como dos.
-- `delete_after_days` (opcional): de 1 a 730. Es cuántos días se conservan los puntos (sección 4).
+- `delete_after_days` (opcional): de 1 a 730. Es cuántos días se conservan los puntos (sección 2).
 
 ```json fragment=screen-part
 {
@@ -63,50 +63,12 @@ El motor rechaza el archivo, nombrando el campo y la regla, y la pantalla sigue 
   ella (`tracking_load_target`);
 - la pantalla tiene vista propia.
 
-## 2. Nadie crea ni edita un punto
+## 2. Borrado automático: lo acepta el dueño, no tú
 
-Los puntos entran solo por la operación del motor que sube los lotes del teléfono. Ni tú, ni la página de la app, ni la
-API, ni una acción con código, ni un lote, ni una carga, ni deshacer, ni la persona a mano en un formulario crean o
-editan un punto: la base de datos de la app lo rechaza con `409 conflict`, regla `tracking_point_sealed`, también al
-dueño. Los registros que la pantalla ya tenía antes de declarar `tracking` se quedan y tampoco se editan.
-
-- Una pantalla con `tracking` declara `allows` sin `create` ni `edit`. Déjale `delete` o ninguno:
-  sin borrar, un trabajo que ya tiene puntos no se podría borrar. La página lista los puntos y no ofrece «Agregar»
-  ni guardar cambios.
-- No escribas un punto con la herramienta `capture` para «probar»: no hay forma de hacerlo, y no inventes ubicaciones.
-- Borrar un punto a mano se puede si `allows` lo deja. La Actividad lo anota **sin** su ubicación: la bitácora no guarda
-  ningún punto.
-
-## 3. Cómo graba el teléfono
-
-El teléfono graba solo cuando **la persona** inicia su recorrido, en su celular, y la persona acepta antes el aviso de
-ubicación. Ella lo pausa o lo termina cuando quiera. Tú no puedes iniciarlo, ni lo inicia el dueño por ella.
-
-- Si hay `schedule`, el teléfono no inicia fuera del horario y el recorrido se detiene al salir de él. El motor
-  también lo comprueba con la hora que trae cada punto: lo que llega fuera del horario no entra.
-- El motor tampoco acepta un punto tomado después de terminar el recorrido, mientras el rastreo de la pantalla estaba
-  apagado, de una persona a la que ya se le quitó el acceso o más viejo que el plazo **en vigor**. Ese plazo solo existe
-  desde que el dueño lo acepta (sección 4): declarar `delete_after_days` no basta para rechazar nada por viejo. Cada
-  rechazo se cuenta por motivo y el celular lo dice. Lo ya guardado se conserva.
-- Un recorrido que lleva mucho sin dar noticias lo cierra el motor. Quitar a una persona cierra los suyos abiertos.
-  Quitar `tracking` de la pantalla, o quitar la pantalla, apaga su rastreo: cierra los recorridos abiertos y los
-  teléfonos dejan de ofrecerlo.
-- La fecha en que la persona aceptó queda en el motor, y el dueño la ve.
-- En cada punto, el motor sella la persona (la cuenta que subió el lote, no la que diga el teléfono) y deja como hora
-  de captura la que trae el punto, sin aceptar una del futuro.
-- Ver los recorridos (dónde está cada persona, el recorrido de un día, el de un trabajo en su ficha) es cosa del
-  celular. La computadora lista los puntos como registros.
-
-**La regla por registro `own`.** Quien tiene una regla por registro `"own"` en esta pantalla (`people.md`) ve solo los
-puntos y recorridos suyos; el dueño y `admins` ven todos. Si la gente de campo no debe verse entre sí, dale a ese grupo
-`view: "own"` en la pantalla.
-
-## 4. Borrado automático: lo acepta el dueño, no tú
-
-Con `delete_after_days` y el sí del dueño, el motor revisa cada día y borra los puntos más viejos que el plazo en vigor
-y los recorridos terminados antes de él. Nunca toca los puntos de un recorrido que sigue abierto, ni un registro que no
-subió un teléfono o que ya estaba antes de declarar `tracking`, ni nada de otras pantallas. Anota cuántos borró, sin
-ningún dato de ubicación. El celular borra sus copias.
+Con `delete_after_days` y el sí del dueño, el motor revisa cada día y borra los puntos más viejos que el plazo **en
+vigor** y los recorridos terminados antes de él. Nunca toca los puntos de un recorrido que sigue abierto, ni un registro
+que no subió un teléfono o que ya estaba antes de declarar `tracking`, ni nada de otras pantallas. Anota cuántos borró,
+sin ningún dato de ubicación. El celular borra sus copias.
 
 - **El plazo no corre solo.** Ponerlo pide el sí del **dueño**, en «Rastreo», una pantalla del motor que se abre desde
   la de su app: él ve cuántos días y en qué pantalla, y acepta o no. **Tú no puedes aceptarlo**, ni la página, ni la
@@ -122,7 +84,7 @@ ningún dato de ubicación. El celular borra sus copias.
 - Quitar `tracking` de la pantalla cierra los recorridos abiertos, quita el sello y conserva todos los registros: sin
   declaración ya no hay barrido que los borre.
 
-## 5. Lo que le dices a la persona
+## 3. Lo que le dices a la persona
 
 Antes de dejar esto en marcha, dile al dueño, en palabras llanas:
 
@@ -136,3 +98,8 @@ Antes de dejar esto en marcha, dile al dueño, en palabras llanas:
 - Que la ubicación vive en su máquina, en la base de esta app, y no sale a ningún servicio de VillApps.
 
 Las pantallas de captura y los permisos se piden como siempre (`capture-screen.md`, `permissions.md`).
+
+## Más
+
+- `tracking-phone.md` — cómo entran los puntos (nadie crea ni edita uno), cómo graba el teléfono un recorrido y quién
+  ve qué puntos.

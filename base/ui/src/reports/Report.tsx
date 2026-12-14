@@ -27,6 +27,14 @@ import type { ChartDeclaration, Formatter, Indicator, PieceContext, PieceStatus,
 // A query that arrived cut off at its row limit is not painted either: a figure over part of the rows would look
 // complete.
 
+/** A piece the base draws marks itself `data-base-piece`, even inside a custom view's `data-own-view`: the check of the
+ * AI's window then takes the compact controls it declares (`--villapps-compact`) as the base's. What a custom view hands
+ * it to draw is wrapped back in `data-own-view`, where that declaration does not count. */
+function ownCode(node: ReactNode): ReactNode {
+  if (node === null || node === undefined || node === false || node === '') return node
+  return <span data-own-view style={{ display: 'contents' }}>{node}</span>
+}
+
 /** At most the detail rows. */
 export const DETAIL_ROWS = 500
 
@@ -70,8 +78,9 @@ export function Report({ report, title, description, actions: ownActions, pieceA
     return () => window.removeEventListener('beforeprint', stamp)
   }, [])
   const exportable = screenId !== null && (exp.allowed || exp.error !== null)
-  const actions = ownActions ?? (exportable ? (c: ReportActionContext) => <ReportExportMenu exp={exp} context={c} onPrint={() => flushSync(() => setPrintedAt(new Date()))} /> : undefined)
-  const pieceActions = ownPieceActions ?? (exportable ? (c: PieceContext) => <PieceExportMenu exp={exp} piece={c} /> : undefined)
+  // What a custom view puts in the slots is its own code inside this base piece: it goes back inside `data-own-view`.
+  const actions = ownActions ? (c: ReportActionContext) => ownCode(ownActions(c)) : (exportable ? (c: ReportActionContext) => <ReportExportMenu exp={exp} context={c} onPrint={() => flushSync(() => setPrintedAt(new Date()))} /> : undefined)
+  const pieceActions = ownPieceActions ? (c: PieceContext) => ownCode(ownPieceActions(c)) : (exportable ? (c: PieceContext) => <PieceExportMenu exp={exp} piece={c} /> : undefined)
   const { text, language } = useI18n()
   const { atoms } = useEngine()
   const format = useFormatter(report)
@@ -104,7 +113,7 @@ export function Report({ report, title, description, actions: ownActions, pieceA
   })
   return (
     <ReportStatusContext.Provider value={tellStatus}>
-    <div className="report" dir={directionOf(language)} lang={language}>
+    <div className="report" data-base-piece dir={directionOf(language)} lang={language}>
       {title !== undefined || reportActions ? (
         <header className="screen-header">
           <div>

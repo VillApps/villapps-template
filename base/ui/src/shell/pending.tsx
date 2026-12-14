@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { EngineError, PIECES_CAPABILITY, type Home } from '../../../sdk'
 import { useToday } from '../capture/useToday'
 import { toDrafts, type FilterDraft } from '../capture/filters'
-import { useEngine } from '../engine/EngineContext'
+import { screenOf, useAtomIndex, useChangeVersion, useEngine } from '../engine/EngineContext'
 import { useSteadyRead } from '../engine/useSteadyRead'
 import { useT } from '../i18n/I18n'
 
@@ -30,11 +30,11 @@ const PendingContext = createContext<PendingValue>({ home: null, error: null, op
 export const usePending = () => useContext(PendingContext)
 
 /**
- * Reads the home page (`getHome`) and keeps it up to date: it is re-read with each change the engine announces and when
- * the day changes.
+ * Reads the home page (`getHome`) and keeps it up to date: it is re-read when the engine announces a change in a table
+ * that some screen counts as pending (or that everything must be re-read) and when the day changes.
  */
 export function PendingProvider({ current, navigate, children }: { current: string | null; navigate: (id: string) => void; children: ReactNode }) {
-  const { client, appId, info, atoms, loading, writeVersion, resyncVersion } = useEngine()
+  const { client, appId, info, atoms, loading } = useEngine()
   const today = useToday()
   const [home, setHome] = useState<Home | null>(null)
   const [error, setError] = useState<EngineError | null>(null)
@@ -44,6 +44,7 @@ export function PendingProvider({ current, navigate, children }: { current: stri
   const declared = atoms.some((a) => (a.kind === 'screen' && (a.definition as { pending?: unknown } | null)?.pending !== undefined) || (a.kind === 'menu' && (a.definition as { home?: unknown } | null)?.home !== undefined))
   const wanted = served && declared && !loading
   const pause = info?.limits.min_refetch_ms ?? 250
+  const index = useAtomIndex()
 
   useEffect(() => {
     if (wanted) return
@@ -66,8 +67,25 @@ export function PendingProvider({ current, navigate, children }: { current: stri
       ),
     [client, appId, today],
   )
+  // Only the tables of the screens that declare pending items count, and those of the screens they point to by
+  // relation (its filter can test a relation by its label, as in `RecordList`): a write to another table
+  // does not change any number.
+  const tables = useMemo(() => {
+    const found = new Set<string>()
+    for (const atom of atoms) {
+      const counted = screenOf(atom)
+      if (!counted || (counted as { pending?: unknown }).pending === undefined) continue
+      if (counted.table) found.add(counted.table)
+      for (const f of counted.fields ?? []) {
+        const target = f.relation ? screenOf(index.screens.get(f.relation.screen)) : null
+        if (target?.table) found.add(target.table)
+      }
+    }
+    return [...found].sort()
+  }, [atoms, index])
+  const counted = useChangeVersion(...tables)
   // Each change of what is counted is a new version.
-  const version = useMemo(() => ({}), [atoms, writeVersion, resyncVersion])
+  const version = useMemo(() => ({}), [atoms, counted])
   useSteadyRead(wanted ? read : null, version, pause)
 
   // On going to another screen, the condition is dropped: returning to it through the menu opens its usual list.

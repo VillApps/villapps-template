@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EngineError, type AuditEntry, type AuditPage } from '../../../sdk'
-import { useEngine } from './EngineContext'
+import { useChangeCounters, useEngine } from './EngineContext'
 
 export interface UseAuditOptions {
   /** Only what was written by a group (`owner`, `ai`, `admins` or a created one); without it, everything. */
@@ -16,7 +16,11 @@ export interface UseAuditOptions {
 }
 
 export interface UseAuditResult {
-  /** The entries read so far, most recent first, as the engine returns them. */
+  /**
+   * The entries read so far, most recent first, as the engine returns them. With the view open while writes keep coming,
+   * the oldest ones are dropped from about 200 on (`AUDIT_KEEP`, or as far as the person got with "more"); "more"
+   * brings them back.
+   */
   entries: AuditEntry[]
   /** Until the first page arrives (with data or with an error). */
   loading: boolean
@@ -38,9 +42,27 @@ interface State {
   loading: boolean
   loadingMore: boolean
   error: EngineError | null
+  /** How far the person has read (the first page and those requested with «more»). */
+  reach: number
+  /** The cursor the engine gave after the last entry of each page read: the only place where the list can be cut. */
+  marks: Map<number, string>
 }
 
-const INITIAL: State = { entries: [], cursor: null, loading: true, loadingMore: false, error: null }
+const INITIAL: State = { entries: [], cursor: null, loading: true, loadingMore: false, error: null, reach: 0, marks: new Map() }
+
+/** The marks of a new page: its last entry with the cursor that follows it. */
+function marksOf(page: AuditPage, previous?: Map<number, string>): Map<number, string> {
+  const marks = new Map(previous)
+  const last = page.entries[page.entries.length - 1]
+  if (last && page.next_cursor !== null) marks.set(last.id, page.next_cursor)
+  return marks
+}
+
+/**
+  * How many entries are kept at most because of what the writes bring (or up to where the person reached, if more):
+  * with the view open for hours, every write added entries at the top and nothing was released.
+ */
+export const AUDIT_KEEP = 200
 
 type Mode = 'merge' | 'replace'
 
@@ -52,9 +74,24 @@ function mergeFirst(previous: State, page: AuditPage): State {
   if (fresh.length === 0) return { ...previous, loading: false, error: null }
   const oldTop = previous.entries[0]?.id ?? 0
   const freshOldest = fresh[fresh.length - 1]!.id
-  if (page.next_cursor !== null && freshOldest > oldTop) return { ...INITIAL, entries: fresh, cursor: page.next_cursor, loading: false }
+  if (page.next_cursor !== null && freshOldest > oldTop) return { ...INITIAL, entries: fresh, cursor: page.next_cursor, loading: false, marks: marksOf(page) }
   const older = previous.entries.filter((e) => e.id < freshOldest)
-  return { ...previous, entries: [...fresh, ...older], cursor: older.length > 0 ? previous.cursor : page.next_cursor, loading: false, error: null }
+  const merged = [...fresh, ...older]
+  const marks = marksOf(page, previous.marks)
+  const cursor = older.length > 0 ? previous.cursor : page.next_cursor
+  // The oldest are released only where a read page ends, to continue with the cursor the engine gave there:
+  // «more» continues right after the last one that remains, with no gaps or repeats. With «more» on its way nothing is cut: its
+  // page follows the current cursor and is added whole on arrival.
+  const keep = Math.max(AUDIT_KEEP, previous.reach)
+  if (merged.length > keep && !previous.loadingMore) {
+    const cut = merged.findIndex((e, i) => i >= keep - 1 && marks.has(e.id))
+    if (cut >= 0 && cut < merged.length - 1) {
+      const entries = merged.slice(0, cut + 1)
+      const kept = new Map(entries.filter((e) => marks.has(e.id)).map((e) => [e.id, marks.get(e.id)!]))
+      return { ...previous, entries, cursor: marks.get(merged[cut]!.id)!, loading: false, error: null, marks: kept }
+    }
+  }
+  return { ...previous, entries: merged, cursor, loading: false, error: null, marks }
 }
 
 /**
@@ -63,7 +100,8 @@ function mergeFirst(previous: State, page: AuditPage): State {
  * the person had already loaded. What the engine does not return (denied screens or fields) is not there and is not attempted.
  */
 export function useAudit(options: UseAuditOptions = {}): UseAuditResult {
-  const { client, appId, writeVersion, resyncVersion, atoms, info } = useEngine()
+  const { client, appId, atoms, info } = useEngine()
+  const { writeVersion, resyncVersion } = useChangeCounters()
   const { group, person, client: aiClient, screen } = options
   const limit = options.limit ?? 25
   const [state, setState] = useState<State>(INITIAL)
@@ -84,7 +122,7 @@ export function useAudit(options: UseAuditOptions = {}): UseAuditResult {
         setState((previous) =>
           mode === 'replace' || previous.entries.length === 0
             ? // If the list is still where it was, the "more" page that is on its way still belongs to it.
-              { entries: page.entries, cursor: page.next_cursor, loading: false, loadingMore: previous.loadingMore && page.next_cursor === previous.cursor, error: null }
+              { entries: page.entries, cursor: page.next_cursor, loading: false, loadingMore: previous.loadingMore && page.next_cursor === previous.cursor, error: null, reach: page.entries.length, marks: marksOf(page) }
             : mergeFirst(previous, page),
         )
       } catch (error) {
@@ -173,7 +211,8 @@ export function useAudit(options: UseAuditOptions = {}): UseAuditResult {
           // is shown: appending it would leave a gap. It is discarded; "more" asks again from the new list's cursor.
           if (previous.cursor !== cursor) return { ...previous, loadingMore: false }
           const known = new Set(previous.entries.map((e) => e.id))
-          return { ...previous, entries: [...previous.entries, ...page.entries.filter((e) => !known.has(e.id))], cursor: page.next_cursor, loadingMore: false, error: null }
+          const entries = [...previous.entries, ...page.entries.filter((e) => !known.has(e.id))]
+          return { ...previous, entries, cursor: page.next_cursor, loadingMore: false, error: null, reach: entries.length, marks: marksOf(page, previous.marks) }
         })
       })
       .catch((error) => {

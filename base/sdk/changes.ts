@@ -1,4 +1,5 @@
 import type { EngineClient } from './client'
+import { EngineError } from './errors'
 import type { ChangeEvent } from './types'
 
 export type ChangeStatus = 'connecting' | 'live' | 'down'
@@ -21,6 +22,8 @@ export interface WatchOptions {
   heartbeatSeconds?: number
   /** Wait between retries, in ms: grows from `min` to `max`. */
   retryMs?: { min: number; max: number }
+  /** Wait between attempts after a permanent rejection (400, 403 or 404: app removed or no read permission), in ms (60 s by default). */
+  rejectedRetryMs?: number
 }
 
 /**
@@ -38,6 +41,7 @@ export function watchChanges(client: EngineClient, app: string, handlers: Change
   let lastEventId: string | null = null
   let attempt = 0
   let renewed = false
+  let rejected = false
 
   let wake: (() => void) | null = null
   // With another session, the stream opened with the old one is no longer useful: it is cut (or the wait of a retry is woken up) and
@@ -65,6 +69,7 @@ export function watchChanges(client: EngineClient, app: string, handlers: Change
       const current = controller
       if (renewed) attempt = 0
       renewed = false
+      rejected = false
       handlers.onStatus?.('connecting')
       let watchdog: ReturnType<typeof setTimeout> | undefined
       const arm = () => {
@@ -91,15 +96,17 @@ export function watchChanges(client: EngineClient, app: string, handlers: Change
             handlers.onResync()
           }
         }
-      } catch {
+      } catch (error) {
         // It reconnects below: a cut, an expired session or heartbeat silence are the same for whoever is listening.
+        // A removed app, or one without read permission, will not fix itself soon: keep trying (it may be reinstalling), but far apart.
+        rejected = error instanceof EngineError && [400, 403, 404].includes(error.status)
       } finally {
         clearTimeout(watchdog)
       }
       if (stopped) return
       if (renewed) continue
       handlers.onStatus?.('down')
-      const wait = Math.min(retry.max, retry.min * 2 ** attempt)
+      const wait = rejected ? (options.rejectedRetryMs ?? 60_000) : Math.min(retry.max, retry.min * 2 ** attempt)
       attempt += 1
       await sleep(wait)
     }
@@ -111,5 +118,6 @@ export function watchChanges(client: EngineClient, app: string, handlers: Change
     stopped = true
     offRenewal()
     controller?.abort()
+    wake?.()
   }
 }

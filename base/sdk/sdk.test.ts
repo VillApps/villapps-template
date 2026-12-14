@@ -156,6 +156,24 @@ describe('sdk · event stream', () => {
 })
 
 describe('sdk · following changes', () => {
+  it('after a permanent rejection (403) it spaces attempts far apart; a cut (status 0) keeps the normal pace', async () => {
+    for (const [status, many] of [[403, false], [0, true]] as const) {
+      const fake = new FakeEngine()
+      const client = Object.create(fake.client()) as ReturnType<typeof fake.client>
+      let calls = 0
+      // eslint-disable-next-line require-yield
+      client.streamChanges = async function* () {
+        calls += 1
+        throw new EngineError(status, status === 0 ? 'unreachable' : 'permission_denied', 'no')
+      }
+      const stop = watchChanges(client, 'my_app', { onChange: vi.fn(), onResync: vi.fn() }, { retryMs: { min: 2, max: 5 }, rejectedRetryMs: 10_000 })
+      await new Promise((r) => setTimeout(r, 150))
+      stop()
+      if (many) expect(calls).toBeGreaterThan(5)
+      else expect(calls).toBe(1)
+    }
+  })
+
   it('delivers changes and resync, and resumes with Last-Event-ID after a drop', async () => {
     const fake = new FakeEngine()
     const changes: unknown[] = []

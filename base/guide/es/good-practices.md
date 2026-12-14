@@ -24,7 +24,8 @@ programador: quiere algo que pueda usar de inmediato.
 Cuando una tarea tiene varias partes (un pedido con cliente, líneas y pago), muestra **un paso a la vez**: usa la
 pieza `Steps`. Dice dónde va la persona («Paso 2 de 3»), trae Atrás, Siguiente y Terminar, y su Siguiente / Terminar
 es el único botón principal de la pantalla. Conserva lo escrito en un paso cuando la persona vuelve atrás. No armes los
-pasos a mano: la pieza, sus propiedades y un ejemplo completo están en `ready-pieces.md`. El uso mínimo:
+pasos a mano: la pieza y sus propiedades están en `ready-pieces.md`, y un ejemplo completo en
+`ready-pieces-example.md`. El uso mínimo:
 
 ```tsx file=app/screens/new_order/View.tsx
 import { useState } from 'react'
@@ -143,21 +144,7 @@ export function Clock() {
 }
 ```
 
-## 5. Qué dicen `check` y `test`
+## Más
 
-`npm run check` (`check-your-work.md`) falla con una medida suelta y da avisos por los textos largos (la salida sale en el idioma de la sesión; aquí, en inglés):
-
-```text
-app/screens/board/board.css:12  padding: 10px → var(--space-3) (or, if it really needs a measure of its own, write "/* own-measure: <reason> */" on that line)
-app/messages/en.json: orders.button.save_all (en): 6 words, the limit is 4
-```
-
-- **Una línea de medida** dice archivo y línea, la propiedad y el valor, y el nombre que debes usar: cámbialo por ese
-  nombre (o por el cercano que prefieras). Hace fallar a `check`.
-- **Un texto largo** dice archivo, clave del mensaje, idioma y las palabras que trae frente al límite. Es un aviso, no
-  un fallo: acórtalo y, si no se puede, dile a la persona por qué.
-- **`npm test`** también barre solo cada vista propia de la app y nombra la pantalla que falla: «shows 2 primary buttons
-  at once» (deja una) o «re-renders N elements per idle second» (un reloj o temporizador redibuja la pantalla entera:
-  pasa su estado a un hijo pequeño) o «did not mount» (la vista falló: trae su error). Esos mensajes salen en inglés.
-
-Si copias un ejemplo de esta guía, ya pasa todo esto.
+- `good-practices-check.md` — qué dicen `npm run check` y `npm test` de una pantalla (una medida suelta, un texto largo,
+  dos botones principales, una pantalla que redibuja en reposo) y qué hacer con cada cosa.

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EngineError, PIECES_CAPABILITY, type Layout } from '../../../sdk'
-import { useEngine } from '../engine/EngineContext'
+import { useChangeCounters, useEngine } from '../engine/EngineContext'
 
 interface LayoutState {
   layout: Layout | null
@@ -20,7 +20,8 @@ const LayoutsContext = createContext<LayoutsValue>({ states: new Map(), epoch: n
 
 /** The layouts being read, once per screen. They are read again on every change of the files or of the owner's layout. */
 export function LayoutsProvider({ children }: { children: ReactNode }) {
-  const { client, appId, info, atoms, loading, resyncVersion } = useEngine()
+  const { client, appId, info, atoms, loading } = useEngine()
+  const { resyncVersion } = useChangeCounters()
   const [states, setStates] = useState<ReadonlyMap<string, LayoutState>>(new Map())
   const served = info?.capabilities.includes(PIECES_CAPABILITY) ?? false
   // eslint-disable-next-line react-hooks/exhaustive-deps

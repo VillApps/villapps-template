@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { EngineClient } from '../../../sdk'
 import { FakeEngine } from '../../../testing/fake-engine'
 import { EngineProvider } from './EngineContext'
-import { useAudit, type UseAuditOptions } from './useAudit'
+import { AUDIT_KEEP, useAudit, type UseAuditOptions } from './useAudit'
 
 function Log(props: UseAuditOptions) {
   const { entries, loading, loadingMore, error, hasMore, loadMore, refetch } = useAudit(props)
@@ -80,6 +80,89 @@ describe('useAudit', () => {
     await user.click(screen.getByText('more'))
     await waitFor(() => expect(ids()).toBe('6,5,4,3,2,1'))
     expect(screen.getByTestId('flags')).toHaveTextContent('more=false')
+  })
+
+  it('with the view open while writes keep coming, the list does not grow without limit and "more" still follows without gaps or repeats', async () => {
+    const fake = seeded(30)
+    mount(fake, <Log limit={25} />)
+    await waitFor(() => expect(ids()).toMatch(/^30,29/))
+    await firstOpenRefresh(fake)
+    let top = 30
+    for (let round = 0; round < 12; round++) {
+      act(() => {
+        for (let i = 0; i < 20; i++) fake.addAudit({ record: ++top })
+        fake.notify({ tables: ['notes'] })
+      })
+      await waitFor(() => expect(ids()!.startsWith(`${top},`)).toBe(true))
+    }
+    const shown = () => ids()!.split(',').map(Number)
+    // It is cut where a read page ends: between the cap and the cap plus one page.
+    const kept = shown().length
+    expect(kept).toBeGreaterThanOrEqual(AUDIT_KEEP)
+    expect(kept).toBeLessThan(AUDIT_KEEP + 25)
+    expect(shown()).toEqual(Array.from({ length: kept }, (_, i) => top - i))
+    // «More» brings the next older ones, with no gaps or repeats.
+    await userEvent.setup().click(screen.getByText('more'))
+    await waitFor(() => expect(shown().length).toBe(kept + 25))
+    expect(shown()).toEqual(Array.from({ length: kept + 25 }, (_, i) => top - i))
+  })
+
+  it('with writes arriving while "more" loads on a trimmed list, the page is appended and the list stays bounded afterwards', async () => {
+    const fake = seeded(30)
+    // The following pages (with a cursor) wait for the test to release them.
+    let release: () => void = () => {}
+    let held = Promise.resolve()
+    const fetchHeld: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url)
+      const response = await fake.fetch(input, init)
+      if (url.pathname.endsWith('/audit') && url.searchParams.has('cursor')) await held
+      return response
+    }
+    fake.minRefetchMs = 20
+    render(
+      <EngineProvider client={new EngineClient({ door: fake.door, token: fake.token, fetch: fetchHeld })} appId={fake.appId}>
+        <Log limit={25} />
+      </EngineProvider>,
+    )
+    await waitFor(() => expect(ids()).toMatch(/^30,29/))
+    await firstOpenRefresh(fake)
+    let top = 30
+    const writeRound = async (count: number) => {
+      act(() => {
+        for (let i = 0; i < count; i++) fake.addAudit({ record: ++top })
+        fake.notify({ tables: ['notes'] })
+      })
+      await waitFor(() => expect(ids()!.startsWith(`${top},`)).toBe(true))
+    }
+    for (let round = 0; round < 12; round++) await writeRound(20)
+    const shown = () => ids()!.split(',').map(Number)
+    const contiguous = () => expect(shown()).toEqual(Array.from({ length: shown().length }, (_, i) => top - i))
+    const before = shown().length
+    expect(before).toBeLessThan(AUDIT_KEEP + 25)
+    held = new Promise<void>((r) => (release = r))
+    const user = userEvent.setup()
+    await user.click(screen.getByText('more'))
+    await waitFor(() => expect(screen.getByTestId('flags')).toHaveTextContent('loadingMore=true'))
+    // While «more» waits, writes arrive that grow the list.
+    await writeRound(3)
+    await act(async () => {
+      release()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    await waitFor(() => expect(screen.getByTestId('flags')).toHaveTextContent('loadingMore=false'))
+    // The «more» page was added: the earlier ones, the 3 new ones and 25 older ones, with no gaps or repeats.
+    expect(shown().length).toBe(before + 3 + 25)
+    contiguous()
+    // With the view still and continuous writes, the list is bounded again (up to where the person reached).
+    const reach = shown().length
+    for (let round = 0; round < 6; round++) await writeRound(20)
+    expect(shown().length).toBeLessThan(reach + 25)
+    contiguous()
+    // And «more» continues right after the last one that remained.
+    const now = shown().length
+    await user.click(screen.getByText('more'))
+    await waitFor(() => expect(shown().length).toBe(now + 25))
+    contiguous()
   })
 
   it('if more than one page slipped in between two reads, it starts over from the most recent', async () => {

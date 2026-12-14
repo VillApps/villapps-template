@@ -8,15 +8,9 @@ explained by the engine's guide, which travels inside the engine and not in this
 
 Call the `guide` tool. Without `app` (and without `--app` on the bridge) it gives only the topics on operating
 VillApps; with the app, it gives those of this guide and those same ones. The topics on operating VillApps have the
-prefix `villapps/`:
-
-- `villapps/account`: the account and its contacts.
-- `villapps/servers`: linked servers and "Manage".
-- `villapps/villa-files`: opening a `.villa` file.
-- `villapps/backups`: backups.
-- `villapps/permissions`: the permissions of the AI and of people.
-- `villapps/screens`: `state`, `screens` (seeing and taking the person), `run`, `approvals` and `operate`.
-- `villapps/owner-only`: what only the owner does (money, secrets, deletions that cannot be undone).
+prefix `villapps/`. They travel with the engine and change with it, so this page does not list them: `guide` with no
+arguments gives the map, each topic with the request it answers; with `query` it searches the guide for those words;
+with `topic` it reads one page.
 
 ## When
 

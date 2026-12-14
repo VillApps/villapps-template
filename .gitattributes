@@ -5,3 +5,5 @@ base/** -text
 LICENSE -text
 # NOTICE keeps its line ending on every system (a test compares its exact text).
 NOTICE -text
+# The list of false positives of the secrets check belongs to this repository, not to the template.
+.gitleaksignore not-in-template

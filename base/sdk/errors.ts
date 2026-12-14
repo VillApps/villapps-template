@@ -52,3 +52,23 @@ export async function errorFromResponse(response: Response): Promise<EngineError
 export function hasRule(error: unknown, rule: string): error is EngineError {
   return error instanceof EngineError && error.details.some((detail) => detail.rule === rule)
 }
+
+/** A failure that can pass by itself: the engine did not answer (status 0) or failed inside (5xx). */
+export function isTransient(error: unknown): boolean {
+  return error instanceof EngineError && (error.status === 0 || error.status >= 500)
+}
+
+/**
+  * Performs a read and, if it fails transiently, repeats it up to `retries` times, waiting `baseMs`, double, quadruple…
+  * (`pause` is the wait, which can be rejected on abort). Any other error, or running out of attempts, is rethrown as is.
+ */
+export async function retryTransient<T>(read: () => Promise<T>, pause: (ms: number) => Promise<void>, baseMs: number, retries = 4): Promise<T> {
+  for (let n = 0; ; n += 1) {
+    try {
+      return await read()
+    } catch (error) {
+      if (n >= retries || !isTransient(error)) throw error
+      await pause(baseMs * 2 ** n)
+    }
+  }
+}

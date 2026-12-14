@@ -1,6 +1,6 @@
 # A chart type of your own
 
-"Show the tasks by risk as rows of dots." When none of the 21 chart types of the base (`reports.md`) fits, a chart type
+"Show the tasks by risk as rows of dots." When none of the 21 chart types of the base (`reports-charts.md`) fits, a chart type
 is a folder of your own: `app/charts/<name>/Chart.tsx`. The base finds it by its being there and it is declared in a
 report as `type: "app.<name>"`. Nothing in `base/` is edited, and there is no list to add it to. The folder name starts
 with a lowercase letter and uses only lowercase letters, digits and `_` (`risk_dots`, not `Risk-Dots`): a folder with
@@ -75,7 +75,7 @@ appears in the open app.
   language. The query sums up in its SQL (`reports.md`, step 1): your chart adds up rows already grouped. A library
   of your own is fine too (`own-library.md`).
 - **The name of each value.** Pass the column as the last argument, `format.key(key, undefined, chart.x)` or
-  `format.cell(value, type, column)`, and you get the name the report's `values` gives that value (`reports.md`);
+  `format.cell(value, type, column)`, and you get the name the report's `values` gives that value (`reports-charts.md`);
   without the column, or for a value it does not name, the value as it is. `format.name(column, value)` gives only that
   name, or `undefined`. Compare and select by the stored value (`keyOf`), as the example does.
 - **A type of yours never replaces one of the base**: the base's are named without `app.`.

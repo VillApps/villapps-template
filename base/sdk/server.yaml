@@ -42,6 +42,46 @@
 # `actor.proposed_by`); it never gives more authority than the admin session already has. Only the owner's engine sets
 # it: the forwarding routes of "My servers" drop one that a caller sent.
 #
+# Removing an app of a server (added within v1; capability `admin`). The owner of a server removes any of its
+# apps from "My servers" of an administrator computer: `GET /v1/admin/apps/{app}/removal` (`checkAdminAppRemoval`) says
+# what is lost and `POST` (`removeAdminApp`) removes it, with the body, the counts and the rules of `removeApp`
+# (app-details.yaml) but these differences. It also removes an instance of a system (its system and the other instances
+# stay as they are) and an app the owner stopped (the engine opens it apart only to count and copy it: it never serves
+# anybody meanwhile, and if nothing is removed it stays stopped); never `remove_of_instance`. An instance whose kept
+# license names another account as the owner of its business is `403 permission_denied`, rule `not_business_owner`.
+# With `keep: copy` the `.villa` goes to the folder `copias-guardadas` of the server's backup folder (the folder of the
+# backup plan, or `<home>/respaldos`), which the engine creates (a name no app id can have):
+# `<folder>/copias-guardadas/<app>-<YYYYMMDD-HHMMSS>Z.villa`, outside the
+# app's own backup folder, never pruned; if it cannot be created or written, `409 conflict`, rule
+# `remove_copy_folder_unwritable`, and nothing is removed (never `remove_copy_folder_missing`). The backups of the whole
+# engine are never touched: they keep the app until they rotate. The server removes in a task of its own, so a dropped
+# connection does not stop it: `POST` answers `200` when it ended within its wait (20 seconds) and `202` with
+# `state: removing` otherwise; `GET` then says `removing`, and afterwards `removed` (with the copy) while the engine
+# keeps running (`404` after it restarts), or `ready` with `failed` when nothing was removed. The AI sees
+# `checkAdminAppRemoval` and prepares `removeAdminApp` in the approvals of the owner's engine as an act towards the
+# server; what it wrote (`confirm`, `accept`) is checked with the server when it prepares it, and a server that cannot
+# be reached leaves nothing prepared. A direct call by the AI is `403 audience_denied`, rule `owner_only`, on the
+# server and on the forwarding route (before anything is sent). When the app is removed, the owner's engine withdraws
+# the acts that waited for approval for that app of that server.
+#
+# The saved copies of a server (added within v1; capability `admin`). `GET /v1/admin/copies` (`listAdminCopies`) lists
+# the copies `removeAdminApp` left in the folder `copias-guardadas` of today's backup folder, and says which folder it
+# is: only files of its first level whose name is a copy name, `<app>-<YYYYMMDD-HHMMSS>Z.villa` or
+# `<app>-<YYYYMMDD-HHMMSS>Z-<n>.villa`, newest first; anything else there (the leftovers of a removal that died
+# halfway, other files) is neither listed nor touched. App and date come from the name, the size from the file and
+# `encrypted` from its first bytes; copies of apps that no longer exist are listed too. An empty list when the folder
+# does not exist. `POST /v1/admin/copies/{copy}/open` (`openAdminCopy`, body `{app}`, the id of the new app) does not
+# create the app: it reads the copy as `openVilla` reads a file and leaves it waiting among the openings of this
+# engine (villa.yaml, in memory), with `copy` naming it, and answers that opening; with an encrypted copy, the backup
+# passphrase the engine keeps opens it, and when there is none or it does not, the opening is `locked: true`. The
+# copy stays where it is. Confirming (`as: new` with that id), giving the passphrase and cancelling go through the
+# routes of villa.yaml, from "My servers" by `forwardServerVillaConfirm`, `forwardServerVillaUnlock` and
+# `forwardServerVillaCancel`: only the person, never the AI. A `{copy}` that is not a copy name of that folder, or one
+# that is no longer there, is `404 not_found`, rule `copy_unknown` (never a path); an id that is not an app id is
+# `422 validation_failed`, rule `instance_id_invalid`; an id taken by an app or instance is `409 conflict`, rule
+# `villa_app_exists`, and nothing is left waiting. The AI lists the copies (`see`) and leaves one waiting (`do`): the
+# person's yes on the opening is what opens it.
+#
 # The local AI door (added within v1; capability `ai-door`). An engine in server mode can also serve this same `/v1` over HTTP/1.1 on
 # `127.0.0.1:54679`, for programs of the same machine that are neither the service account nor the system
 # administrator. The owner turns it on and off through the control channel (`PUT /v1/ai-door`, `villapps-engine --system
@@ -546,7 +586,7 @@ paths:
         only admits for the account linked to it. It tries first the transport of the last connection that worked
         (`Server.transport`), then the other one when a path does not connect (nothing was sent) or its internet
         handshake is refused; over the internet the account must be paid up (`409 conflict`, rule
-        `internet_needs_subscription`), on the local or virtual private network it is not asked. Enrolling and admin sessions go the same
+        `internet_needs_subscription`), on the local network it is not asked. Enrolling and admin sessions go the same
         way. It uses its admin session (opened and renewed by
         itself with `POST /v1/network/admin-sessions`) and `VillApps-Via: engine_screen` for an engine screen or
         `control_channel` for the AI. The server's answer comes back as it is, with the server's status and rule; the
@@ -596,7 +636,8 @@ paths:
         `{"folder": "<photo folder on this machine>"}` to `systems`; this engine checks the folder against its
         `manifest.json`, packs it (`application/gzip`) and forwards the archive. Confirming or rejecting changes that
         lose data (`systems/{system}/pending/confirm` and `.../reject`), and installing an engine version or returning
-        to the previous one (`update/install`, `update/rollback`, added within v1), are the owner's acts
+        to the previous one (`update/install`, `update/rollback`, added within v1), and removing an app
+        (`apps/{app}/removal`, added within v1), are the owner's acts
         on an engine screen: the AI asking them gets `403 audience_denied` (rule `owner_only`) here, before anything
         is sent. An engine screen may
         also send the photo itself to `systems` as `application/gzip` (a file the owner picked); it is forwarded as
@@ -1072,6 +1113,67 @@ paths:
           $ref: './openapi.yaml#/components/responses/Unprocessable'
         '500':
           $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/villa/open/unlock:
+    post:
+      tags: [servers]
+      operationId: forwardServerVillaUnlock
+      summary: Give the passphrase of a .villa kept locked on a server (owner side, forwarded)
+      description: |
+        Added within v1. As `forwardServerVillaConfirm`, for `POST /v1/villa/open/unlock` (`unlockVilla` of
+        villa.yaml, with its body as it is and its `VillApps-Villa-Passphrase`, which goes to the server and nowhere
+        else): the answer is the server's new opening, and a wrong or missing passphrase keeps the locked one for
+        another try (rules `villa_wrong_passphrase`, `villa_passphrase_required`). Only the person gives the
+        passphrase: the `ai` audience gets `403 audience_denied` (rule `owner_only`) before anything is sent.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: decide
+        family: villa
+        class: [secret]
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: './villa.yaml#/parameters/VillaPassphrase'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opening]
+              additionalProperties: false
+              properties:
+                opening:
+                  type: string
+                  pattern: '^[0-9a-f]{32}$'
+      responses:
+        '200':
+          description: The server's answer (`unlockVilla`, the new opening).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          description: A reading limit (rule villa_too_large); nothing kept.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
   /v1/servers/{server}/villa/open/cancel:
     post:
       tags: [servers]
@@ -1465,6 +1567,235 @@ paths:
           $ref: './openapi.yaml#/components/responses/NotFound'
         '409':
           $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/apps/{app}/removal:
+    get:
+      tags: [admin]
+      operationId: checkAdminAppRemoval
+      summary: What removing an app of this server loses
+      description: |
+        Added within v1. Refuses with the rules of `removeAdminApp` that do not depend on its body, and changes
+        nothing. `state: ready` counts what removing the app loses (`removeAdminApp` asks for these same counts in
+        `accept`), says whether it is an instance and whether it keeps a license, and where a copy would be left. While
+        the app is being removed it answers `state: removing`; once removed, `state: removed` with the copy, until the
+        engine restarts (`404` afterwards). The AI reads it too, to prepare `removeAdminApp`: nothing in it is secret.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: What removing the app loses, or how its removal goes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminAppRemoval'
+              example:
+                id: inventario_viejo
+                state: ready
+                loses: { records: 120, protected: 0, network_people: 0, invitations: 0, phones: 1, public_addresses: 0 }
+                backups: 5
+                system: null
+                licensed: false
+                stopped: true
+                copies_folder: /srv/villapps/respaldos/copias-guardadas
+                copy_encrypted: true
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+    post:
+      tags: [admin]
+      operationId: removeAdminApp
+      summary: Remove an app of this server, keeping a copy on the server or not
+      description: |
+        Added within v1. The act of the owner of the server on an engine screen ("My servers"), after
+        `checkAdminAppRemoval`. Irreversible. The body and its rules are those of `removeApp` (app-details.yaml), with
+        the differences this file states above. `200`: removed, with the copy when `keep: copy`. `202`: removing started
+        and goes on (`state: removing`); `checkAdminAppRemoval` says how it ended. Once removing started the engine
+        finishes it, also at its next start. The AI never calls it (`403 audience_denied`, rule `owner_only`): it
+        prepares it in the approvals of the owner's engine, and only the owner's yes removes the app.
+      x-villapps-audience: [person-trusted, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: prepare
+        class: [irreversible]
+        title:
+          es: Quitar una app de un servidor
+          en: Remove an app of a server
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './app-details.yaml#/schemas/RemoveApp'
+            example:
+              keep: copy
+              confirm: inventario_viejo
+              accept: { records: 120, protected: 0, network_people: 0, invitations: 0, phones: 1, public_addresses: 0 }
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminAppRemoved'
+              example:
+                id: inventario_viejo
+                state: removed
+                copy: { path: /srv/villapps/respaldos/copias-guardadas/inventario_viejo-20261211-180000Z.villa, encrypted: true }
+        '202':
+          description: Removing started and goes on; `checkAdminAppRemoval` says how it ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminAppRemoved'
+              example:
+                id: inventario_viejo
+                state: removing
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/copies:
+    get:
+      tags: [admin]
+      operationId: listAdminCopies
+      summary: The copies saved on this server when its apps were removed
+      description: |
+        Added within v1. The folder of the saved copies and the copies in it, newest first, as this file states above;
+        also those of apps that no longer exist. Reads no copy whole: what a copy brings is seen when it is opened
+        (`openAdminCopy`). Changes nothing. The AI reads it too.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: see
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The folder and its copies (an empty list when the folder does not exist).
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminCopies'
+              example:
+                folder: /srv/villapps/respaldos/copias-guardadas
+                copies:
+                  - copy: ventas-20261211-153000Z-1.villa
+                    app: ventas
+                    at: '2026-12-11T15:30:00Z'
+                    size: 2483712
+                    encrypted: true
+                    app_exists: true
+                  - copy: inventario_viejo-20261211-153000Z.villa
+                    app: inventario_viejo
+                    at: '2026-12-11T15:30:00Z'
+                    size: 18432
+                    encrypted: false
+                    app_exists: false
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/copies/{copy}/open:
+    post:
+      tags: [admin]
+      operationId: openAdminCopy
+      summary: Leave a saved copy waiting to be opened as a new app
+      description: |
+        Added within v1. Reads the copy `{copy}` (a name from `listAdminCopies`) as `openVilla` reads a file and leaves
+        it waiting among this engine's openings, with `copy` naming it; it creates no app and the copy stays where it
+        is. The answer is that opening (`VillaOpening` of villa.yaml), `locked: true` when the copy is encrypted and
+        the backup passphrase this engine keeps is missing or does not open it. `app` is the id the new app will take
+        when the person confirms it (`confirmVilla`, `as: new`). Refusals, with nothing left waiting: `404 not_found`,
+        rule `copy_unknown` (no copy with that name in the folder, or a name that is not a copy name); `422
+        validation_failed`, rule `instance_id_invalid` (`app` is not an app id); `409 conflict`, rule
+        `villa_app_exists` (an app or instance has that id); and the reading refusals of `openVilla`. The AI may leave
+        a copy waiting; confirming it and giving its passphrase are the person's.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device]
+      x-villapps-capability: admin
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: '#/parameters/Copy'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/OpenAdminCopy'
+            example:
+              app: inventario_viejo_copia
+      responses:
+        '200':
+          description: Waiting to be opened (or locked, waiting for its passphrase).
+          content:
+            application/json:
+              schema:
+                $ref: './villa.yaml#/schemas/VillaOpening'
+              example:
+                opening: 0123456789abcdef0123456789abcdef
+                locked: true
+                copy: inventario_viejo-20261211-153000Z.villa
+                villa:
+                  app: { id: inventario_viejo, title: Inventario viejo }
+                  machine: servidor
+                  written_at: '2026-12-11T15:30:00Z'
+                  encrypted: true
+                choices: []
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '413':
+          description: A reading limit (rule villa_too_large); nothing kept.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
   /v1/admin/engine/stop:
     post:
       tags: [admin]
@@ -1758,6 +2089,8 @@ paths:
                   type: boolean
                 engine:
                   type: boolean
+            example:
+              folder: /srv/villapps/backups
       responses:
         '200':
           description: The plan as it is now.
@@ -2531,8 +2864,9 @@ paths:
       description: |
         Added within v1. Only an engine running from
         the installed layout (`<root>/versions/<version>/bin`) updates itself (else `state: unmanaged`); without the
-        production public keys compiled in it never asks the channel (`state: no_keys`, fail closed). At most once per
-        UTC day it asks the channel with only its version and target, verifies the signed `release.json`
+        production public keys compiled in it never asks the channel (`state: no_keys`, fail closed). By itself at
+        most once per UTC day, and also when its owner asks (`checkAdminUpdate`), it asks the channel with only its
+        version and target, verifies the signed `release.json`
         (`schemas/release.schema.json`) and, when the version is newer, allowed from this one (`min_from`), has not
         failed here and fits on disk with the pre-install backups, downloads and checks the package and says
         `available`; it installs nothing without `installAdminUpdate`. The same object is `AdminStatus.update`.
@@ -2553,6 +2887,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/schemas/AdminUpdate'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/admin/update/check:
+    post:
+      tags: [admin]
+      operationId: checkAdminUpdate
+      summary: Ask the channel now whether there is a new version
+      description: |
+        Added within v1. The owner, or the AI they connected, asks the engine to check now instead of waiting for
+        its own daily check: the same round as `getAdminUpdate` describes (channel, download, verification, deliveries
+        folder), without the once-a-day step, and it counts as today's check. It takes no body. The check runs after
+        the answer, which already says `state: checking`; follow it with `getAdminUpdate` until the state leaves
+        `checking` and `downloading`. While a check, a download or an install is running, or the engine is about to
+        restart, no other one starts: the answer is `202` with the state of that moment, and a state other than
+        `checking` or `downloading` means no check started. Less than 60 seconds after the last asked check that reached
+        the channel it answers `409 conflict`, rule `update_check_too_soon`, and nothing reaches the channel; an
+        attempt that did not reach the channel does not count. An engine that does not update itself answers
+        `409 conflict`, rule `update_unmanaged` (as `installAdminUpdate`), and one without the production public
+        keys, rule `update_no_keys`. It installs nothing: that stays with `installAdminUpdate`.
+      x-villapps-audience: [person-trusted, ai, test]
+      x-villapps-authority: [owner, admin_device, ai]
+      x-villapps-capability: update
+      x-villapps-ai:
+        path: do
+      security:
+        - networkSession: []
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '202':
+          description: The check started, or the engine was busy and none did; the state of this moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AdminUpdate'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
         '401':
           $ref: './openapi.yaml#/components/responses/Unauthenticated'
         '403':
@@ -2749,6 +3125,14 @@ parameters:
     description: System id (the app id in the photo's app/app.json, also `manifest.json` `system`).
     schema:
       $ref: './schemas/common.schema.json#/$defs/systemId'
+  Copy:
+    name: copy
+    in: path
+    required: true
+    description: Added within v1. A saved copy's file name, as `listAdminCopies` gives it (`AdminCopy.copy`); never a path.
+    schema:
+      type: string
+      maxLength: 128
 schemas:
   AiDoorState:
     type: object
@@ -3000,6 +3384,125 @@ schemas:
         type: integer
         minimum: 0
         description: Live network sessions.
+      can_remove:
+        type: boolean
+        description: Added within v1. Whether the owner of this server can remove it from "My servers" now (`removeAdminApp`) - false while it waits for approval, while it is being removed and for an instance whose license names another account as the owner of its business. Absent on an engine that does not remove apps from afar yet.
+      removing:
+        type: boolean
+        description: Added within v1. It is being removed (`removeAdminApp` goes on). Absent on an engine that does not remove apps from afar yet.
+  AdminAppRemoval:
+    type: object
+    required: [id, state]
+    description: Added within v1. What removing an app of this server loses (`state` ready), or how its removal goes.
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      state:
+        enum: [ready, removing, removed]
+        description: ready - it can be removed, and the other properties say what is lost; removing - it is being removed; removed - it was removed since this engine started.
+      loses:
+        $ref: './app-details.yaml#/schemas/RemovalCounts'
+      backups:
+        type: integer
+        minimum: 0
+        description: "Backups of the app today (before a change and daily); `keep: nothing` removes them, `keep: copy` keeps them. Only with `state: ready`."
+      system:
+        description: The system it is an instance of; null for an app from a folder. Only with `state` ready.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/systemId'
+          - type: 'null'
+      licensed:
+        type: boolean
+        description: The instance keeps a license. Removing the instance does not lose it - activating it again with a new code on another instance retires this activation. Only with `state` ready.
+      stopped:
+        type: boolean
+        description: The owner stopped it; it is removed without starting it. Only with `state` ready.
+      copies_folder:
+        type: string
+        description: "Full path, on the server, of the folder where `keep: copy` leaves the copy. Only with `state: ready`."
+      copy_encrypted:
+        type: boolean
+        description: "Whether `keep: copy` would encrypt the copy (the engine keeps a backup passphrase). Only with `state: ready`."
+      copy:
+        $ref: '#/schemas/AdminRemovalCopy'
+      failed:
+        type: object
+        required: [rule, message]
+        description: With `state` ready, after a `removeAdminApp` that answered `202` and removed nothing - why. Gone at the next attempt or when the engine restarts.
+        properties:
+          rule:
+            type: string
+          message:
+            type: string
+  AdminRemovalCopy:
+    type: object
+    required: [path, encrypted]
+    description: "Added within v1. The copy `keep: copy` left on the server."
+    properties:
+      path:
+        type: string
+        description: Full path of the .villa on the server.
+      encrypted:
+        type: boolean
+        description: Encrypted with the backup passphrase kept in the engine.
+  AdminAppRemoved:
+    type: object
+    required: [id, state]
+    description: Added within v1. The answer of `removeAdminApp`.
+    properties:
+      id:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      state:
+        enum: [removed, removing]
+      copy:
+        $ref: '#/schemas/AdminRemovalCopy'
+  AdminCopies:
+    type: object
+    required: [folder, copies]
+    description: Added within v1. The answer of `listAdminCopies`.
+    properties:
+      folder:
+        type: string
+        description: Full path, on the server, of the folder of the saved copies (whether it exists or not).
+      copies:
+        type: array
+        description: Newest first; empty when the folder does not exist.
+        items:
+          $ref: '#/schemas/AdminCopy'
+  AdminCopy:
+    type: object
+    required: [copy, app, at, size, encrypted, app_exists]
+    description: Added within v1. A copy saved on the server when an app was removed.
+    properties:
+      copy:
+        type: string
+        description: Its file name, `<app>-<YYYYMMDD-HHMMSS>Z.villa` or `<app>-<YYYYMMDD-HHMMSS>Z-<n>.villa`, for `openAdminCopy`.
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      at:
+        type: string
+        format: date-time
+        description: When it was saved (UTC), from its name.
+      size:
+        type: integer
+        minimum: 0
+        description: Bytes.
+      encrypted:
+        type: boolean
+        description: Encrypted (it begins with the VILLACIF envelope).
+      app_exists:
+        type: boolean
+        description: An app or instance with the id `app` is on this server today.
+  OpenAdminCopy:
+    type: object
+    required: [app]
+    additionalProperties: false
+    description: Added within v1. The body of `openAdminCopy`.
+    properties:
+      app:
+        type: string
+        pattern: '^[a-z][a-z0-9_]{0,39}$'
+        description: The id the new app takes when the person confirms it (`instance_id_invalid` if it is not an app id).
   AdminStatus:
     type: object
     required: [engine, mode, halted, stopped, account, apps]

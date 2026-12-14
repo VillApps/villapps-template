@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useT } from '../i18n/I18n'
 import { parseOrder } from './data'
 import { compareCells } from './grouped'
@@ -39,11 +40,18 @@ function TableBody({ table, columns, piece, format }: { table: TableDeclaration;
   const t = useT()
   const types = new Map(piece.data?.columns.map((c) => [c.name, c.type]))
   const order = parseOrder(table.order)
-  const shaped = shapeOrProblem(() => {
-    const limit = checkedOption('limit', table.limit, 1, TABLE_MAX) ?? TABLE_LIMIT
-    const sorted = order ? [...piece.records].sort((a, b) => order.dir * compareCells(a[order.column], b[order.column], format.compare)) : piece.records
-    return sorted.slice(0, limit).map((row) => ({ row, marks: rowMarks(table.highlight, row) }))
-  })
+  // Sort and mark all the rows only when they or the declaration change, not on every repaint.
+  const { records } = piece
+  const shaped = useMemo(
+    () =>
+      shapeOrProblem(() => {
+        const order = parseOrder(table.order)
+        const limit = checkedOption('limit', table.limit, 1, TABLE_MAX) ?? TABLE_LIMIT
+        const sorted = order ? [...records].sort((a, b) => order.dir * compareCells(a[order.column], b[order.column], format.compare)) : records
+        return sorted.slice(0, limit).map((row) => ({ row, marks: rowMarks(table.highlight, row) }))
+      }),
+    [table, records, format],
+  )
   if ('problem' in shaped) return <ShapeProblem problem={shaped.problem} />
   const shown = shaped.data
   return (

@@ -19,13 +19,12 @@ caminos: el conector de la IA, una llamada directa a la API local del motor, la 
   que la conceda.
 - **Negar gana** sobre lo concedido arriba (la app, la pantalla).
 - **Desde dónde y cuándo entra un grupo también es de la persona.** La regla de acceso de un grupo (desde dónde,
-  horario) solo se pone en la pantalla del motor; la IA no tiene operación para ello (`people.md`, «La regla de
-  acceso de un grupo»).
+  horario) solo se pone en la pantalla del motor; la IA no tiene operación para ello (`people-access.md`).
 - **Exportar va aparte.** `action:app.tasks.export` (archivos, imprimir y PDF) no viene con conceder la app ni la
   pantalla: la persona lo concede a cada grupo, por sí solo. La IA nunca exporta, se le conceda lo que se le conceda
   (`export.md`).
 - **Una carga y una fuente también son átomos**: `load:app.price_list` (y, sobre su pantalla destino, lo que escribe:
-  `load.md`) y `source:app.accounting` (que pide cada una de sus consultas, además de la consulta: `source.md`).
+  `load-run.md`) y `source:app.accounting` (que pide cada una de sus consultas, además de la consulta: `source.md`).
 
 ## En una vista
 

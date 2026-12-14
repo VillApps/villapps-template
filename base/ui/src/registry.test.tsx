@@ -145,6 +145,22 @@ describe('own field types · their Editor and Cell', () => {
     expect(await screen.findByText('stars cell: 3')).toBeInTheDocument()
   })
 
+  it('an own Editor and Cell are app code: inside data-own-view; those of the base are not', async () => {
+    const fake = engineWithOwnTypes()
+    mount(
+      <>
+        <FieldEditor field={field('app.stars')} value={2} onChange={() => {}} inputId="x" />
+        <FieldCell field={field('app.stars')} value={3 as never} record={{ id: 1 } as never} />
+        <FieldCell field={field('app.plain')} value={'red' as never} record={{ id: 1 } as never} />
+      </>,
+      fake,
+    )
+    expect((await screen.findByRole('button', { name: 'stars editor: 2' })).closest('[data-own-view]')).not.toBeNull()
+    expect((await screen.findByText('stars cell: 3')).closest('[data-own-view]')).not.toBeNull()
+    // `app.plain` has no code of its own: its cell is the base `text` one.
+    expect((await screen.findByText('red')).closest('[data-own-view]')).toBeNull()
+  })
+
   it('without its own Cell the cell falls back to that of the base type; without its own Editor, the editor', async () => {
     const fake = engineWithOwnTypes()
     mount(

@@ -126,6 +126,7 @@
   "activity.via.companion": "Phone",
   "activity.via.companion_page": "App page on a phone",
   "activity.via.entry": "Internet entry",
+  "activity.via.ai_window": "AI window",
   "activity.action.create": "Created",
   "activity.action.update": "Edited",
   "activity.action.delete": "Deleted",

@@ -125,6 +125,7 @@
   "activity.via.companion": "الهاتف",
   "activity.via.companion_page": "صفحة التطبيق على الهاتف",
   "activity.via.entry": "مدخل من الإنترنت",
+  "activity.via.ai_window": "نافذة الذكاء الاصطناعي",
   "activity.action.create": "إنشاء",
   "activity.action.update": "تعديل",
   "activity.action.delete": "حذف",

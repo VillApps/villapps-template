@@ -30,4 +30,4 @@ construye para eso una segunda salida, `dist/embed/` (`embed.js` y `embed.css`),
 - Una página publicada antes no la trae: después de actualizar la base (`update-the-base.md`), publica otra vez.
 - Si esa segunda construcción falla, el comando lo dice con el motivo y publica lo demás; en el celular esas piezas no
   se abren hasta corregirlo y publicar otra vez.
-- Cómo se escribe una pantalla que sirva en el celular: `own-view.md`.
+- Cómo se escribe una pantalla que sirva en el celular: `own-view-phone.md`.

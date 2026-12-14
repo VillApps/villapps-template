@@ -5,7 +5,8 @@ Linux, and the Chromium-based WebView2 on Windows. The same code can therefore l
 each computer; anything that looks wrong on one of them is a fault of that screen, to be fixed in its own files.
 
 The template's tests run in jsdom (a simulated page, not a real web view). They do not catch layout, CSS rendering,
-scrolling, fonts, native controls or any difference between these web views: look at the app to check that.
+scrolling, fonts, native controls or any difference between these web views: you test that yourself in your own window (the engine's `window` tool; see the topic `villapps/check-your-work`), which
+uses the web view of this computer's system: it does not cover the other two or a real phone.
 
 ## How to write views that work everywhere
 
@@ -24,5 +25,5 @@ scrolling, fonts, native controls or any difference between these web views: loo
 
 ## Checking
 
-Use `npm run dev` and look at the screen. If the person reports something that looks different on another computer,
+Use `npm run dev` and test the screen in your window. If the person reports something that looks different on another computer,
 ask what system it is, fix the view's own files and keep the fix inside `app/`.

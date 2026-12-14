@@ -88,7 +88,7 @@ did.
 { "action": "undo", "call": "6f1d2c3b-8a4e-4f7a-9b1c-0d2e3f4a5b6c", "confirm": "<the code of the plan>" }
 ```
 
-Asks to undo **one whole call** (up to 100 records; never a load, `load.md`), only when the person asks for it, in two calls: first the plan, then
+Asks to undo **one whole call** (up to 100 records; never a load, `load-run.md`), only when the person asks for it, in two calls: first the plan, then
 its code. **The owner confirms** on the engine's undo screen; until then nothing changes. Everything comes back, files
 included, or nothing does, with the reason: changed later, record gone, id taken, referenced, no longer valid, files
 already swept, already undone, not allowed, or an option was renamed. The person can undo without you, from the Activity

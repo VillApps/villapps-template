@@ -7,15 +7,9 @@ ella) lo explica la guía del motor, que viaja dentro del motor y no en esta car
 ## Cómo pedirla
 
 Llama a la herramienta `guide`. Sin `app` (y sin `--app` en el puente) da solo los temas de operar VillApps; con la
-app, da los de esta guía y esos mismos. Los temas de operar VillApps tienen el prefijo `villapps/`:
-
-- `villapps/account`: la cuenta y sus contactos.
-- `villapps/servers`: los servidores ligados y «Administrar».
-- `villapps/villa-files`: abrir un archivo `.villa`.
-- `villapps/backups`: los respaldos.
-- `villapps/permissions`: los permisos de la IA y de las personas.
-- `villapps/screens`: `state`, `screens` (ver y llevar a la persona), `run`, `approvals` y `operate`.
-- `villapps/owner-only`: lo que solo hace la persona dueña (dinero, secretos, borrados que no se deshacen).
+app, da los de esta guía y esos mismos. Los temas de operar VillApps tienen el prefijo `villapps/`. Viajan con el motor
+y cambian con él, por eso esta página no los enumera: `guide` sin argumentos da el mapa, cada tema con la petición que
+contesta; con `query` busca esas palabras en la guía; con `topic` lee una página.
 
 ## Cuándo
 

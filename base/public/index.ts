@@ -6,7 +6,8 @@ export { useI18n, useT } from '../ui/src/i18n/I18n'
 export type { Translate } from '../ui/src/i18n/I18n'
 
 // The engine: typed client, state read and change notification.
-export { useEngine, useChangeVersion } from '../ui/src/engine/EngineContext'
+// `useEngine` gives everything together, counters included, as always; the base reads separately what does not change with every write.
+export { useEngineState as useEngine, useChangeVersion } from '../ui/src/engine/EngineContext'
 export type { EngineState } from '../ui/src/engine/EngineContext'
 
 // What a custom screen reads: queries (`query` atoms) that keep themselves up to date.

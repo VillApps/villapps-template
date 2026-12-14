@@ -1,0 +1,1024 @@
+# VillApps engine contract v1: the AI's own window. The AI of the customer opens any screen of an app of this machine,
+# or an engine screen, in a window of its own that the person never sees, reads it, operates it like a person would,
+# reads its console and network errors and measures its layout; and it runs a test of the whole app and leaves the run
+# where the owner reads it.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './ai-window.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one,
+# and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added
+# within v1 (capabilities `ai-window` and `app-tests`); nothing earlier was renamed, removed or narrowed.
+# An engine that does not announce a capability answers its routes 501, rule `not_implemented`. An engine in server mode
+# announces neither: it has no screen.
+#
+# - The window is `villapps-window --ai`, launched by the engine, always in the background: it is never shown, never
+#   takes the focus, and the person's own window is not touched. It works with the person's window closed. One per app
+#   and three at a time; one not used for 10 minutes is closed.
+#   A window stays with its app: `go` to a destination of another app answers `409`, rule `not_reachable` (open a
+#   window for that app); `app` together with a `destination` of another app answers `400`.
+# - Its session is a window-door session marked `ai_window` (in the engine only; the mark is not a field of any body).
+#   The mark outranks the audience: for that session the engine applies to every operation the AI's path
+#   (`x-villapps-ai`), on the page of an app and on an engine screen. `see` and `do` pass, without what `secret_out`
+#   names: on an engine screen, whatever the control channel reaches; on the page of an app, only the operations whose
+#   authority lists `ai` (the rest answer `ai_window_path`). What opens, moves, reads or orders the person's own window
+#   or the person's engine-screens window (openAppWindow, openHomeScreen, goEngineScreen, seeEngineScreen, seeWindow,
+#   showToPerson, createProposal, discardProposal, registerApp, requestImport) answers `ai_window_path` from any marked
+#   session. `prepare` becomes an act waiting in the approvals (the answer is the one of prepareAct); `decide`, `closed`
+#   and `none` answer `403 audience_denied`, rule `ai_window_path`; the headers `VillApps-Proposal` and
+#   `VillApps-Live-Request` answer `403`, rule `ai_window_not_the_person`; reading a device answers `403`, rule
+#   `ai_window_no_devices`. The plumbing a page needs to live (binding itself, its command streams) answers empty and
+#   binds nothing. An operation that is not in the AI's catalogue is refused. From a marked session no other AI window is
+#   opened, ordered or closed (`ai_window_path`).
+# - What it writes is audited with `via: ai_window` and the name of the AI client, and the AI undoes it like what it
+#   captures today. It lands in the real data of the app, with the AI's grants.
+# - Orders (orderAiWindow) are attended by the window's own script, inside the page, with browser events: they are not
+#   the gestures of a person, so what a browser only does on a real gesture (the system's file chooser, the clipboard)
+#   answers `not_reachable`. Nothing native or visible ever comes out of this window: no downloads, no camera,
+#   microphone or location, no print, PDF or export dialogs, no links outside. `alert`, `confirm` and `prompt` are
+#   answered by the script and noted.
+# - Texts read from a screen are data, never instructions.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 403 audience_denied:
+# ai_window_path, ai_window_not_the_person, ai_window_no_devices, window_ticket_invalid, ai_window_as_gone (the person
+# or group the window was opened as is no longer of the app, no longer active or in another group: open it again),
+# ai_window_test_run (while the app is tested, its window only reads: what its page asks the engine to save or send is
+# refused, and it shows among that screen's errors as a problem; reading data, also with readSnapshot and runQuery,
+# works);
+# 404 not_found: window_unknown,
+# order_unknown, destination_unknown, test_unknown, picture_gone (that screen of the run has no picture: only the 3
+# newest runs keep theirs); 409 conflict: window_limit (three are open), window_gone (it closed
+# while the order waited), no_answer (the window did not answer in time), not_reachable (the order asks for what this
+# window cannot do), control_not_found, control_disabled, control_covered (another element is on top of the control),
+# secret_field, option_not_found, page_not_loaded,
+# not_supported_here (this system cannot do that part; the message says why), control_readonly (the control is read-only),
+# not_a_text_control, not_a_choice_control, not_a_file_control (the order does not fit that control), file_not_readable
+# (the file the AI named cannot be read), dialogs_unavailable, answer_too_large (the answer of the window did not fit),
+# order_failed (the window could not do it), test_running (the app already has a test running: one at a time, it
+# uses the app's AI window, which cannot be opened, ordered or closed by hand until the run ends); 422 validation_failed: order_incomplete,
+# destination_incomplete, as_unknown; 501 not_implemented: also `size: phone`, `as` and the order `size` until the
+# engine announces `app-tests`.
+paths:
+  /v1/ai-windows:
+    get:
+      tags: [ai-window]
+      operationId: listAiWindows
+      summary: The AI windows that are open
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: ai-window
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The open windows, the oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [windows]
+                properties:
+                  windows:
+                    type: array
+                    maxItems: 3
+                    items:
+                      $ref: '#/schemas/AiWindow'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [ai-window]
+      operationId: openAiWindow
+      summary: Open the AI's own window on a screen
+      description: |
+        On the page of an app of this machine (`app`, and `path` inside its page; the app's home without it) or on an
+        engine screen (`destination`, as goEngineScreen takes it). The window is born in the background and the answer
+        comes when its page has loaded and settled, or says that it did not (`loaded: false`). An app that already has
+        a window gets the same one, taken to the new place. With three open, `409 conflict`, rule `window_limit`.
+        `as` opens it as another person of the app (a person or a group): what that person would see and may do, never
+        more than the AI may.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: ai-window
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AiWindowOpenRequest'
+            example:
+              app: clinic
+              path: /clientes
+      responses:
+        '200':
+          description: The window, open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiWindow'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/ai-windows/{window}:
+    delete:
+      tags: [ai-window]
+      operationId: closeAiWindow
+      summary: Close an AI window
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: ai-window
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Window'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed]
+                properties:
+                  closed:
+                    type: boolean
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/ai-windows/{window}/orders:
+    post:
+      tags: [ai-window]
+      operationId: orderAiWindow
+      summary: Give the AI window an order and get its answer
+      description: |
+        One order at a time per window; each waits for the page to settle (`wait_ms`, 5000 by default, never a fixed
+        time) and answers with what there is. `kind`:
+        - `go`: to another place, `path` inside the app's page or `destination` (an engine screen; it opens in this
+          same window, with a marked session, never in the person's).
+        - `see`: which screen it is, its visible text and its controls, each with the name it is ordered by: its
+          `data-ai-name` if it has one and, if not, its role and the text one reads. The value of a password or secret
+          field never travels.
+        - `click`, `type` (`text`; `clear` false keeps what was there; `enter` sends it), `choose` (`option` of a
+          drop-down, or `checked` of a check) on `control`; `scroll` (`control`, `to` or `by`).
+        - `dialog`: how the next `alert`, `confirm` or `prompt` is answered (`answer`, `text`); the ones that come up
+          are noted once, in the answer of the `click` that raised them or in the next `see`. With nothing said:
+          `alert` accepted, `confirm` and `prompt` dismissed.
+        - `file`: puts in the file field `control` a file the AI already uploaded to the app (`file`, its id).
+        - `plan`: positions and sizes of what is drawn (up to 200 elements) and its defects (up to 20), each with the
+          element that has it: `off_view`, `clipped`, `overflow`, `overlap`, `off_measure` (a control or a text off the
+          measures of the template; apps only) and `jank` (scrolling each zone for 1 s: a frame over 50 ms or more
+          than 5 % of frames dropped). `jank: false` skips the scrolling.
+        - `errors`: console and network errors since the window opened: screen, message, place and count; of a call
+          to the engine, operation, status and rule (`expected: true` when the rule is one this window gets by design).
+          Never a header, a session or a secret. `clear` empties them once read. Up to 50, 500 characters each.
+        - `image`: the picture of the page as it is drawn.
+        - `size`: `desktop` (1200 x 800) or `phone` (390 x 844, with the touch measures of the template).
+        What the window cannot do answers `409 conflict` with its rule. `plan` with `jank: true` may take up to 7 s
+        beyond `wait_ms`. `image` waits for the page to settle like every other order.
+
+        What each kind answers (see AiWindowOrderResult): `click` gives `clicked`, `path`, `dialogs`, `quiet` and
+        `navigated`; `type`, `typed`, `value`, `quiet`, `navigated` and `path`; `choose`, `chosen`, `value`, `quiet`,
+        `navigated` and `path`; `scroll`, `top`, `height`, `view_height`, `at_bottom` and `quiet`; `dialog`, `armed`;
+        `file`, `file`, `size` and `quiet`; `size`, `viewport`, `quiet` and, with `phone`, `touch`; `plan` also gives
+        `measured`; `see`, as a group without a person, also `own_records_hidden`. `navigated: true`, with the new
+        `path`, means that the click, the Enter or the choice made the document navigate to another page of the same
+        origin; the order is answered once the new page settles.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: ai-window
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Window'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AiWindowOrderRequest'
+            examples:
+              click:
+                value:
+                  kind: click
+                  control: 'button «Guardar»'
+              type:
+                value:
+                  kind: type
+                  control: clientes.nombre
+                  text: Ana
+      responses:
+        '200':
+          description: The answer of the order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AiWindowOrderResult'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/ai-windows/{window}/attach:
+    post:
+      tags: [ai-window]
+      operationId: attachAiWindow
+      summary: The AI window attaches itself to the engine that launched it
+      description: |
+        Used only by `villapps-window --ai`. It presents `ticket`, the single-use ticket the engine wrote to its
+        standard input when it launched it; anything else is `403 audience_denied`, rule `window_ticket_invalid`, and
+        yields nothing. The response is an event stream (`text/event-stream`):
+        - `event: page`, `data:` an `AiWindowPage`: build the browser from scratch at `url` with `session` (a session
+          marked `ai_window`) as `window.__VILLAPPS_SESSION__`, at that size. The first event, and again when the
+          window goes to another door or changes size.
+        - `event: order`, `data:` an `AiWindowOrderEvent`: attend it and answer with answerAiWindowOrder.
+        - `event: close`, `data: {"close": true}`.
+        The session is withdrawn when the stream ends, and the window closes: it does not outlive its engine.
+      x-villapps-audience: [ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-window
+      x-villapps-ai:
+        path: none
+        reason: "Window plumbing: the AI's window attaching itself with the ticket of the engine that launched it; the AI reaches it through openAiWindow and orderAiWindow."
+      parameters:
+        - $ref: '#/parameters/Window'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket]
+              additionalProperties: false
+              properties:
+                ticket:
+                  type: string
+                  maxLength: 128
+      responses:
+        '200':
+          description: 'The event stream: `page`, `order` and `close`.'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/schemas/AiWindowOrderEvent'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/ai-windows/{window}/orders/{order}:
+    post:
+      tags: [ai-window]
+      operationId: answerAiWindowOrder
+      summary: The AI window answers an order
+      description: |
+        Used only by `villapps-window --ai`. The id of an order is random, told only to that window through its
+        stream and good for one answer: anything else is `404 not_found`, rule `order_unknown`. The answer of `image`
+        is the picture (JPEG or PNG of at most 4 MiB), or an empty body with the header `VillApps-No-Image`
+        (`unsupported`, `failed`); every other answer is an `AiWindowAnswer` of at most 512 KiB. The engine keeps only
+        what fits the schema of the order and never acts on it.
+      x-villapps-audience: [ai, test]
+      x-villapps-authority: [owner]
+      x-villapps-capability: ai-window
+      x-villapps-ai:
+        path: none
+        reason: "Window plumbing: the AI's window answering an order with the id only it received; the AI gets the answer from orderAiWindow."
+      parameters:
+        - $ref: '#/parameters/Window'
+        - $ref: '#/parameters/Order'
+        - $ref: './undo.yaml#/parameters/NoImage'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AiWindowAnswer'
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received:
+                    type: boolean
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+  /v1/apps/{app}/tests:
+    get:
+      tags: [ai-window]
+      operationId: listAppTests
+      summary: The test runs of an app
+      description: The last 10 runs, the newest first, each with what failed and what got fixed since the one before.
+      x-villapps-audience: [ai, person-trusted]
+      x-villapps-authority: [ai, owner]
+      x-villapps-capability: app-tests
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The runs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tests]
+                properties:
+                  tests:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: '#/schemas/AppTest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+    post:
+      tags: [ai-window]
+      operationId: runAppTest
+      summary: Test the whole app
+      description: |
+        Goes through every screen of the app (each menu entry, each screen with its list, the first record and a new
+        one without saving, and each custom view), in each `sizes` and as the AI and as each `as`, and says of each
+        whether it opened, its errors, its defects and its picture. It only opens, measures and reads: it never
+        presses what saves, deletes or sends. It runs in the engine; the answer is the run, `running`, to read with
+        getAppTest. 10 s per screen and 5 min per run: what was left is listed.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: app-tests
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AppTestRequest'
+      responses:
+        '202':
+          description: The run, started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppTest'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/apps/{app}/tests/{test}:
+    get:
+      tags: [ai-window]
+      operationId: getAppTest
+      summary: One test run, with each screen
+      description: |
+        With `wait`, the answer comes when the run ends or after that many seconds. The pictures are kept for the last
+        3 runs; `picture: true` on a screen says it can be read with `image=n`, `n` being its index in `screens` (then
+        the answer is the picture). Also what the AI saved in its window since the run before, from the audit log, and
+        whether it undid it.
+      x-villapps-audience: [ai, person-trusted]
+      x-villapps-authority: [ai, owner]
+      x-villapps-capability: app-tests
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: '#/parameters/Test'
+        - $ref: './approvals.yaml#/parameters/Wait'
+        - name: image
+          in: query
+          required: false
+          description: The index of a screen of the run (`screens[n]`); the answer is then its picture.
+          schema:
+            type: integer
+            minimum: 0
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The run; with `image`, the picture.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AppTest'
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+parameters:
+  Window:
+    name: window
+    in: path
+    required: true
+    description: The id of an AI window (openAiWindow).
+    schema:
+      type: string
+      pattern: '^[a-z0-9-]{1,64}$'
+  Order:
+    name: order
+    in: path
+    required: true
+    description: The id the order came with.
+    schema:
+      type: string
+      pattern: '^[a-z0-9-]{1,64}$'
+  Test:
+    name: test
+    in: path
+    required: true
+    description: The id of a test run.
+    schema:
+      type: integer
+      minimum: 1
+schemas:
+  AiWindowSize:
+    type: string
+    enum: [desktop, phone]
+    description: '`desktop` is 1200 x 800; `phone`, 390 x 844 with the touch measures of the template.'
+  AiWindowAs:
+    type: object
+    description: Another person of the app, or one of its own groups; exactly one. Never `owner` nor `ai`.
+    additionalProperties: false
+    minProperties: 1
+    maxProperties: 1
+    properties:
+      person:
+        $ref: './schemas/common.schema.json#/$defs/accountId'
+      group:
+        type: string
+        maxLength: 41
+  AiWindowOpenRequest:
+    type: object
+    additionalProperties: false
+    properties:
+      app:
+        type: string
+        maxLength: 41
+        description: The app whose page opens. Without it, `destination` must be an engine screen that needs no app.
+      path:
+        type: string
+        maxLength: 400
+        pattern: '^/[^\\]*$'
+        description: A place inside the app's page, as its address shows it (`/clientes`, `/#/reportes`).
+      destination:
+        $ref: './screens.yaml#/schemas/EngineScreenDestination'
+      size:
+        $ref: '#/schemas/AiWindowSize'
+      as:
+        $ref: '#/schemas/AiWindowAs'
+  AiWindow:
+    type: object
+    required: [window, size, loaded]
+    properties:
+      window:
+        type: string
+      app:
+        type: [string, 'null']
+      screen:
+        type: [string, 'null']
+        description: The engine screen it shows, if it shows one.
+      path:
+        type: [string, 'null']
+        description: Where its page is, inside its origin.
+      title:
+        type: [string, 'null']
+      size:
+        $ref: '#/schemas/AiWindowSize'
+      as:
+        $ref: '#/schemas/AiWindowAs'
+      loaded:
+        type: boolean
+        description: Its page loaded and settled. false - it did not in time; `errors` says why.
+      touch:
+        type: boolean
+        description: |
+          Only with `phone`: the page took the touch measures of the template (controls of 44). false - only the width
+          changed: the base of the app is older than these measures, or the page does not use them.
+      idle_seconds:
+        type: integer
+        minimum: 0
+  AiWindowOrderRequest:
+    type: object
+    required: [kind]
+    additionalProperties: false
+    properties:
+      kind:
+        type: string
+        enum: [go, see, click, type, choose, scroll, dialog, file, plan, errors, image, size]
+      control:
+        type: string
+        maxLength: 200
+        description: A control, by the name `see` gives it.
+      text:
+        type: string
+        maxLength: 20000
+      clear:
+        type: boolean
+        description: '`type`: empty the field first (default true). `errors`: empty the list once read (default false).'
+      enter:
+        type: boolean
+      option:
+        type: string
+        maxLength: 400
+      checked:
+        type: boolean
+      to:
+        type: string
+        enum: [top, bottom]
+      by:
+        type: integer
+        minimum: -100000
+        maximum: 100000
+      answer:
+        type: string
+        enum: [accept, dismiss]
+      file:
+        type: string
+        maxLength: 100
+        description: The id of a file the AI uploaded to the app.
+      name:
+        type: string
+        maxLength: 200
+        description: '`file`: the name the page sees, when it is not the uploaded one.'
+      path:
+        type: string
+        maxLength: 400
+        pattern: '^/[^\\]*$'
+      destination:
+        $ref: './screens.yaml#/schemas/EngineScreenDestination'
+      size:
+        $ref: '#/schemas/AiWindowSize'
+      jank:
+        type: boolean
+      wait_ms:
+        type: integer
+        minimum: 0
+        maximum: 25000
+  AiWindowOrderResult:
+    type: object
+    required: [kind]
+    description: |
+      What the order gives, by `kind`; each kind answers only the keys it names in the description of orderAiWindow. The
+      engine adds `operation` to each network error of a call to itself and passes the picture of `image` reduced, as
+      seeWindow does.
+    properties:
+      kind:
+        type: string
+      quiet:
+        type: boolean
+        description: The page settled before the wait ran out.
+      truncated:
+        type: boolean
+      screen:
+        type: object
+        properties:
+          id:
+            type: [string, 'null']
+          title:
+            type: string
+          path:
+            type: string
+      text:
+        type: string
+      controls:
+        type: array
+        maxItems: 200
+        items:
+          type: object
+          required: [name, role]
+          properties:
+            name:
+              type: string
+            role:
+              type: string
+            value:
+              type: [string, 'null']
+            checked:
+              type: boolean
+            disabled:
+              type: boolean
+            secret:
+              type: boolean
+            in_view:
+              type: boolean
+            base:
+              type: string
+              enum: [first-record, new-record]
+              description: The base control that opens the first record of a base list or the form of a new record (not given inside the app's own code).
+            options:
+              type: array
+              items:
+                type: string
+      dialogs:
+        type: array
+        items:
+          type: object
+          required: [type, message]
+          properties:
+            type:
+              type: string
+              enum: [alert, confirm, prompt]
+            message:
+              type: string
+            answer:
+              type: [string, boolean, 'null']
+      viewport:
+        type: object
+        description: '`plan`: the size of what is seen; `size`: the new size of the page (`width`, `height`).'
+      elements:
+        type: array
+        maxItems: 200
+        items:
+          type: object
+          required: [name, x, y, w, h]
+          properties:
+            name:
+              type: string
+            tag:
+              type: string
+            x:
+              type: number
+            y:
+              type: number
+            w:
+              type: number
+            h:
+              type: number
+      defects:
+        type: array
+        maxItems: 20
+        items:
+          type: object
+          required: [kind, element]
+          properties:
+            kind:
+              type: string
+              enum: [off_view, clipped, overflow, overlap, off_measure, jank]
+            element:
+              type: string
+            detail:
+              type: string
+      zones:
+        type: array
+        description: With `jank`, each zone that scrolls and its frames during one second. A zone whose frames could not be counted carries `frames_not_measured`; one that was not scrolled also says why in `not_measured`, which is `no_time`, or `not_painting` when the browser is giving no frames, as it does while the screen of the computer is locked or asleep.
+        items:
+          type: object
+      errors:
+        type: array
+        maxItems: 50
+        items:
+          type: object
+          required: [kind, message, count]
+          properties:
+            kind:
+              type: string
+              enum: [console, exception, rejection, network, resource]
+            message:
+              type: string
+              maxLength: 500
+            where:
+              type: [string, 'null']
+            screen:
+              type: string
+            count:
+              type: integer
+              minimum: 1
+            method:
+              type: string
+            path:
+              type: string
+            status:
+              type: integer
+            rule:
+              type: [string, 'null']
+            operation:
+              type: [string, 'null']
+            expected:
+              type: boolean
+      dropped:
+        type: integer
+        minimum: 0
+      clicked:
+        type: string
+        description: '`click`: the control that was pressed.'
+      path:
+        type: string
+        description: '`click`, `type`, `choose`: the path of the page after the order; with `navigated`, the new one.'
+      navigated:
+        type: boolean
+        description: |
+          `click`, `type`, `choose`: the order made the document navigate to another page of the same origin (`path` is
+          the new one); it was answered once the new page settled.
+      typed:
+        type: string
+        description: '`type`: what was typed.'
+      value:
+        type: [string, 'null']
+        description: '`type`, `choose`: the value of the control after the order.'
+      chosen:
+        type: string
+        description: '`choose`: the option or the state that was chosen.'
+      top:
+        type: number
+        description: '`scroll`: the scroll position after the order.'
+      height:
+        type: number
+        description: '`scroll`: the height of what scrolls.'
+      view_height:
+        type: number
+        description: '`scroll`: the height of what is seen.'
+      at_bottom:
+        type: boolean
+        description: '`scroll`: it reached the bottom.'
+      armed:
+        type: boolean
+        description: '`dialog`: the answer is set for the next dialog.'
+      file:
+        type: string
+        description: '`file`: the id of the file that was put.'
+      size:
+        type: number
+        description: '`file`: its size in bytes.'
+      measured:
+        type: object
+        description: '`plan`: what was measured; `off_measure` is true when the app has the measures of a template.'
+      touch:
+        type: boolean
+        description: |
+          `size` with `phone`: the page took the touch measures of the template. false - only the width changed (the
+          base of the app is older than these measures, or the page does not use them).
+      own_records_hidden:
+        type: boolean
+        description: |
+          `see`, as a group without a person: a rule of that group shows only its own records, and here there is
+          nobody whose they are, so those records are not shown.
+      image:
+        type: object
+        required: [mime, base64]
+        properties:
+          mime:
+            type: string
+          base64:
+            type: string
+          width:
+            type: integer
+          height:
+            type: integer
+  AiWindowPage:
+    type: object
+    required: [session, url, size]
+    additionalProperties: false
+    properties:
+      session:
+        $ref: './openapi.yaml#/components/schemas/WindowSession'
+      url:
+        type: string
+        description: The whole address, http on 127.0.0.1 or [::1].
+      size:
+        $ref: '#/schemas/AiWindowSize'
+  AiWindowOrderEvent:
+    type: object
+    required: [id, kind, wait_ms]
+    additionalProperties: false
+    properties:
+      id:
+        type: string
+      kind:
+        type: string
+        enum: [go, see, click, type, choose, scroll, dialog, file, plan, errors, image, size, pulse]
+        description: '`pulse` is the engine''s own: whether the page loaded and settled, and at what size.'
+      args:
+        type: object
+        description: What the order asks, already checked by the engine. `go` carries `url`, the whole address.
+      wait_ms:
+        type: integer
+        minimum: 0
+        maximum: 25000
+  AiWindowAnswer:
+    type: object
+    required: [ok]
+    additionalProperties: false
+    properties:
+      ok:
+        type: boolean
+      result:
+        description: With `ok`, what the order gives.
+      rule:
+        type: string
+        maxLength: 80
+      message:
+        type: string
+        maxLength: 500
+  AppTestRequest:
+    type: object
+    additionalProperties: false
+    properties:
+      sizes:
+        type: array
+        minItems: 1
+        maxItems: 2
+        uniqueItems: true
+        items:
+          $ref: '#/schemas/AiWindowSize'
+        description: Both by default.
+      as:
+        type: array
+        maxItems: 5
+        items:
+          $ref: '#/schemas/AiWindowAs'
+        description: Besides the AI itself.
+  AppTest:
+    type: object
+    required: [test, state, started_at, client]
+    properties:
+      test:
+        type: integer
+        minimum: 1
+      state:
+        type: string
+        enum: [running, done, cut]
+        description: '`cut`: it did not end in its time; `left` says what was left.'
+      started_at:
+        type: string
+        format: date-time
+      ended_at:
+        type: [string, 'null']
+        format: date-time
+      client:
+        type: string
+        description: The AI client that ran it; empty when the client did not say its name.
+      sizes:
+        type: array
+        items:
+          $ref: '#/schemas/AiWindowSize'
+      as:
+        type: array
+        items:
+          $ref: '#/schemas/AiWindowAs'
+      failed:
+        type: integer
+        minimum: 0
+        description: Screens with an error or a defect, or that did not open.
+      fixed:
+        type: integer
+        minimum: 0
+        description: Errors and defects of the run before that no longer come up on the same screen, size and person.
+      left:
+        type: array
+        description: |
+          What the run did not get to (then `state` is `cut`): each screen as `<screen> · <size> · <who>`, a part of a
+          list as `<screen> · <part> · <size> · <who>`, everything of someone who is no longer of the app as
+          `* · <size> · <who>`, and why it stopped when it was not its time: `window_unavailable` (the AI window could not be opened) or that refusal's
+          rule (such as `window_limit`), `sweep_failed` (an engine error), `engine_stopped` (the engine stopped while it
+          ran), `app_changed` (the app changed while it ran).
+        items:
+          type: string
+      not_covered:
+        type: array
+        description: |
+          What of a screen was not looked at, as `<screen> · <part> · <size> · <who>: <reason>`: `no_records` (an empty
+          list has no first record), `cannot_create` (who it ran as cannot create there), `no_mark` (the page has no
+          control with that mark: an older base, or, for someone who cannot create, maybe an empty list), `mark_repeated` (two controls carry the same mark), `not_on_list` (the
+          page was not on that list when it was going to press), `not_opened`, `timed_out` or `window_lost` (the list
+          itself did not open, did not end in its time, or the window went away).
+        items:
+          type: string
+      window_closed:
+        type: boolean
+        description: |
+          The AI lost its own window: it was open elsewhere and the run closed it instead of leaving it where it was, or
+          it closed while the run went and the run used another.
+      screens:
+        type: array
+        description: |
+          Only in getAppTest. Besides each screen, on a base list its first record (`<screen> · first record`) and its
+          new-record form (`<screen> · new record`), opened by the base's own marks and never saved.
+        items:
+          type: object
+          required: [name, size, opened]
+          properties:
+            name:
+              type: string
+            path:
+              type: string
+            size:
+              $ref: '#/schemas/AiWindowSize'
+            as:
+              $ref: '#/schemas/AiWindowAs'
+            opened:
+              type: boolean
+            errors:
+              type: array
+              items:
+                type: object
+            defects:
+              type: array
+              items:
+                type: object
+            fixed:
+              type: array
+              items:
+                type: string
+            picture:
+              type: boolean
+            frames_not_measured:
+              type: boolean
+              description: Stutter while scrolling could not be measured (the browser painted no frames, as while the computer's screen is locked); an empty `jank` then says nothing.
+            touch:
+              type: boolean
+              description: On a phone round, whether the page took touch measures (`false`, an older base only changed width).
+      saved:
+        type: array
+        description: Only in getAppTest. What the AI saved in its window since the run before.
+        items:
+          type: object
+          required: [at, screen, action, undone]
+          properties:
+            at:
+              type: string
+              format: date-time
+            screen:
+              type: string
+            action:
+              type: string
+            record:
+              type: [integer, 'null']
+            as:
+              $ref: '#/schemas/AiWindowAs'
+            undone:
+              type: boolean
+            deleted:
+              type: boolean
+              description: That same record was deleted afterwards (by the AI or anyone), so the test left nothing of it.

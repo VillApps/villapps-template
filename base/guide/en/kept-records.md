@@ -52,37 +52,7 @@ engine screen opened from the one of their app; you cannot read it for them.
 **The terms are the person's.** The engine carries no rule of any country or trade: what freezes a record and how long
 it is kept come from what the person tells you. Ask them; do not assume a term or a law.
 
-## 2. A screen to correct
-
-A frozen record is corrected by adding another record that points at it. It is an ordinary capture screen with a
-`relation` to the first:
-
-```json file=app/screens/case_note_corrections/screen.json
-{
-  "$schema": "../../../base/schemas/screen.schema.json",
-  "kind": "screen",
-  "id": "app.case_note_corrections",
-  "title": { "en": "Corrections", "es": "Correcciones" },
-  "table": "case_note_corrections",
-  "allows": ["create"],
-  "fields": [
-    { "name": "note", "label": { "en": "Note it corrects", "es": "Nota que corrige" }, "type": "relation", "required": true, "relation": { "screen": "app.case_notes", "display": ["subject"] } },
-    { "name": "body", "label": { "en": "Correction", "es": "Corrección" }, "type": "text", "required": true, "max": 4000 }
-  ],
-  "list": { "columns": ["body", "created_at"] },
-  "keeping": { "delete": "retire" }
-}
-```
-
-With it in place, a frozen note lists its corrections next to it and offers “Add correction” to whoever may create
-there. There is nothing else to write: any capture screen with a `relation` to the note shows up that way, with the
-columns of its `list`. The AI adds one with its `capture` tool like any record, and answers a `record_frozen` refusal
-that way, never by insisting. A record that a frozen or retired one points at is not deleted either (rule
-`record_kept_reference`).
-
-Both screens need their grants and menu entries like any other (`permissions.md`, `capture-screen.md`).
-
-## 3. It only tightens
+## 2. It only tightens
 
 While the screen holds frozen or retired records:
 
@@ -100,7 +70,7 @@ new records that reach it, which are still edited and deleted. Do not tell them 
 With no frozen or retired records everything is edited freely: agree on the terms with the person before the first one.
 Something of `log` may be removed then too, and the log tells the owner.
 
-## 4. What is promised, and what is not
+## 3. What is promised, and what is not
 
 Tell the person both, in plain words:
 
@@ -118,23 +88,7 @@ Tell the person both, in plain words:
 
 Entries of reads and prints are read only by whoever has full rights; the AI never reads them, through any door.
 
-## 5. In an own view
+## More
 
-From `@villapps/base`:
-
-- `getRecord` and the writes answer with the record and, only when it is frozen, `keeping` (`frozen_at`,
-  `retain_until`) next to it. `<FrozenNotice entry keeping />` says why it is locked and
-  `<Corrections entry recordId />` lists its corrections and lets add one (`entry` is the atom of its screen).
-- `keepingRule(error)` gives the rule of a refusal (`record_frozen`, `record_retired`, `record_kept_reference`,
-  `read_log_unavailable`) or `null`.
-- `usePrintRecords()` gives `print(screen, ids)` (1 to 500 records), `sheet`, which the view renders anywhere, `busy`,
-  `error` and `notice`: it asks the engine for what to print, the engine notes it, and what prints is what it answered.
-  Print a screen with `log: ["print"]` only that way. Show what did not come out with `<EngineErrorNotice error />`, and
-  `notice` (the person closed the dialog) as a notice. The AI cannot print.
-- In the window of the app, the window opens the print, and besides viewing it asks for `action:<screen>.export`
-  (`export.md`): without that permission `print` says so and neither asks for nor notes anything. Do not call
-  `window.print()`, which does not print there. In a browser (`npm run dev` outside VillApps) it is used, and viewing is enough.
-- Exporting counts as reading: on a screen with `log: ["read"]` each record of the file leaves its entry.
-- The sheet waits up to 10 s for its cells to finish. An own `Cell.tsx` that loads data carries the attribute
-  `data-loading` on what it draws while loading and, if it could not, throws the error when drawing: it comes out as
-  “!”, and the sheet and the screen say how many values are missing.
+- `kept-records-corrections.md` — a screen to correct a frozen record, and how the AI answers a `record_frozen` refusal.
+- `kept-records-own-view.md` — frozen records, corrections and printing in an own view.

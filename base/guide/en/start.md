@@ -40,46 +40,9 @@ npm run dev               # starts the app (only if it is not running already)
 
 ## Which page answers which request
 
-| The person asks… | Read |
-|---|---|
-| **every conversation, first**: pick the project up, note what was done and what follows; "what is the state of my project" | `pick-up.md` |
-| "note a batch", areas, processes, parts, "draw the diagram of a process" | `blueprint.md` |
-| "add a field / a column / a value to …" | `add-a-field.md` |
-| "add a screen to capture …" and its menu entry | `capture-screen.md` |
-| "attach photos, files, video, audio", "read a scale or a sensor" | `files-and-devices.md` |
-| "each … with its …", "what is waiting or late", "capture many in a row", "as a tree", "what is close" | `screen-pieces.md` |
-| a home page, the company's logo and colours, how a form is arranged | `home-and-brand.md` |
-| "put it in production", or your changes do not show | `production.md` |
-| "fill it in and I check it", "I take the photo, you ask me for it", "ask Ana for …", "take me to …", "what do I have on screen", "what did you do", "undo that" | `with-the-person.md` |
-| "show me … as a board / a summary / in colours" | `own-view.md` |
-| "a button, a chip, a form in steps, a long list, an empty screen" | `ready-pieces.md` |
-| "make this screen look right", before writing any `View.tsx` or CSS | `good-practices.md` |
-| "show me figures / a chart / a report of …" | `reports.md` |
-| "a chart type the base does not bring" | `own-chart.md` |
-| "put this Excel / CSV in the app", "load this file every week" | `load.md` |
-| "read our other database / system, live" | `source.md` |
-| "take it out to Excel / CSV / PDF", "print it" | `export.md` |
-| "use this library" (a library the base does not bring) | `own-library.md` |
-| "a field that looks or is edited differently" | `own-field-type.md` |
-| "let the AI look up / summarise …" | `ai-tool.md` |
-| "let the AI resolve a step: decide, classify, write, extract, summarise, validate …" | `ai-step.md` |
-| "do something only code can do: change many records by a rule, a calculation, a long loop, call another service on the internet, something every hour or every day, something each time a record is saved", a button on a list | `function.md` |
-| "a form someone fills without an account, a contact form for a site, a notice from another service (a webhook)" | `entry.md` |
-| texts, translations, other languages, right to left | `texts.md` |
-| "I want to see where my people are", "keep each delivery person's route" | `tracking.md` |
-| "once closed nobody may change it", "nothing here may be deleted", "who read or printed it" | `kept-records.md` |
-| removing or renaming something that holds data | `data-loss.md` |
-| "my account", "my servers", "open this .villa", "my backups", what only the owner does | `operate-villapps.md` |
-| what the AI or the page may see and do | `permissions.md` |
-| other people, groups, who may see which records | `people.md` |
-| "let others use the app on the local network or the internet" | `publish.md` |
-| "sell this app to businesses with a license" | `licensed-system.md` |
-| "add something to a system that was bought" | `own-layer.md` |
-| "update the template" | `update-the-base.md` |
-| something looks different on another computer | `webviews.md` |
-| what is open and what is not, who wrote the code, what leaves the machine, which license covers what | `what-this-is.md` |
-| how the pieces fit | `architecture.md` |
-| every property of every file, with its rule | `reference/index.md` |
+**Every conversation, first: `pick-up.md`**, whatever the request. Then read `map.md`: it lists what the person may ask
+and the page that answers each request. The same map is in `AGENTS.md` at the root and is the index of the engine's
+`guide` tool, all three generated from one source (`map.json`), so it is the one place to look a request up.
 
 ## A bare copy of the template
 

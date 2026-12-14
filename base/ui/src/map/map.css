@@ -1,7 +1,7 @@
 /* The map of a location field (base/ui/src/map). */
 .map-box { position: relative; inline-size: 100%; block-size: 320px; box-sizing: border-box; overflow: hidden; isolation: isolate; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 /* The buttons MapLibre draws inside the canvas (zoom) keep its size: the 44px of the window's buttons is not for them. */
-.map-box > .map-canvas button { min-height: 0; }
+.map-box > .map-canvas button { min-height: 0; --villapps-compact: 1; }
 /* With more weight than the MapLibre stylesheet, which arrives later and would leave it with the height of its content. */
 .map-box > .map-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .map-point { position: absolute; inset: 0; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 1px 4px var(--som); cursor: grab; }

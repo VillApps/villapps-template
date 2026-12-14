@@ -1,7 +1,7 @@
 # Un tipo de gráfica propio
 
 «Muéstrame las tareas por riesgo como filas de puntos.» Cuando ninguno de los 21 tipos de gráfica de la base
-(`reports.md`) sirve, un tipo de gráfica es una carpeta propia: `app/charts/<nombre>/Chart.tsx`. La base lo encuentra
+(`reports-charts.md`) sirve, un tipo de gráfica es una carpeta propia: `app/charts/<nombre>/Chart.tsx`. La base lo encuentra
 por estar ahí y en un reporte se declara como `type: "app.<nombre>"`. No se edita nada de `base/` ni hay lista a la cual
 agregarlo. El nombre de la carpeta empieza con minúscula y lleva solo minúsculas, cifras y `_` (`risk_dots`, no
 `Risk-Dots`): una carpeta con otro nombre no es un tipo de gráfica, y un reporte que lo pida lo dice con esta regla.
@@ -76,7 +76,7 @@ gráfica aparece en la app abierta.
   idioma de la persona. La consulta resume en su SQL (`reports.md`, paso 1): tu gráfica suma filas ya agrupadas.
   También sirve una librería propia (`own-library.md`).
 - **El nombre de cada valor.** Pasa la columna como último argumento, `format.key(key, undefined, chart.x)` o
-  `format.cell(value, type, column)`, y obtienes el nombre que le da `values` del reporte (`reports.md`); sin la
+  `format.cell(value, type, column)`, y obtienes el nombre que le da `values` del reporte (`reports-charts.md`); sin la
   columna, o con un valor que no nombra, el valor tal cual. `format.name(column, value)` da solo ese nombre, o
   `undefined`. Compara y escoge por el valor guardado (`keyOf`), como hace el ejemplo.
 - **Un tipo tuyo nunca reemplaza uno de la base**: los de la base se nombran sin `app.`.

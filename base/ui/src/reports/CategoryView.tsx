@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useT } from '../i18n/I18n'
 import { chartMarks, type Mark } from './highlight'
 import { byKey, HighlightNotes, Notes, ShapeProblem, shapeOrProblem } from './kit'
@@ -14,10 +15,15 @@ import { brushOf, useRangeZoom, ZoomBar } from './zoom'
 export function CategoryView({ chart, rows, format, onSelect, horizontal = false, kindOf }: ChartProps<CategoryChart | ComboChart> & { horizontal?: boolean; kindOf: (s: Series) => Layer['kind'] }) {
   const t = useT()
   const legend = useLegend()
-  const shaped = shapeOrProblem(() => {
-    const data = categories(chart, rows, format)
-    return { data, marks: chart.series.map((s, j) => chartMarks(chart.highlight, chart, data.keys, data.values[j]!, s.y)) }
-  })
+  // Group all the rows only when they or the chart change, not on every repaint.
+  const shaped = useMemo(
+    () =>
+      shapeOrProblem(() => {
+        const data = categories(chart, rows, format)
+        return { data, marks: chart.series.map((s, j) => chartMarks(chart.highlight, chart, data.keys, data.values[j]!, s.y)) }
+      }),
+    [chart, rows, format],
+  )
   const zoom = useRangeZoom('problem' in shaped ? [] : shaped.data.data.keys)
   if ('problem' in shaped) return <ShapeProblem problem={shaped.problem} />
   const { data, marks } = shaped.data

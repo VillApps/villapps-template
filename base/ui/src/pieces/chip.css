@@ -14,5 +14,7 @@
   .vp-chip-main, .vp-chip-remove { min-block-size: var(--control-height); }
   .vp-chip-remove { min-inline-size: var(--control-height); }
 }
+:root[data-villapps-touch] .vp-chip-main, :root[data-villapps-touch] .vp-chip-remove { min-block-size: var(--control-height); }
+:root[data-villapps-touch] .vp-chip-remove { min-inline-size: var(--control-height); }
 /* A chip alone (a status in a table cell) keeps no gap: the row stays as low as the others. */
 .vp-chip:only-child { margin: 0; }

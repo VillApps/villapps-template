@@ -532,4 +532,33 @@ describe('keyboard, language and action slots', () => {
     await waitFor(() => expect(pieces.get('By region')).toMatchObject({ status: 'withheld', svg: null }))
     await waitFor(() => expect(context!.pieces.map((p) => p.status)).toEqual(['withheld', 'withheld', 'withheld', 'withheld']))
   })
+
+  it('marks itself as a base piece, also inside a custom view, and hands what the slots draw back to the view', async () => {
+    // The AI's window takes `--villapps-compact` only on the base's own controls: the nearest of `data-base-piece` and
+    // `data-own-view` says whose a control is.
+    const { container } = show(
+      { charts: [months], grouped: [{ ...q, title: 'Groups', group_by: ['region'], columns: [{ column: 'amount', aggregate: 'sum' }] }] },
+      { title: 'Sales', actions: () => <button>Mine all</button>, pieceActions: (c) => <button>{`Mine ${c.title}`}</button> },
+    )
+    const owner = (el: Element) => el.closest('[data-own-view], [data-base-piece]')
+    const report = container.querySelector('.report')!
+    expect(report).toHaveAttribute('data-base-piece')
+    const legend = await within(await card('Months')).findByRole('button', { name: 'Alpha' })
+    expect(legend).toHaveClass('chart-legend-toggle')
+    expect(owner(legend)).toBe(report)
+    const groups = await card('Groups')
+    await waitFor(() => expect(groups.querySelector('button.sort')).not.toBeNull())
+    expect(owner(groups.querySelector('button.sort')!)).toBe(report)
+    for (const name of ['Mine all', 'Mine Months', 'Mine Groups']) {
+      const mine = await screen.findByRole('button', { name })
+      expect(owner(mine), name).toHaveAttribute('data-own-view')
+    }
+  })
+
+  it('with nothing in a slot, it adds no empty wrapper', async () => {
+    const { container } = show({ charts: [months] }, { title: 'Sales', actions: () => null, pieceActions: () => null })
+    await card('Months')
+    expect(container.querySelector('[data-own-view]')).toBeNull()
+    expect(container.querySelector('.report-actions, .piece-actions')).toBeNull()
+  })
 })

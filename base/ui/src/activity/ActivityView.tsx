@@ -27,6 +27,7 @@ const VIAS: Record<AuditEntry['actor']['via'], `activity.via.${AuditEntry['actor
   companion: 'activity.via.companion',
   companion_page: 'activity.via.companion_page',
   entry: 'activity.via.entry',
+  ai_window: 'activity.via.ai_window',
 }
 
 function who(entry: AuditEntry, t: Translate): string {

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { EngineError, type AtomEntry, type DetailDeclaration, type EngineRecord, type RecordPage, type ScreenDefinition } from '../../../sdk'
 import { screenOf, useAtomIndex, useChangeVersion, useEngine } from '../engine/EngineContext'
+import { useSteadyRead } from '../engine/useSteadyRead'
 import { useI18n, useT } from '../i18n/I18n'
 import { EngineErrorNotice } from '../permissions/EngineErrorNotice'
 import { WithheldColumns } from '../permissions/Withheld'
@@ -65,7 +66,7 @@ export function DetailPanels({ screenId, recordId, details, refreshKey, onOpen, 
 }
 
 function DetailPanel({ child, screenId, recordId, refreshKey, onOpen, onNew }: { child: VisibleDetail; screenId: string; recordId: number } & Pick<Props, 'refreshKey' | 'onOpen' | 'onNew'>) {
-  const { client, appId, grants } = useEngine()
+  const { client, appId, grants, info } = useEngine()
   const { text } = useI18n()
   const t = useT()
   const index = useAtomIndex()
@@ -80,22 +81,23 @@ function DetailPanel({ child, screenId, recordId, refreshKey, onOpen, onNew }: {
   const [error, setError] = useState<EngineError | null>(null)
   const { by } = child.detail
 
-  useEffect(() => {
-    let cancelled = false
-    client
-      .listRecords(appId, childId, { detail: { screen: screenId, record: recordId, by }, limit: DETAIL_LIMIT, today: day })
-      .then((result) => {
-        if (cancelled) return
-        setPage(result)
-        setError(null)
-      })
-      .catch((e) => {
-        if (!cancelled) setError(e instanceof EngineError ? e : new EngineError(0, 'unreachable', String(e)))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [client, appId, childId, screenId, recordId, by, day, version, grantsKey, refreshKey, child.entry.fingerprint])
+  const read = useCallback(
+    (alive: () => boolean) =>
+      client.listRecords(appId, childId, { detail: { screen: screenId, record: recordId, by }, limit: DETAIL_LIMIT, today: day }).then(
+        (result) => {
+          if (!alive()) return
+          setPage(result)
+          setError(null)
+        },
+        (e) => {
+          if (alive()) setError(e instanceof EngineError ? e : new EngineError(0, 'unreachable', String(e)))
+        },
+      ),
+    [client, appId, childId, screenId, recordId, by, day],
+  )
+  // Change notices do not stack reads: one at a time and at most one every `min_refetch_ms`.
+  const changes = useMemo(() => ({}), [version, grantsKey, refreshKey, child.entry.fingerprint])
+  useSteadyRead(read, changes, info?.limits.min_refetch_ms ?? 250)
 
   const { labelOf, withheldLabelOf, wraps, renderCell } = useColumns(screen, useJoinFields(page?.join_columns), today)
   const title = text(child.detail.title ?? screen.title)

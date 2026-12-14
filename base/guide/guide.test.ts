@@ -6,12 +6,12 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 // @ts-expect-error .mjs bootstrap module, without types
-import { buildReference, KINDS, staleReference } from '../bin/guide.mjs'
+import { buildMap, buildReference, KINDS, MAP_MAX_BYTES, readMap, staleReference } from '../bin/guide.mjs'
 
 // The guide for AIs (`base/guide/`) says only what the code does: the reference is the one generated from the schemas,
 // each example in the recipes passes its schema, and all of them together form an app that compiles and packages
-// without touching the base. No global caps on pages or bytes, except the reading that starts every conversation:
-// `pick-up.md` weighs at most 3,000 bytes per language.
+// without touching the base. Every hand-written page weighs at most 8,192 bytes (`blueprint.md`, 4,096), and the reading
+// that starts every conversation, `pick-up.md`, at most 3,000 bytes per language.
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
 const schemas = join(root, 'base', 'schemas')
@@ -19,6 +19,13 @@ const tmp = mkdtempSync(join(tmpdir(), 'villapps-guide-'))
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
 const LANGS = ['en', 'es']
+
+interface MapRow {
+  page: string
+  en: string
+  es: string
+}
+const mapRows = readMap(root) as MapRow[]
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -221,13 +228,25 @@ describe('guide for AIs · pages', () => {
       expect(Buffer.byteLength(readFileSync(pickUp, 'utf8')), `${lang}/pick-up.md weighs more than 3000 bytes`).toBeLessThanOrEqual(3000)
       // What the start of a conversation needs beyond the summary: note before building and where doubts go, and draw each process.
       for (const word of ['`duda`', '`figura`']) expect(readFileSync(pickUp, 'utf8'), `${lang}/pick-up.md ${word}`).toContain(word)
-      const row = readFileSync(join(here, lang, 'start.md'), 'utf8').split('\n').find((l) => l.startsWith('|') && /every conversation|toda conversación/.test(l))
-      expect(row, `${lang}/start.md: row for every conversation`).toBeDefined()
-      expect(row).toContain('`pick-up.md`')
-      expect(row).not.toContain('blueprint.md')
+      // The row for every conversation lives in the map (its single source), and start.md says it too.
+      const row = mapRows.find((r) => (lang === 'en' ? /every conversation/ : /toda conversación/).test(r[lang as 'en' | 'es']))
+      expect(row, `map.json: row for every conversation (${lang})`).toBeDefined()
+      expect(row!.page).toBe('pick-up')
+      expect(row![lang as 'en' | 'es']).not.toContain('blueprint')
+      expect(readFileSync(join(here, lang, 'start.md'), 'utf8'), `${lang}/start.md`).toContain('`pick-up.md`')
       expect(readFileSync(join(here, lang, 'blueprint.md'), 'utf8'), `${lang}/blueprint.md`).toContain('`pick-up.md`')
     }
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toContain('base/guide/en/pick-up.md')
+  })
+
+  it('every hand-written page weighs at most 8,192 bytes, and blueprint.md at most 4,096', () => {
+    for (const lang of LANGS) {
+      for (const path of recipePages(lang)) {
+        const name = relative(join(here, lang), path)
+        const cap = name === 'blueprint.md' ? 4096 : 8192
+        expect(Buffer.byteLength(readFileSync(path, 'utf8')), `${lang}/${name} weighs more than ${cap} bytes`).toBeLessThanOrEqual(cap)
+      }
+    }
   })
 
   it('English and Spanish have the same sections and name the same pages', () => {
@@ -250,6 +269,147 @@ describe('guide for AIs · pages', () => {
         }
       }
     }
+  })
+})
+
+describe('guide for AIs · the request to page map', () => {
+  const generated = buildMap(root) as Record<string, string>
+  const bytes = (text: string) => Buffer.byteLength(text)
+
+  it('map.md in each language and the block of AGENTS.md are the ones generated today from map.json (npm run guide)', () => {
+    for (const [path, text] of Object.entries(generated)) {
+      expect(readFileSync(join(root, path), 'utf8'), `${path} is stale: run npm run guide`).toBe(text)
+    }
+  })
+
+  it('each map page weighs at most 8,192 bytes, and so does AGENTS.md as a whole', () => {
+    expect(MAP_MAX_BYTES).toBe(8192)
+    for (const lang of LANGS) expect(bytes(readFileSync(join(here, lang, 'map.md'), 'utf8')), `${lang}/map.md`).toBeLessThanOrEqual(8192)
+    expect(bytes(readFileSync(join(root, 'AGENTS.md'), 'utf8')), 'AGENTS.md').toBeLessThanOrEqual(8192)
+  })
+
+  it('every row names a page that exists in both languages, and each row has its text in both', () => {
+    expect(mapRows.length).toBeGreaterThan(0)
+    for (const row of mapRows) {
+      for (const lang of LANGS) {
+        expect(existsSync(join(here, lang, `${row.page}.md`)), `${lang}/${row.page}.md`).toBe(true)
+        expect(row[lang as 'en' | 'es'].trim(), `${row.page}: text in ${lang}`).not.toBe('')
+      }
+    }
+  })
+
+  it('the English and Spanish maps have the same pages in the same order', () => {
+    const pagesOf = (lang: string) =>
+      readFileSync(join(here, lang, 'map.md'), 'utf8')
+        .split('\n')
+        .filter((l) => l.startsWith('| ') && l.endsWith('` |'))
+        .map((l) => /`([^`]+)` \|$/.exec(l)![1])
+    expect(pagesOf('es')).toEqual(pagesOf('en'))
+    expect(pagesOf('en')).toEqual(mapRows.map((r) => r.page))
+  })
+
+  // The pages a page names under its "More" / «Más» heading: its detail pages.
+  const moreOf = (lang: string, name: string): string[] => {
+    const path = join(here, lang, `${name}.md`)
+    if (!existsSync(path)) return []
+    const section = /^## (?:More|Más)\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(readFileSync(path, 'utf8'))?.[1] ?? ''
+    return [...section.matchAll(/`([a-z0-9-]+)\.md`/g)].map((m) => m[1]!)
+  }
+  const handWritten = (lang: string) =>
+    recipePages(lang)
+      .map((p) => relative(join(here, lang), p).replace(/\.md$/, ''))
+      .filter((n) => !['start', 'map', 'README'].includes(n))
+  // A detail page is `<core>-<slug>.md`, where `<core>.md` is another page; its core is the shortest such prefix.
+  const coreOf = (lang: string, name: string): string | null => {
+    const parts = name.split('-')
+    for (let i = 1; i < parts.length; i++) {
+      const core = parts.slice(0, i).join('-')
+      if (existsSync(join(here, lang, `${core}.md`))) return core
+    }
+    return null
+  }
+
+  it('every hand-written page of the guide has a row in the map, or is named under «More» by a page that has one', () => {
+    const inMap = new Set(mapRows.map((r) => r.page))
+    for (const lang of LANGS) {
+      const named = new Set([...inMap].flatMap((page) => moreOf(lang, page)))
+      for (const name of handWritten(lang)) {
+        expect(inMap.has(name) || named.has(name), `${lang}/${name}.md has no row in map.json and no page of the map names it under More`).toBe(true)
+      }
+    }
+  })
+
+  it('every detail page <core>-<slug>.md is named under «More» by its core page, in both languages', () => {
+    let details = 0
+    for (const lang of LANGS) {
+      for (const name of handWritten(lang)) {
+        const core = coreOf(lang, name)
+        if (!core) continue
+        details++
+        expect(moreOf(lang, core), `${lang}/${core}.md does not name ${name}.md under More`).toContain(name)
+      }
+    }
+    expect(details).toBeGreaterThan(0)
+  })
+
+  it('AGENTS.md names the English pages by their path, and the Spanish ones by one line', () => {
+    const text = readFileSync(join(root, 'AGENTS.md'), 'utf8')
+    for (const row of mapRows) expect(text, row.page).toContain(`base/guide/en/${row.page}.md`)
+    expect(text).toContain('base/guide/es/')
+  })
+})
+
+describe('guide for AIs · the glossary', () => {
+  interface Entry {
+    term: string
+    also: string[]
+    page: string
+  }
+  const entriesOf = (lang: string): Entry[] =>
+    readFileSync(join(here, lang, 'glossary.md'), 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('| '))
+      .slice(1) // the header
+      .filter((l) => !/^\|[-| ]+\|$/.test(l))
+      .map((l) => {
+        const cells = l.split('|').slice(1, -1).map((c) => c.trim())
+        expect(cells.length, l).toBe(4)
+        return { term: cells[0]!.replace(/`/g, '').toLowerCase(), also: cells[2]!.split(',').map((w) => w.trim().toLowerCase()), page: cells[3]!.replace(/`/g, '') }
+      })
+
+  it('English and Spanish have the same number of rows, and each weighs at most 8,192 bytes', () => {
+    expect(entriesOf('es').length).toBe(entriesOf('en').length)
+    expect(entriesOf('en').length).toBeGreaterThan(0)
+    for (const lang of LANGS) expect(Buffer.byteLength(readFileSync(join(here, lang, 'glossary.md'), 'utf8')), `${lang}/glossary.md`).toBeLessThanOrEqual(8192)
+  })
+
+  it('English and Spanish list the same concepts in the same order: row by row, the same page', () => {
+    expect(entriesOf('es').map((e) => e.page)).toEqual(entriesOf('en').map((e) => e.page))
+  })
+
+  it('a term appears once and no word under "Also said" is itself a term', () => {
+    for (const lang of LANGS) {
+      const entries = entriesOf(lang)
+      const terms = entries.map((e) => e.term)
+      expect(new Set(terms).size, `${lang}: a term is repeated`).toBe(terms.length)
+      for (const e of entries) {
+        for (const word of e.also) {
+          expect(word, `${lang}: "${e.term}" has an empty word under Also said`).not.toBe('')
+          expect(terms, `${lang}: "${word}" under "${e.term}" is itself a term`).not.toContain(word)
+        }
+      }
+    }
+  })
+
+  it('every page a row names exists in its language and in the map', () => {
+    const inMap = new Set(mapRows.map((r) => r.page))
+    for (const lang of LANGS) {
+      for (const e of entriesOf(lang)) {
+        expect(existsSync(join(here, lang, `${e.page}.md`)), `${lang}: ${e.term} names ${e.page}`).toBe(true)
+        expect(inMap.has(e.page), `${lang}: ${e.page} is not a page of the map`).toBe(true)
+      }
+    }
+    expect(entriesOf('es').map((e) => e.page)).toEqual(entriesOf('en').map((e) => e.page))
   })
 })
 

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   EngineClient,
   EngineError,
@@ -51,12 +51,71 @@ export interface EngineState {
   queries: QueryStore
 }
 
-const EngineContext = createContext<EngineState | null>(null)
+/** The change counters: they go up with every engine notice. */
+export type ChangeCounters = Pick<EngineState, 'tableVersions' | 'resyncVersion' | 'writeVersion'>
 
-export function useEngine(): EngineState {
+/** The part of the engine that does not change with every write: whoever reads it does not repaint on every change notice. */
+export type EngineCore = Omit<EngineState, keyof ChangeCounters>
+
+/**
+  * The counters live outside the large context: if they were inside, every write to any table would repaint
+  * everything that reads the engine (the frame, the brand, the layouts, each piece of a report). Whoever needs them
+  * subscribes with `useChangeCounters` or `useChangeVersion`, and the latter repaints only if one of its tables changed.
+ */
+class ChangeCounterStore {
+  private snapshot: ChangeCounters = { tableVersions: {}, resyncVersion: 0, writeVersion: 0 }
+  private listeners = new Set<() => void>()
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+  get = (): ChangeCounters => this.snapshot
+  change(tables: string[]): void {
+    let tableVersions = this.snapshot.tableVersions
+    if (tables.length > 0) {
+      tableVersions = { ...tableVersions }
+      for (const table of tables) tableVersions[table] = (tableVersions[table] ?? 0) + 1
+    }
+    this.put({ ...this.snapshot, tableVersions, writeVersion: this.snapshot.writeVersion + 1 })
+  }
+  resync(): void {
+    this.put({ ...this.snapshot, resyncVersion: this.snapshot.resyncVersion + 1 })
+  }
+  private put(next: ChangeCounters): void {
+    this.snapshot = next
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+const EngineContext = createContext<EngineCore | null>(null)
+const CountersContext = createContext<ChangeCounterStore | null>(null)
+
+/** The engine without the change counters (used by the base: it does not repaint on every write). */
+export function useEngine(): EngineCore {
   const value = useContext(EngineContext)
   if (!value) throw new Error('useEngine se usa dentro de <EngineProvider>.')
   return value
+}
+
+function useCounterStore(): ChangeCounterStore {
+  const store = useContext(CountersContext)
+  if (!store) throw new Error('useEngine se usa dentro de <EngineProvider>.')
+  return store
+}
+
+/** The change counters; whoever reads them repaints on every engine notice. */
+export function useChangeCounters(): ChangeCounters {
+  const store = useCounterStore()
+  return useSyncExternalStore(store.subscribe, store.get, store.get)
+}
+
+/** Everything together, as an app sees it (`useEngine` of `@villapps/base`): it repaints on every change notice. */
+export function useEngineState(): EngineState {
+  const core = useEngine()
+  const counters = useChangeCounters()
+  return useMemo(() => ({ ...core, ...counters }), [core, counters])
 }
 
 interface ProviderProps {
@@ -76,9 +135,7 @@ export function EngineProvider(props: ProviderProps) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<EngineError | null>(null)
   const [connection, setConnection] = useState<ChangeStatus>('connecting')
-  const [tableVersions, setTableVersions] = useState<Record<string, number>>({})
-  const [resyncVersion, setResyncVersion] = useState(0)
-  const [writeVersion, setWriteVersion] = useState(0)
+  const counters = useMemo(() => new ChangeCounterStore(), [])
   const alive = useRef(true)
   const reading = useRef(0)
   const engineRead = useRef(false)
@@ -94,7 +151,11 @@ export function EngineProvider(props: ProviderProps) {
           const entry = latest.current.atoms.find((a) => a.kind === 'query' && (a.id === id || (a.definition as { aliases?: string[] } | null)?.aliases?.includes(id)))
           return entry?.query?.tables_read ?? null
         },
-        limits: () => ({ minRefetchMs: latest.current.info?.limits.min_refetch_ms, maxQueries: latest.current.info?.limits.read_max_queries }),
+        limits: () => ({
+          minRefetchMs: latest.current.info?.limits.min_refetch_ms,
+          maxQueries: latest.current.info?.limits.read_max_queries,
+          queryTimeoutMs: latest.current.info?.limits.query_timeout_ms,
+        }),
       }),
     [client, appId],
   )
@@ -130,8 +191,8 @@ export function EngineProvider(props: ProviderProps) {
   const resync = useCallback(() => {
     queries.notifyResync()
     void readAtoms()
-    setResyncVersion((v) => v + 1)
-  }, [queries, readAtoms])
+    counters.resync()
+  }, [queries, readAtoms, counters])
 
   useEffect(() => {
     alive.current = true
@@ -159,15 +220,8 @@ export function EngineProvider(props: ProviderProps) {
         {
           onChange: (event) => {
             queries.notifyChange(event)
-            setWriteVersion((v) => v + 1)
+            counters.change(event.tables)
             if (event.atoms_changed) void readAtoms()
-            if (event.tables.length > 0) {
-              setTableVersions((previous) => {
-                const next = { ...previous }
-                for (const table of event.tables) next[table] = (next[table] ?? 0) + 1
-                return next
-              })
-            }
           },
           // Also when the stream opens without a `Last-Event-ID` proving continuity (the first time and after a drop with no
           // notices seen): something may have changed between the read and the stream, so everything is re-read, once. What the
@@ -185,21 +239,30 @@ export function EngineProvider(props: ProviderProps) {
       alive.current = false
       stop?.()
     }
-  }, [client, appId, changes, readAtoms, readEngine, queries, resync])
+  }, [client, appId, changes, readAtoms, readEngine, queries, resync, counters])
 
   const grants = useMemo(() => grantsOf(atoms), [atoms])
   const pendingChanges = useMemo(() => pendingOf(status), [status])
-  const value = useMemo<EngineState>(
-    () => ({ client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, tableVersions, resyncVersion, writeVersion, reload: readAtoms, resync, embedded: changes === 'manual', queries }),
-    [client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, tableVersions, resyncVersion, writeVersion, readAtoms, resync, changes, queries],
+  const value = useMemo<EngineCore>(
+    () => ({ client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, reload: readAtoms, resync, embedded: changes === 'manual', queries }),
+    [client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, readAtoms, resync, changes, queries],
   )
-  return <EngineContext.Provider value={value}>{props.children}</EngineContext.Provider>
+  return (
+    <CountersContext.Provider value={counters}>
+      <EngineContext.Provider value={value}>{props.children}</EngineContext.Provider>
+    </CountersContext.Provider>
+  )
 }
 
 /** A number that changes when the engine reports that any of those tables changed (or that everything must be re-read). */
 export function useChangeVersion(...tables: Array<string | undefined>): string {
-  const { tableVersions, resyncVersion } = useEngine()
-  return `${resyncVersion}:` + tables.map((t) => (t ? (tableVersions[t] ?? 0) : 0)).join(',')
+  const store = useCounterStore()
+  // It is a text: a notice from another table gives the same text and whoever reads it does not repaint.
+  const read = () => {
+    const { tableVersions, resyncVersion } = store.get()
+    return `${resyncVersion}:` + tables.map((t) => (t ? (tableVersions[t] ?? 0) : 0)).join(',')
+  }
+  return useSyncExternalStore(store.subscribe, read, read)
 }
 
 export interface AtomIndex {

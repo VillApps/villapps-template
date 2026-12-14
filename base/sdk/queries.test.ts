@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeEngine, FakeQueryError } from '../testing/fake-engine'
 import { EngineClient, QueryStore, queryKey } from './index'
 
@@ -228,6 +228,78 @@ describe('sdk · query store', () => {
     await until(() => store.getState('app.tag_names').error !== null)
     expect(store.getState('app.tag_names').error).toMatchObject({ status: 0, code: 'unreachable' })
     off()
+  })
+
+  it('a read that never answers ends as unreachable and does not stop the next ones', async () => {
+    const fake = new FakeEngine()
+    let hang = true
+    let hungSignal: AbortSignal | null | undefined
+    const real = fake.fetch
+    const fetchHanging: typeof fetch = (input, init) => {
+      const path = new URL(String(input instanceof Request ? input.url : input)).pathname
+      if (hang && path.endsWith('/read')) {
+        hang = false
+        hungSignal = init?.signal
+        // It never answers, not even when cut.
+        return new Promise<Response>(() => {})
+      }
+      return real(input, init)
+    }
+    const store = new QueryStore({
+      client: new EngineClient({ door: fake.door, token: fake.token, fetch: fetchHanging }),
+      app: fake.appId,
+      tablesOf: (id) => fake.atoms.find((a) => a.kind === 'query' && a.id === id)?.query?.tables_read ?? null,
+      limits: () => ({ minRefetchMs: 10, maxQueries: 32 }),
+      readWaitMs: 100,
+    })
+    const off = store.subscribe('app.notes_by_status', undefined, () => {})
+    await until(() => store.getState('app.notes_by_status').error !== null)
+    expect(store.getState('app.notes_by_status').error).toMatchObject({ status: 0, code: 'unreachable' })
+    expect(hungSignal?.aborted).toBe(true)
+    fake.insert('notes', { title: 'x', status: 'open' })
+    store.notifyChange({ tables: ['notes'], atoms_changed: false })
+    await until(() => store.getState('app.notes_by_status').result?.rows.length === 1)
+    expect(store.getState('app.notes_by_status').error).toBeNull()
+    off()
+  })
+
+  it('a read with several slow but legal queries is not cut, and one that never answers still ends', async () => {
+    vi.useFakeTimers()
+    try {
+      const fake = new FakeEngine()
+      let hang = false
+      const fetchSlow: typeof fetch = async (input, init) => {
+        const path = new URL(String(input instanceof Request ? input.url : input)).pathname
+        if (path.endsWith('/read')) {
+          // It never answers, not even when cut.
+          if (hang) return new Promise<Response>(() => {})
+          // Four queries of 4.5 s each, within the 5 s cap of each one: 18 s in total.
+          await new Promise((r) => setTimeout(r, 18_000))
+        }
+        return fake.fetch(input, init)
+      }
+      const store = new QueryStore({
+        client: new EngineClient({ door: fake.door, token: fake.token, fetch: fetchSlow }),
+        app: fake.appId,
+        tablesOf: (id) => fake.atoms.find((a) => a.kind === 'query' && a.id === id)?.query?.tables_read ?? null,
+        limits: () => ({ minRefetchMs: 10, maxQueries: 32, queryTimeoutMs: 5_000 }),
+      })
+      const priorities = [1, 2, 3, 4]
+      const offs = priorities.map((n) => store.subscribe('app.notes_by_status', { min_priority: n }, () => {}))
+      const states = () => priorities.map((n) => store.getState('app.notes_by_status', { min_priority: n }))
+      await vi.advanceTimersByTimeAsync(19_000)
+      expect(fake.reads.map((r) => r.length)).toEqual([4])
+      expect(states().every((s) => s.result !== null && s.error === null)).toBe(true)
+      // A hung read is cut at most after 4 × 5 s + 15 s.
+      hang = true
+      fake.insert('notes', { title: 'x', status: 'open', priority: 5 })
+      store.notifyChange({ tables: ['notes'], atoms_changed: false })
+      await vi.advanceTimersByTimeAsync(36_000)
+      expect(states().every((s) => s.error?.code === 'unreachable' && !s.refreshing)).toBe(true)
+      offs.forEach((f) => f())
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not read in blocks larger than the maximum the engine announces', async () => {

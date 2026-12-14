@@ -7,7 +7,8 @@ propios archivos.
 
 Las pruebas de la plantilla corren en jsdom (una página simulada, no una vista web de verdad). No detectan el acomodo,
 el CSS dibujado, el desplazamiento, las fuentes, los controles nativos ni diferencia alguna entre estas vistas web: eso
-se comprueba viendo la app.
+lo pruebas tú en tu ventana (`window` del motor; ver el tema `villapps/check-your-work`), que usa la vista web del
+sistema de esta computadora: no cubre las otras dos ni un teléfono de verdad.
 
 ## Cómo escribir vistas que funcionen en todas
 
@@ -27,5 +28,5 @@ se comprueba viendo la app.
 
 ## Cómo revisarlo
 
-Usa `npm run dev` y mira la pantalla. Si la persona reporta algo que se ve distinto en otra computadora, pregunta qué
+Usa `npm run dev` y pruébala en tu ventana. Si la persona reporta algo que se ve distinto en otra computadora, pregunta qué
 sistema es, arregla los archivos propios de la vista y deja el arreglo dentro de `app/`.

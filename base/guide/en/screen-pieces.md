@@ -101,7 +101,7 @@ It needs the three screens it names. `app.visits` is the one in `capture-screen.
 |---|---|---|
 | "its lines below" | `details` (up to 3), `details_position` | the records of another screen that point to this one by `by` (a relation, or an integer with the id); opening one opens its form, and New comes already linked. A record not saved yet shows none |
 | "the client's city in the list" | `joins` | read-only columns from the record a `relation` points to; put their `name` in `list.columns` |
-| "what is waiting for me" | `pending` | its count shows next to the menu entry and in the home page; opening it filters the list. One field and one of `equals`, `greater_than`, `less_than` or `due`. To be told when a record enters it, `notices.pending` (`capture-screen.md`) |
+| "what is waiting for me" | `pending` | its count shows next to the menu entry and in the home page; opening it filters the list. One field and one of `equals`, `greater_than`, `less_than` or `due`. To be told when a record enters it, `notices.pending` (`capture-screen-notices.md`) |
 | "when I mark it, start the other record" | `derive` | when the boolean `when` turns true on saving, opens the form of another screen filled by `fields`; the person saves or discards it |
 | "some totals of mine under the list" | `panel` | a `Panel.tsx` next to `screen.json` |
 | "scan one after another" | `capture` | a button that runs fields in a row |
@@ -123,48 +123,6 @@ It needs the three screens it names. `app.visits` is the one in `capture-screen.
 { "pending": { "field": "status", "equals": "open" } }
 ```
 
-## Capture sequences
-
-- `sequences` create; `update` finds a record by its first step (a `code` or `nfc`) and changes the other steps.
-- Steps are fields of type `code`, `nfc`, `text`, `location`, `photo`, `video`, `audio`, `file`, `reading` or `scan`, up to
-  8; a reader that types moves on by itself, and a step this computer cannot capture (`reading`, `scan`) is left to the
-  form. Up to 3 sequences between the two lists.
-- `at_end`: `form` (default) shows the record before saving; `save` saves it by itself if it is valid. `in_series` starts
-  again after each save; `keep` carries those fields to the next one. A field of `keep` cannot be a step (rule
-  `capture_keep_is_step`), and with `keep` the first round always ends in the form, also with `save`: the person fills them
-  there.
-- A code already in the table is said, with Open or Continue; the series does not stop.
-
-## A panel of your own
-
-```tsx file=app/screens/deliveries/Panel.tsx
-import { useT, type PanelProps } from '@villapps/base'
-
-// Live: the records ticked in the list, and a way to read the list again.
-export default function DeliveriesPanel({ selection, refresh }: PanelProps) {
-  const t = useT()
-  return (
-    <p>
-      {t('deliveries.selected', { n: selection.ids.length })}{' '}
-      <button type="button" onClick={refresh}>
-        {t('deliveries.refresh')}
-      </button>
-    </p>
-  )
-}
-```
-
-```json fragment=messages
-{
-  "deliveries.selected": "{n} deliveries selected",
-  "deliveries.selected.one": "{n} delivery selected",
-  "deliveries.refresh": "Read again"
-}
-```
-
-It is page code, like a `View.tsx` (`own-view.md`): it reads with `useQuery` and acts with the same permissions. To do
-something with the ticked records, use an action with code (`function.md`).
-
 ## Reading them as an AI
 
 `read` brings the joined columns like any other and takes the same filters:
@@ -179,3 +137,10 @@ first, with `distances` in metres:
 ```text
 { "screen": "app.deliveries", "near": { "field": "address", "lat": 48.8566, "lng": 2.3522, "radius": { "value": 5, "unit": "km" } } }
 ```
+
+## More
+
+- `screen-pieces-capture.md` — capture sequences (`capture`): which fields can be steps, how a series ends and what
+  it keeps.
+- `screen-pieces-panel.md` — a panel of your own under the list (`panel`): its `Panel.tsx`, what it receives and how
+  it acts.

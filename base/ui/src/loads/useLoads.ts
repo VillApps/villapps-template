@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EngineError, loadRunEnded, loads, type Load, type LoadRun, type LoadsApi } from '../../../sdk'
 import { screenOf, useAtomIndex, useChangeVersion, useEngine } from '../engine/EngineContext'
+import { useSteadyRead } from '../engine/useSteadyRead'
 
 /** How often, in ms, the list is re-read while a run is in progress. */
 export const LIST_POLL_MS = 3000
@@ -58,18 +59,24 @@ export function useLoads({ pollMs = LIST_POLL_MS }: { pollMs?: number } = {}): U
       if (mine === ticket.current) setError(asError(e))
     }
   }, [api, available, known])
-  useEffect(() => {
-    void reload()
-    return () => {
+  // During a load, notices for its table arrive often: they do not stack reads, one at a time and at most one every
+  // `min_refetch_ms`. Polling a load in progress goes through the same gate.
+  const [tick, setTick] = useState(0)
+  const steady = useCallback(() => reload(), [reload])
+  const changes = useMemo(() => ({}), [version, atoms, grants, tick])
+  useSteadyRead(steady, changes, info?.limits.min_refetch_ms ?? 250)
+  useEffect(
+    () => () => {
       ticket.current += 1
-    }
-  }, [reload, version, atoms, grants])
+    },
+    [reload],
+  )
   const busy = list?.some((l) => l.in_progress !== null) ?? false
   useEffect(() => {
     if (!busy) return
-    const timer = setInterval(() => void reload(), pollMs)
+    const timer = setInterval(() => setTick((n) => n + 1), pollMs)
     return () => clearInterval(timer)
-  }, [busy, reload, pollMs])
+  }, [busy, pollMs])
   return { loads: list, error, available, reload, api }
 }
 

@@ -54,37 +54,7 @@ guardados», una pantalla del motor que se abre desde la de su app; tú no puede
 **Los plazos son de la persona.** El motor no trae reglas de ningún país ni oficio: qué congela un registro y cuánto se
 conserva salen de lo que la persona te diga. Pregúntale; no supongas un plazo ni una ley.
 
-## 2. Una pantalla para corregir
-
-Un registro congelado se corrige agregando otro que le apunta. Es una pantalla de captura normal con una `relation` hacia
-la primera:
-
-```json file=app/screens/case_note_corrections/screen.json
-{
-  "$schema": "../../../base/schemas/screen.schema.json",
-  "kind": "screen",
-  "id": "app.case_note_corrections",
-  "title": { "en": "Corrections", "es": "Correcciones" },
-  "table": "case_note_corrections",
-  "allows": ["create"],
-  "fields": [
-    { "name": "note", "label": { "en": "Note it corrects", "es": "Nota que corrige" }, "type": "relation", "required": true, "relation": { "screen": "app.case_notes", "display": ["subject"] } },
-    { "name": "body", "label": { "en": "Correction", "es": "Corrección" }, "type": "text", "required": true, "max": 4000 }
-  ],
-  "list": { "columns": ["body", "created_at"] },
-  "keeping": { "delete": "retire" }
-}
-```
-
-Con ella, una nota congelada lista junto a sí sus correcciones y ofrece «Agregar corrección» a quien puede crear ahí. No
-hay nada más que escribir: toda pantalla de captura con una `relation` hacia la nota sale así, con las columnas de su
-`list`. La IA agrega una con su herramienta `capture`, como cualquier registro, y así responde a un rechazo
-`record_frozen`, nunca insistiendo. Un registro al que apunta uno congelado o retirado tampoco se borra (regla
-`record_kept_reference`).
-
-Las dos pantallas piden sus permisos y su entrada de menú como cualquier otra (`permissions.md`, `capture-screen.md`).
-
-## 3. Solo se endurece
+## 2. Solo se endurece
 
 Mientras la pantalla tenga registros congelados o retirados:
 
@@ -103,7 +73,7 @@ confirme.
 Sin registros congelados ni retirados todo se edita libre: acuerda los plazos con la persona antes del primero.
 Quitar algo de `log` también se puede entonces, y la bitácora lo dice al dueño.
 
-## 4. Qué se promete y qué no
+## 3. Qué se promete y qué no
 
 Dile a la persona las dos cosas, en lenguaje llano:
 
@@ -121,23 +91,8 @@ Dile a la persona las dos cosas, en lenguaje llano:
 
 Las entradas de lecturas e impresiones las lee solo quien tiene derechos completos; la IA nunca, por ninguna puerta.
 
-## 5. En una vista propia
+## Más
 
-De `@villapps/base`:
-
-- `getRecord` y las escrituras contestan con el registro y, solo si está congelado, `keeping` (`frozen_at`,
-  `retain_until`) a su lado. `<FrozenNotice entry keeping />` dice por qué está bloqueado y
-  `<Corrections entry recordId />` lista sus correcciones y deja agregar una (`entry` es el átomo de su pantalla).
-- `keepingRule(error)` da la regla de un rechazo (`record_frozen`, `record_retired`, `record_kept_reference`,
-  `read_log_unavailable`) o `null`.
-- `usePrintRecords()` da `print(pantalla, ids)` (de 1 a 500 registros), `sheet`, que la vista pinta donde sea, `busy`,
-  `error` y `notice`: le pide al motor lo que hay que imprimir, el motor lo anota, y lo que se imprime es lo que contestó.
-  Una pantalla con `log: ["print"]` se imprime solo así. Muestra lo que no salió con `<EngineErrorNotice error />`, y
-  `notice` (la persona cerró el cuadro) como aviso. La IA no puede imprimir.
-- En la ventana de la app la impresión la abre la ventana, y además de ver pide `action:<pantalla>.export` (`export.md`):
-  sin ese permiso `print` lo dice y no pide ni anota nada. No llames `window.print()`, que ahí no imprime. En un navegador
-  (`npm run dev` fuera de VillApps) sí se usa, y basta con ver.
-- Exportar cuenta como leer: en una pantalla con `log: ["read"]` cada registro del archivo deja su entrada.
-- La hoja espera hasta 10 s a que sus celdas terminen. Un `Cell.tsx` propio que carga datos lleva el atributo
-  `data-loading` en lo que pinta mientras carga, y si no pudo, lanza el error al pintarse: sale como «!», y la hoja y la
-  pantalla dicen cuántos datos faltan.
+- `kept-records-corrections.md` — una pantalla para corregir un registro congelado, y cómo responde la IA a un rechazo
+  `record_frozen`.
+- `kept-records-own-view.md` — registros congelados, correcciones e impresión en una vista propia.

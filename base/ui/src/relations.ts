@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { EngineError, type EngineRecord, type FieldRule, type ReadValue, type RelationValue } from '../../sdk'
 import { screenOf, useAtomIndex, useChangeVersion, useEngine } from './engine/EngineContext'
+import { useSteadyRead } from './engine/useSteadyRead'
 
 export interface RelationOption {
   id: number
@@ -26,7 +27,7 @@ export function labelOfRecord(record: EngineRecord, display: string[]): string {
  * that screen; if it has none, it is filtered by label here). It only sees what the AI sees, like everything else.
  */
 export function useRelationOptions(relation: FieldRule['relation'], search: string): { options: RelationOption[]; loading: boolean; error: EngineError | null } {
-  const { client, appId } = useEngine()
+  const { client, appId, info } = useEngine()
   const index = useAtomIndex()
   const targetEntry = relation ? index.screens.get(relation.screen) : undefined
   const target = screenOf(targetEntry)
@@ -36,30 +37,35 @@ export function useRelationOptions(relation: FieldRule['relation'], search: stri
   const display = relation?.display.join(',') ?? ''
   const hasSearch = (target?.list?.search?.length ?? 0) > 0
 
+  // What is typed is requested 200 ms after the last keystroke.
+  const [asked, setAsked] = useState(search)
   useEffect(() => {
-    if (!screenId) return
-    let cancelled = false
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => setAsked(search), search ? 200 : 0)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const read = useCallback(
+    async (alive: () => boolean) => {
+      if (!screenId) return
       try {
-        const page = await client.listRecords(appId, screenId, { search: hasSearch && search ? search : undefined, limit: hasSearch ? 50 : 200 })
-        if (cancelled) return
+        const page = await client.listRecords(appId, screenId, { search: hasSearch && asked ? asked : undefined, limit: hasSearch ? 50 : 200 })
+        if (!alive()) return
         const cols = display.split(',').filter(Boolean)
         let options = page.records.map((record) => ({ id: record.id, label: labelOfRecord(record, cols) }))
-        if (!hasSearch && search) {
-          const needle = search.toLowerCase()
-          options = options.filter((o) => o.label.toLowerCase().includes(needle) || `#${o.id}` === search.trim())
+        if (!hasSearch && asked) {
+          const needle = asked.toLowerCase()
+          options = options.filter((o) => o.label.toLowerCase().includes(needle) || `#${o.id}` === asked.trim())
         }
         setState({ options: options.slice(0, 50), loading: false, error: null })
       } catch (error) {
-        if (cancelled) return
+        if (!alive()) return
         setState({ options: [], loading: false, error: error instanceof EngineError ? error : new EngineError(0, 'unreachable', String(error)) })
       }
-    }, search ? 200 : 0)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [client, appId, screenId, display, hasSearch, search, version])
+    },
+    [client, appId, screenId, display, hasSearch, asked],
+  )
+  // Change notices of the target table do not stack reads: one at a time and at most one every `min_refetch_ms`.
+  useSteadyRead(screenId ? read : null, version, info?.limits.min_refetch_ms ?? 250)
 
   return state
 }

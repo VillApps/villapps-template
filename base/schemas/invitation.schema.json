@@ -75,7 +75,7 @@
       "pattern": "^[A-Za-z0-9+/=_-]{16,200}$"
     },
     "addresses": {
-      "description": "IPv4 addresses of the host on its local networks and, after them, on its virtual private networks, at the time of the invitation; the guest tries them in order. If they change, the host's sharing screen shows the new ones and the guest corrects them (PATCH /v1/remotes/{remote}).",
+      "description": "IPv4 addresses of the host on its local networks at the time of the invitation; the guest tries them in order. If they change, the host's sharing screen shows the new ones and the guest corrects them (PATCH /v1/remotes/{remote}).",
       "type": "array",
       "minItems": 1,
       "maxItems": 16,

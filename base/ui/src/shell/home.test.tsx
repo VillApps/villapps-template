@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { MenuDefinition } from '../../../sdk'
@@ -93,6 +93,42 @@ describe('home page', () => {
     for (const row of fake.tables.tasks!) row.status = 'done'
     fake.notify({ tables: ['tasks'] })
     expect(await within(pending).findByText('Nothing pending for now.')).toBeInTheDocument()
+  })
+
+  it('a write in a table no screen counts does not re-read the home page; one in a counted table does', async () => {
+    const fake = setup()
+    fake.minRefetchMs = 1
+    renderApp(fake)
+    expect(await within(await section('Pending for you')).findByText('2')).toBeInTheDocument()
+    await waitFor(() => expect(fake.streams.length).toBe(1))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const homeReads = () => fake.requests.filter((r) => r.method === 'GET' && r.path.endsWith('/home')).length
+    const before = homeReads()
+    for (let i = 0; i < 3; i++) act(() => fake.notify({ tables: ['people'] }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(homeReads()).toBe(before)
+    act(() => fake.notify({ tables: ['tasks'] }))
+    await waitFor(() => expect(homeReads()).toBe(before + 1))
+  })
+
+  it('a write in a table that a counting screen points to by relation re-reads the home page', async () => {
+    // The pending filter can test the relation by its label: renaming the person changes the count.
+    const owned = { ...tasks, fields: [...tasks.fields, { name: 'owner', type: 'relation', relation: { screen: 'app.people', display: ['name'] } }] }
+    const fake = engineWith(owned, people)
+    const menu = fake.atoms.find((a) => a.kind === 'menu')!.definition as unknown as MenuDefinition
+    menu.home = { accesses: [{ screen: 'app.tasks' }] }
+    const app = fake.atoms.find((a) => a.kind === 'app')!.definition as unknown as { home?: string }
+    delete app.home
+    fake.insert('tasks', { name: 'One', status: 'open' })
+    fake.minRefetchMs = 1
+    renderApp(fake)
+    expect(await within(await section('Pending for you')).findByText('1')).toBeInTheDocument()
+    await waitFor(() => expect(fake.streams.length).toBe(1))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const homeReads = () => fake.requests.filter((r) => r.method === 'GET' && r.path.endsWith('/home')).length
+    const before = homeReads()
+    act(() => fake.notify({ tables: ['people'] }))
+    await waitFor(() => expect(homeReads()).toBe(before + 1))
   })
 
   it('what could not be counted is said, and its records can be opened', async () => {

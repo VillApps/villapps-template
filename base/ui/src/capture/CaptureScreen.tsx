@@ -20,6 +20,7 @@ import { FunctionButtons, useScreenFunctions } from './FunctionButtons'
 import { RecordList } from './RecordList'
 import { RecordPanel, type OnSaved } from './RecordPanel'
 import { SequencePanel } from './SequencePanel'
+import { NEW_RECORD_MARK } from './aiMarks'
 import { CODE_TYPES, runnableSteps, startRun, type Run, type SequenceMode } from './sequences'
 import type { FormValues } from './values'
 
@@ -237,7 +238,7 @@ export function CaptureScreen({ entry, screen: declared, initialDrafts }: Props)
             </button>
           ))}
           {may(entry, 'create') ? (
-            <button type="button" className="primary" onClick={() => take({ kind: 'create' })}>
+            <button type="button" className="primary" data-villapps-base={NEW_RECORD_MARK} onClick={() => take({ kind: 'create' })}>
               {t('screen.new')}
             </button>
           ) : null}

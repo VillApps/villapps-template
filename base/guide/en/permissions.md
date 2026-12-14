@@ -17,10 +17,10 @@ connector, a direct call to the engine's local API, the page and every query.
   tool is covered at once. If they granted single screens, a new one stays hidden until they grant it.
 - **Denying wins** over what is granted above it (the app, the screen).
 - **Where and when a group enters is the person's too.** A group's access rule (from where, hours) is set only on the
-  engine's screen; the AI has no operation for it (`people.md`, "A group's access rule").
+  engine's screen; the AI has no operation for it (`people-access.md`).
 - **Exporting is apart.** `action:app.tasks.export` (files, printing and PDF) is not brought by granting the app or the
   screen: the person grants it to each group, by itself. The AI never exports, whatever it was granted (`export.md`).
-- **A load and a source are atoms too**: `load:app.price_list` (and, on its target screen, what it writes: `load.md`) and
+- **A load and a source are atoms too**: `load:app.price_list` (and, on its target screen, what it writes: `load-run.md`) and
   `source:app.accounting` (which each of its queries asks for, besides the query: `source.md`).
 
 ## In a view

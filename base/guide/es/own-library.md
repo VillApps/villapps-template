@@ -106,8 +106,8 @@ mientras lo hace; no hay que reiniciar nada.
 ## Una acción con código
 
 Una acción con código (`function.md`) usa librerías igual: `npm install <librería> -w app` y un `index.js` que la
-importe; la base hace el `main.js` que corre el motor. Qué librerías sirven ahí y sus límites están en `function.md`,
-sección 11.
+importe; la base hace el `main.js` que corre el motor. Qué librerías sirven ahí y sus límites están en
+`function-libraries.md`.
 
 ## Reglas para las librerías
 

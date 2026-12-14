@@ -57,7 +57,8 @@ describe('updating the base under an app', () => {
     // The guide and the README of the base live inside base/; the root ones belong to the base too (they change with an update): the app describes itself in app/README.md.
     expect(existsSync(join(root, 'base', 'README.md'))).toBe(true)
     expect(existsSync(join(root, 'base', 'guide', 'README.md'))).toBe(true)
-    expect(readFileSync(join(root, 'AGENTS.md'), 'utf8').split('\n').length).toBeLessThan(30)
+    // AGENTS.md is read in every conversation: it stays short, now in bytes because it carries the request-to-page map (one line per row).
+    expect(Buffer.byteLength(readFileSync(join(root, 'AGENTS.md'), 'utf8'))).toBeLessThanOrEqual(8192)
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toContain('app/AGENTS.md')
   })
 

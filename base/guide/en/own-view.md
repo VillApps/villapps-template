@@ -150,74 +150,18 @@ How a screen should look (compact, few words, measures by name, one primary butt
 pieces (button, chip, steps, long list, empty screen) to build it with: `ready-pieces.md`.
 
 To read the engine's log of writes in a view, `useAudit({ group, screen })` from `@villapps/base` returns it by
-pages, newest first. Every app already has the **Activity** view from the base, with nothing to declare.
+pages, newest first. With the view open while writes keep coming it keeps about 200 (or as far as the person got with
+"more") and drops the oldest; "more" brings them back. Every app already has the **Activity** view from the base, with
+nothing to declare.
 
 A query can read another database, live: `source.md`. The `exports` of the screen are the queries whose rows the person may
 export from it, with a button you put: `export.md`.
 
 A view can also run a process with a step the AI resolves (`useAiStep()`): see `ai-step.md`.
 
-A view can also run an action with code (`app/functions/<name>/`, see `function.md`) with data of its own. `useFunction()`
-gives `runAndWait(id, { input, onProgress, signal })`: it runs the action, waits for it and returns its result. It throws
-`FunctionRunError` when the code failed (`errorName` is the name of what it threw) or the run was interrupted
-(`reason`), and the engine's error when it refused to start (the action is not approved or not granted, or the input
-does not fit what `function.json` declares).
+## More
 
-```tsx file=app/screens/risk_board/ApplyDiscount.tsx
-import { useState } from 'react'
-import { EngineError, EngineErrorNotice, FunctionRunError, useFunction, useT } from '@villapps/base'
-
-export function ApplyDiscount({ percent }: { percent: number }) {
-  const t = useT()
-  const { runAndWait } = useFunction()
-  const [state, setState] = useState<{ kind: 'idle' | 'running' } | { kind: 'done'; changed: number } | { kind: 'failed'; message: string } | { kind: 'refused'; error: EngineError }>({ kind: 'idle' })
-
-  async function apply() {
-    setState({ kind: 'running' })
-    try {
-      const result = await runAndWait<{ changed: number }>('app.apply_discount', { input: { percent } })
-      setState({ kind: 'done', changed: result.changed })
-    } catch (e) {
-      if (e instanceof FunctionRunError) setState({ kind: 'failed', message: e.errorName ? `${e.errorName}: ${e.message}` : e.message })
-      else if (e instanceof EngineError) setState({ kind: 'refused', error: e })
-      else throw e
-    }
-  }
-
-  return (
-    <div>
-      <button type="button" disabled={state.kind === 'running'} onClick={apply}>
-        {t('risk_board.discount')}
-      </button>
-      {state.kind === 'done' ? <p role="status">{t('risk_board.discounted', { n: state.changed })}</p> : null}
-      {state.kind === 'failed' ? <p role="alert">{state.message}</p> : null}
-      {state.kind === 'refused' ? <EngineErrorNotice error={state.error} /> : null}
-    </div>
-  )
-}
-```
-
-```json fragment=messages
-{
-  "risk_board.discount": "Apply discount",
-  "risk_board.discounted": "{n} tasks updated."
-}
-```
-
-## On the phone
-
-The person also opens your own screens, reports and panels on the phone, from the published page: for a change to show
-there, publish again (`publish.md`). There each piece runs alone, isolated and with the same permissions:
-
-- **Make it work at 390 px wide**, with no sideways page scroll: columns that stack (`flex-wrap`, `minmax(0, 1fr)`) and
-  each wide table inside `<div className="table-wrap">`. Reports already do it.
-- **It loads nothing from outside**: no images, fonts, code or map background. What you import from your own folder
-  (an image, a font, a library) goes inside; a worker in a file of its own does not.
-- **There is no `localStorage`, `sessionStorage`, IndexedDB or cookies**: touching them throws. If you use them to
-  remember a preference, wrap them in `try` and carry on without them.
-- **There are no devices, location, file uploads, exporting, printing or engine screens**: what the base brings does not
-  offer those buttons. Offer your own only when `useEngine().embedded` is `false`.
-- **There are no AI steps and no audit log**: `useAiStep` and `useAudit` answer no, to the owner too.
-- A write of a screen with `biometrics` is confirmed by the person on their phone; unconfirmed, it answers no.
-- **It catches up every so often**, not at once, and it needs a connection.
-- If a piece fails, it fails alone and the phone says so; the others open.
+- `own-view-action.md` — a button of the view that runs an action with code (`useFunction`, `runAndWait`) and shows
+  its result, its failure or its refusal.
+- `own-view-phone.md` — what changes on the phone: 390 px wide, nothing loaded from outside, no storage, devices,
+  AI steps or audit log.

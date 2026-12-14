@@ -26,12 +26,9 @@ info:
       54680, kept), open only while sharing is on for some app. Its certificate is the engine's own (ECDSA P-256,
       self-signed, no names); guests pin its SHA-256 fingerprint, which travels in the invitation
       (`schemas/invitation.schema.json`). It accepts a connection only from an IPv4 address in the subnet
-      of one of this machine's local network interfaces (RFC 1918 and link-local) or, added within v1, of one
-      of its virtual private network interfaces (RFC 1918 or 100.64/10; a /32 in 100.64/10 stands for that whole
-      range, and no subnet there is accepted while an interface that is not a virtual private network has an address
-      in it; the subnet of any other active interface, such as a container network, is subtracted from them),
-      recomputed on every accept; anything else (internet, virtual machine and container networks, IPv6, and
-      this machine itself outside test mode) is cut before the TLS handshake, and TLS 1.2 or plain HTTP get a TLS alert. The app database never listens on the network. Requests carry
+      of one of this machine's local network interfaces (RFC 1918 and link-local),
+      recomputed on every accept; anything else (internet, a virtual private network and 100.64/10, virtual machine
+      and container networks, IPv6, and this machine itself outside test mode) is cut before the TLS handshake, and TLS 1.2 or plain HTTP get a TLS alert. The app database never listens on the network. Requests carry
       `Authorization: Bearer <network session>` (security scheme `networkSession`) and `VillApps-Via:
       app_page | engine_screen` (or `companion` and `companion_page`, a phone session only; added within v1), both set by the guest's own engine, which is a local mirror: the guest's window
       talks HTTP to its own engine on `127.0.0.1`, on a port of its own for each remote app, and that engine
@@ -154,7 +151,7 @@ info:
 
     **Internet, phones, messages and offline writes** (added within v1; routes and schemas in
     `people.yaml` and `server.yaml`, each under the capability `GET /v1` announces once it is served). `internet`:
-    sharing an app on the internet, a switch of its own next to the local and virtual private network one, that only the owner turns on;
+    sharing an app on the internet, a switch of its own next to the local network one, that only the owner turns on;
     the AI proposes it (`proposeInternetSharing`; the MCP tool `internet`). `phones`: the owner's phones, paired with
     a one-time QR from an engine screen (or from "My servers" for a server) and entering through the internet door
     with a session of their own. `messages`: messages between the engines of two accepted contacts, delivered live
@@ -458,11 +455,11 @@ servers:
         default: '0'
         description: Free port chosen by the engine at start; the window receives it with its session.
   - url: https://{address}:{port}
-    description: Network door (TLS 1.3, the engine's own certificate pinned by fingerprint, private local and virtual private network subnets only). Only operations whose x-villapps-authority lists admins, group or anyone exist here.
+    description: Network door (TLS 1.3, the engine's own certificate pinned by fingerprint, private local network subnets only). Only operations whose x-villapps-authority lists admins, group or anyone exist here.
     variables:
       address:
         default: 192.168.1.20
-        description: An IPv4 address of the host on a private local network or a virtual private network, from the invitation.
+        description: An IPv4 address of the host on a private local network, from the invitation.
       port:
         default: '54680'
         description: The host's fixed network door port, from the invitation.
@@ -506,7 +503,7 @@ tags:
   - name: people
     description: Who the caller is, groups, people, invitations and invitation proposals of an app.
   - name: sharing
-    description: Sharing an app on the local or virtual private network or on the internet, live sessions and devices.
+    description: Sharing an app on the local network or on the internet, live sessions and devices.
   - name: page
     description: The published page of an app (the built copy guests see).
   - name: link
@@ -553,6 +550,8 @@ tags:
     description: The engine's own screens before the AI, seeing and taking the person. Added within v1 (screens.yaml).
   - name: engine-state
     description: The state of VillApps on this machine in one call. Added within v1 (state.yaml).
+  - name: ai-window
+    description: The AI's own window, that the person never sees - opening a screen, operating it, its errors and its layout, and the test runs of an app. Added within v1 (ai-window.yaml).
   - name: tracking
     description: Routes of people as records of a capture screen, their period and the owner's yes to it. Added within v1 (tracking.yaml).
   - name: license
@@ -3169,6 +3168,8 @@ paths:
     $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1villa~1openings'
   /v1/servers/{server}/villa/open/confirm:
     $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1villa~1open~1confirm'
+  /v1/servers/{server}/villa/open/unlock:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1villa~1open~1unlock'
   /v1/servers/{server}/villa/open/cancel:
     $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1villa~1open~1cancel'
   /v1/servers/{server}/open/{app}:
@@ -3187,6 +3188,12 @@ paths:
     $ref: './server.yaml#/paths/~1v1~1admin~1apps~1{app}~1stop'
   /v1/admin/apps/{app}/restart:
     $ref: './server.yaml#/paths/~1v1~1admin~1apps~1{app}~1restart'
+  /v1/admin/apps/{app}/removal:
+    $ref: './server.yaml#/paths/~1v1~1admin~1apps~1{app}~1removal'
+  /v1/admin/copies:
+    $ref: './server.yaml#/paths/~1v1~1admin~1copies'
+  /v1/admin/copies/{copy}/open:
+    $ref: './server.yaml#/paths/~1v1~1admin~1copies~1{copy}~1open'
   /v1/admin/engine/stop:
     $ref: './server.yaml#/paths/~1v1~1admin~1engine~1stop'
   /v1/admin/engine/restart:
@@ -3219,6 +3226,8 @@ paths:
     $ref: './server.yaml#/paths/~1v1~1admin~1systems~1{system}~1pending~1reject'
   /v1/admin/update:
     $ref: './server.yaml#/paths/~1v1~1admin~1update'
+  /v1/admin/update/check:
+    $ref: './server.yaml#/paths/~1v1~1admin~1update~1check'
   /v1/admin/update/install:
     $ref: './server.yaml#/paths/~1v1~1admin~1update~1install'
   /v1/admin/update/rollback:
@@ -3336,6 +3345,21 @@ paths:
     $ref: './screens.yaml#/paths/~1v1~1engine-screens~1commands~1{command}'
   /v1/engine-state:
     $ref: './state.yaml#/paths/~1v1~1engine-state'
+  # Added within v1: the AI's own window and the test runs of an app (ai-window.yaml).
+  /v1/ai-windows:
+    $ref: './ai-window.yaml#/paths/~1v1~1ai-windows'
+  /v1/ai-windows/{window}:
+    $ref: './ai-window.yaml#/paths/~1v1~1ai-windows~1{window}'
+  /v1/ai-windows/{window}/orders:
+    $ref: './ai-window.yaml#/paths/~1v1~1ai-windows~1{window}~1orders'
+  /v1/ai-windows/{window}/attach:
+    $ref: './ai-window.yaml#/paths/~1v1~1ai-windows~1{window}~1attach'
+  /v1/ai-windows/{window}/orders/{order}:
+    $ref: './ai-window.yaml#/paths/~1v1~1ai-windows~1{window}~1orders~1{order}'
+  /v1/apps/{app}/tests:
+    $ref: './ai-window.yaml#/paths/~1v1~1apps~1{app}~1tests'
+  /v1/apps/{app}/tests/{test}:
+    $ref: './ai-window.yaml#/paths/~1v1~1apps~1{app}~1tests~1{test}'
   # Added within v1: the trash (trash.yaml).
   /v1/apps/{app}/trash:
     $ref: './trash.yaml#/paths/~1v1~1apps~1{app}~1trash'
@@ -4048,7 +4072,7 @@ components:
               type: string
         capabilities:
           type: array
-          description: Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps).
+          description: Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps).
           items:
             type: string
         field_types:
@@ -4666,8 +4690,8 @@ components:
               type: string
               description: Name the AI declared (MCP client name or VillApps-Client header), or the registered name of its client.
             via:
-              enum: [control_channel, app_page, engine_screen, companion, companion_page, entry]
-              description: Door the write came through. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
+              enum: [control_channel, app_page, engine_screen, companion, companion_page, entry, ai_window]
+              description: Door the write came through. Added within v1 - ai_window, the AI's own window (ai-window.yaml), where the AI operates a page or an engine screen with its own reach; `name` is the AI client and, opened as another person, `person` is that person. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
             door:
               enum: [local, network]
               description: local (control channel and window door of this machine) or network (a guest). Added within v1; entries written before have no door and were local.

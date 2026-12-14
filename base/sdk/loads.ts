@@ -1,5 +1,5 @@
 import type { EngineClient } from './client'
-import { EngineError } from './errors'
+import { EngineError, retryTransient } from './errors'
 import type { components } from './schema'
 
 type S = components['schemas']
@@ -123,7 +123,8 @@ export function loads(client: EngineClient, app: string): LoadsApi {
     saveSettings: (load, settings) => client.setLoadSettings(app, load, settings),
     async wait(load, run, { onChange, signal, pollMs = LOAD_POLL_MS, throughConfirmation = false } = {}) {
       for (;;) {
-        const now = await client.getLoadRun(app, load, run)
+        // A transient cut (no response or 5xx) does not drop the wait: the load keeps running in the engine.
+        const now = await retryTransient(() => client.getLoadRun(app, load, run), (ms) => pause(ms, signal), pollMs * 2)
         if (signal?.aborted) throw abortError()
         onChange?.(now)
         if (loadRunEnded(now) || (now.state === 'awaiting_confirmation' && !throughConfirmation)) return now

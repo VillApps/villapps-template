@@ -1,5 +1,5 @@
 import type { EngineClient } from './client'
-import { EngineError } from './errors'
+import { EngineError, retryTransient } from './errors'
 import type { components } from './schema'
 
 type S = components['schemas']
@@ -56,7 +56,10 @@ export interface RunAndWaitOptions extends FunctionRunOptions {
    * rejected with `AbortError`; if the engine could not cancel it, with its `EngineError`, and if it had already finished, as it finished.
    */
   signal?: AbortSignal
-  /** Between reads, in ms (250 by default; tests lower it). */
+  /**
+   * The first wait between reads, in ms (250 by default; tests lower it). The wait then grows little by little, up to
+   * 2000 ms or 8 times `pollMs` if that is less (or `pollMs` itself if it is more than 2000).
+   */
   pollMs?: number
 }
 
@@ -67,7 +70,10 @@ export interface FunctionApi {
   get(id: string, run: number): Promise<FunctionRun>
   cancel(id: string, run: number): Promise<FunctionRun>
   list(id: string): Promise<FunctionRunSummary[]>
-  /** Runs the action and waits for its result (reads the run every 250 ms); if it fails or is interrupted, throws `FunctionRunError`. */
+  /**
+   * Runs the action and waits for its result (reads the run first after 250 ms and then more spaced, up to every 2 s); if
+   * it fails or is interrupted, throws `FunctionRunError`.
+   */
   runAndWait<R = unknown>(id: string, options?: RunAndWaitOptions): Promise<R>
 }
 
@@ -89,7 +95,7 @@ const wait = (ms: number, signal?: AbortSignal): Promise<void> =>
 
 /**
  * Runs an action with code (atom `function`, `app/functions/<name>/`) and waits for its result: launches the run,
- * reads it every `pollMs` (250) until it finishes and returns its `result`; `onProgress` receives each progress update. If the code
+ * reads it after `pollMs` (250) and then more spaced (up to 2000 ms, see `pollMs`) until it finishes and returns its `result`; `onProgress` receives each progress update. If the code
  * threw an error or the run was interrupted, throws `FunctionRunError` (with the error's name or the reason); if the
  * engine rejects the run (no permission, not approved, input that does not fit), throws its `EngineError`.
  */
@@ -98,6 +104,10 @@ export async function runFunctionAndWait<R = unknown>(client: EngineClient, app:
   if (signal?.aborted) throw abortError()
   let run = await client.runFunction(app, id, request)
   let last: unknown = null
+  // The wait between reads grows gradually (up to 2 s, or 8 times `pollMs` if that is less): a long action does not issue
+  // hundreds of reads with their log entry, and whoever asks for a high `pollMs` does not end up reading every 8 times that.
+  const longest = Math.max(pollMs, Math.min(pollMs * 8, 2000))
+  let interval = pollMs
   for (;;) {
     if (run.progress !== null && run.progress !== undefined && JSON.stringify(run.progress) !== JSON.stringify(last)) {
       last = run.progress
@@ -115,12 +125,20 @@ export async function runFunctionAndWait<R = unknown>(client: EngineClient, app:
       throw abortError()
     }
     try {
-      await wait(pollMs, signal)
+      await wait(interval, signal)
+      interval = Math.min(longest, Math.ceil(interval * 1.5))
     } catch {
       // `wait` is only rejected on abort: the next iteration cancels.
       continue
     }
-    run = await client.getFunctionRun(app, id, run.id)
+    try {
+      // A transient cut (no response or 5xx) does not mark the action as failed: it keeps running in the engine and could be launched twice.
+      run = await retryTransient(() => client.getFunctionRun(app, id, run.id), (ms) => wait(ms, signal), pollMs * 2)
+    } catch (error) {
+      // If they aborted during the retry wait, the next round cancels.
+      if (signal?.aborted && (error as { name?: string } | null)?.name === 'AbortError') continue
+      throw error
+    }
   }
 }
 

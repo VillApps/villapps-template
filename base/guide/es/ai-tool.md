@@ -54,7 +54,7 @@ Corre esta consulta (la misma de `own-library.md`):
 ## Una herramienta que corre una acción con código
 
 Cuando la IA debe poder **hacer** algo que solo el código hace, la herramienta nombra una acción con código
-(`function.md`) con `function` en lugar de `query`. Esta corre la acción `app.check_address` de `function.md`:
+(`function.md`) con `function` en lugar de `query`. Esta corre la acción `app.check_address` de `function-http.md`:
 
 ```json file=app/tools/check_address.json
 {

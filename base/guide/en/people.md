@@ -81,31 +81,6 @@ turns it off, the engine cuts the guests who came in over the internet and refus
 permission_denied`, rule `internet_sharing_off`; the local network off is `sharing_off`). The page shows the engine's
 message like any other refusal; do not assume the guest is on your network.
 
-## A group's access rule
-
-Each group, except the owner's and the AI's, can have a rule about **from where** and **when** its people enter:
-
-- **From where**: «Only from the local network», «From the local network and the virtual private network» or «From
-  anywhere» (the default, no limit). A group that is not «From anywhere» cannot enter from the phone.
-- **Hours** (optional): slots per weekday, in the wall time of the machine the engine runs on. Outside them the rule
-  says what happens: **only notify** (they enter and the entry event marks `outside_hours`), **do not let in, but let
-  finish** (a new entry is refused; whoever is inside keeps going until their session ends, a day at most) or **do not
-  let in and take out** (a new entry is refused and whoever is inside is cut within a minute).
-
-Only a person sets it, on the group's screen of the engine. The AI cannot: there is no operation for it, and editing a
-file changes nothing. The rule of `admins` is set only by the owner, on their machine or from My servers. When asked,
-tell the person where to do it (the engine's `people` screen, on the group) and what the options mean.
-
-- The owner on their machine and their phone, the business owner and whoever administers the server from outside are
-  never affected by a group's rule.
-- With sharing on the internet off nobody enters by internet, whatever the rule says.
-- A refusal says why in plain words (`403 permission_denied`, rule `group_local_only` or `outside_hours`); show the
-  engine's message as with any refusal.
-- The rule stays on the machine and is kept when the system is restored, like the permissions; it is never in a
-  `.villa` file.
-- An action that hears entries (`function.md`, section 7) gets `outside_hours` as `true` or `false` when the group has
-  hours and `null` when it has none.
-
 ## Activity
 
 The Activity view of the base (and `useAudit({ group, person, client, screen })`) says who did each thing: the person by
@@ -114,3 +89,8 @@ name and whether it is registered. Someone refused for permission is also record
 values).
 
 For guests to see your own screens, publish the page (`publish.md`).
+
+## More
+
+- `people-access.md` — a group's access rule: from where and when its people enter, who sets it and what a refusal
+  says.

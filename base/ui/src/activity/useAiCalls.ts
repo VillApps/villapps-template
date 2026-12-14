@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EngineError, pendingUndo, type AiCall, type UndoRequest } from '../../../sdk'
-import { useEngine } from '../engine/EngineContext'
+import { useChangeCounters, useEngine } from '../engine/EngineContext'
 import { hasCapability, useEngineRead } from '../engine/useEngineRead'
 import { settledOrLate, useSteadyRead } from '../engine/useSteadyRead'
 
@@ -17,7 +17,8 @@ export function useUndoOffered(): boolean {
  * What the AI asked to undo and is waiting for the person, by call. The engine announces each request made or decided.
  */
 export function usePendingUndo(): Map<string, UndoRequest> {
-  const { client, appId, atoms, writeVersion } = useEngine()
+  const { client, appId, atoms } = useEngine()
+  const { writeVersion } = useChangeCounters()
   const offered = useUndoOffered()
   const read = useCallback(async () => pendingUndo(await client.listUndoRequests(appId)), [client, appId])
   const [version, setVersion] = useState(0)
@@ -45,7 +46,8 @@ const asError = (error: unknown): EngineError => (error instanceof EngineError ?
  * overrides the other.
  */
 export function useAiCalls(screen: string | undefined): AiCallsState {
-  const { client, appId, info, writeVersion, resyncVersion, atoms } = useEngine()
+  const { client, appId, info, atoms } = useEngine()
+  const { writeVersion, resyncVersion } = useChangeCounters()
   const [state, setState] = useState<{ calls: AiCall[]; cursor: string | null; loading: boolean; error: EngineError | null }>({ calls: [], cursor: null, loading: true, error: null })
   const [again, setAgain] = useState(0)
   const now = useRef(state)

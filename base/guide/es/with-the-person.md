@@ -88,7 +88,7 @@ qué hiciste.
 { "action": "undo", "call": "6f1d2c3b-8a4e-4f7a-9b1c-0d2e3f4a5b6c", "confirm": "<the code of the plan>" }
 ```
 
-Pide deshacer **una llamada entera** (hasta 100 registros; nunca una carga, `load.md`), solo si la persona lo pide, en dos llamadas: primero el plan,
+Pide deshacer **una llamada entera** (hasta 100 registros; nunca una carga, `load-run.md`), solo si la persona lo pide, en dos llamadas: primero el plan,
 luego su código. **Confirma el dueño**, en la pantalla de deshacer del motor; mientras, nada cambia. Vuelve todo, con sus
 archivos, o no vuelve nada, con el motivo: cambió después, el registro ya no está, su id está ocupado, otros lo apuntan,
 ya no es válido, los archivos ya se borraron, ya se deshizo, no está permitido, o se renombró una opción. La persona puede

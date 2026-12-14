@@ -107,7 +107,7 @@ restarting.
 
 An action with code (`function.md`) uses libraries the same way: `npm install <library> -w app` and an `index.js` that
 imports it; the base makes the `main.js` the engine runs. Which libraries work there, and its limits, are in
-`function.md`, section 11.
+`function-libraries.md`.
 
 ## Rules for libraries
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import type { AtomEntry, EngineClient, ScreenDefinition } from '../../../sdk'
 import { ErrorBoundary } from '../ErrorBoundary'
-import { EngineProvider, screenOf, useAtomIndex, useEngine } from '../engine/EngineContext'
+import { EngineProvider, screenOf, useAtomIndex, useChangeCounters, useEngine } from '../engine/EngineContext'
 import type { Catalog, MessageProblem } from '../i18n/catalog'
 import { I18nProvider, useT } from '../i18n/I18n'
 import { panelPathOf } from '../panels/find'
@@ -116,7 +116,7 @@ function OwnView({ entry, screen, tell }: PieceProps) {
 
 function OwnPanel({ entry, screen, tell, ids, total }: PieceProps & { ids: number[]; total: number }) {
   const told = useTold(tell)
-  const { resyncVersion } = useEngine()
+  const { resyncVersion } = useChangeCounters()
   const t = useT()
   const [again, setAgain] = useState(0)
   const refresh = useCallback(() => setAgain((n) => n + 1), [])

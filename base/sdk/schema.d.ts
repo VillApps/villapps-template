@@ -1247,7 +1247,7 @@ export interface paths {
         put?: never;
         /**
          * Invite an account as a contact by its contact code
-         * @description Free for an engine (sharing on the local or virtual private network needs no subscription). An unknown code or one already a contact is `422 validation_failed` (rule `service_rejected`).
+         * @description Free for an engine (sharing on the local network needs no subscription). An unknown code or one already a contact is `422 validation_failed` (rule `service_rejected`).
          */
         post: operations["inviteContact"];
         delete?: never;
@@ -1412,10 +1412,10 @@ export interface paths {
         put?: never;
         /**
          * Allow the network door in the system firewall (Windows)
-         * @description Windows only, after the person's click: creates two inbound rules for the engine executable, TCP, asking the
-         *     system for elevation once: from the local subnet on private and domain profiles, and (added within v1)
-         *     from 100.64.0.0/10 and the current virtual private network subnets, only to this computer's addresses in them,
-         *     on any profile. The rules of earlier engines are removed. The answer says whether the needed rules now exist.
+         * @description Windows only, after the person's click: creates one inbound rule for the engine executable, TCP, from the
+         *     local subnet on private and domain profiles, asking the system for elevation once. The rules of earlier
+         *     engines are removed, also the ones they made for a virtual private network. The answer says whether the
+         *     needed rule now exists.
          *     On macOS and Linux the engine does not touch the firewall: `409 conflict` (rule `firewall_not_managed`), and
          *     the sharing screen says what to allow if the door does not answer from another machine.
          */
@@ -2170,7 +2170,7 @@ export interface paths {
          *     or on the internet (`409 conflict`, rule `sharing_off` when both are off, which also covers no account and no
          *     published page) and an active person (`409 conflict`, rule `person_inactive`). A new invitation replaces the
          *     person's unused one. Audited (`invitation_issued`, without the key). Added within v1: the
-         *     invitation carries the local and virtual private network addresses only while the app is shared there; shared
+         *     invitation carries the local network addresses only while the app is shared there; shared
          *     only on the internet it carries none, and the guest's engine reaches the host through the internet door.
          *     Sent inside a message instead (`POST .../invitation/message`) the text is shown to no one: the engine keeps
          *     it among its secrets until the first receipt or until it expires.
@@ -2280,7 +2280,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Sharing this app on the local or virtual private network
+         * Sharing this app on the local network
          * @description Whether it is on, and if it cannot be turned on, every reason (each with its rule), so the screen can say what is missing. Also when the page was last published and whether the app's atoms changed after.
          */
         get: operations["getSharing"];
@@ -3050,7 +3050,7 @@ export interface paths {
          *     only admits for the account linked to it. It tries first the transport of the last connection that worked
          *     (`Server.transport`), then the other one when a path does not connect (nothing was sent) or its internet
          *     handshake is refused; over the internet the account must be paid up (`409 conflict`, rule
-         *     `internet_needs_subscription`), on the local or virtual private network it is not asked. Enrolling and admin sessions go the same
+         *     `internet_needs_subscription`), on the local network it is not asked. Enrolling and admin sessions go the same
          *     way. It uses its admin session (opened and renewed by
          *     itself with `POST /v1/network/admin-sessions`) and `VillApps-Via: engine_screen` for an engine screen or
          *     `control_channel` for the AI. The server's answer comes back as it is, with the server's status and rule; the
@@ -3081,7 +3081,8 @@ export interface paths {
          *     `{"folder": "<photo folder on this machine>"}` to `systems`; this engine checks the folder against its
          *     `manifest.json`, packs it (`application/gzip`) and forwards the archive. Confirming or rejecting changes that
          *     lose data (`systems/{system}/pending/confirm` and `.../reject`), and installing an engine version or returning
-         *     to the previous one (`update/install`, `update/rollback`, added within v1), are the owner's acts
+         *     to the previous one (`update/install`, `update/rollback`, added within v1), and removing an app
+         *     (`apps/{app}/removal`, added within v1), are the owner's acts
          *     on an engine screen: the AI asking them gets `403 audience_denied` (rule `owner_only`) here, before anything
          *     is sent. An engine screen may
          *     also send the photo itself to `systems` as `application/gzip` (a file the owner picked); it is forwarded as
@@ -3220,6 +3221,30 @@ export interface paths {
          *     `403 audience_denied` (rule `owner_only`) before anything is sent.
          */
         post: operations["forwardServerVillaConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/villa/open/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the passphrase of a .villa kept locked on a server (owner side, forwarded)
+         * @description Added within v1. As `forwardServerVillaConfirm`, for `POST /v1/villa/open/unlock` (`unlockVilla` of
+         *     villa.yaml, with its body as it is and its `VillApps-Villa-Passphrase`, which goes to the server and nowhere
+         *     else): the answer is the server's new opening, and a wrong or missing passphrase keeps the locked one for
+         *     another try (rules `villa_wrong_passphrase`, `villa_passphrase_required`). Only the person gives the
+         *     passphrase: the `ai` audience gets `403 audience_denied` (rule `owner_only`) before anything is sent.
+         */
+        post: operations["forwardServerVillaUnlock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3433,6 +3458,89 @@ export interface paths {
          * @description Closes its sessions and streams, rereads it and serves it again; a stopped app starts. While it is being restored over, `409 conflict`, rule `app_restoring`.
          */
         post: operations["restartAdminApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/apps/{app}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What removing an app of this server loses
+         * @description Added within v1. Refuses with the rules of `removeAdminApp` that do not depend on its body, and changes
+         *     nothing. `state: ready` counts what removing the app loses (`removeAdminApp` asks for these same counts in
+         *     `accept`), says whether it is an instance and whether it keeps a license, and where a copy would be left. While
+         *     the app is being removed it answers `state: removing`; once removed, `state: removed` with the copy, until the
+         *     engine restarts (`404` afterwards). The AI reads it too, to prepare `removeAdminApp`: nothing in it is secret.
+         */
+        get: operations["checkAdminAppRemoval"];
+        put?: never;
+        /**
+         * Remove an app of this server, keeping a copy on the server or not
+         * @description Added within v1. The act of the owner of the server on an engine screen ("My servers"), after
+         *     `checkAdminAppRemoval`. Irreversible. The body and its rules are those of `removeApp` (app-details.yaml), with
+         *     the differences this file states above. `200`: removed, with the copy when `keep: copy`. `202`: removing started
+         *     and goes on (`state: removing`); `checkAdminAppRemoval` says how it ended. Once removing started the engine
+         *     finishes it, also at its next start. The AI never calls it (`403 audience_denied`, rule `owner_only`): it
+         *     prepares it in the approvals of the owner's engine, and only the owner's yes removes the app.
+         */
+        post: operations["removeAdminApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The copies saved on this server when its apps were removed
+         * @description Added within v1. The folder of the saved copies and the copies in it, newest first, as this file states above;
+         *     also those of apps that no longer exist. Reads no copy whole: what a copy brings is seen when it is opened
+         *     (`openAdminCopy`). Changes nothing. The AI reads it too.
+         */
+        get: operations["listAdminCopies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/copies/{copy}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a saved copy waiting to be opened as a new app
+         * @description Added within v1. Reads the copy `{copy}` (a name from `listAdminCopies`) as `openVilla` reads a file and leaves
+         *     it waiting among this engine's openings, with `copy` naming it; it creates no app and the copy stays where it
+         *     is. The answer is that opening (`VillaOpening` of villa.yaml), `locked: true` when the copy is encrypted and
+         *     the backup passphrase this engine keeps is missing or does not open it. `app` is the id the new app will take
+         *     when the person confirms it (`confirmVilla`, `as: new`). Refusals, with nothing left waiting: `404 not_found`,
+         *     rule `copy_unknown` (no copy with that name in the folder, or a name that is not a copy name); `422
+         *     validation_failed`, rule `instance_id_invalid` (`app` is not an app id); `409 conflict`, rule
+         *     `villa_app_exists` (an app or instance has that id); and the reading refusals of `openVilla`. The AI may leave
+         *     a copy waiting; confirming it and giving its passphrase are the person's.
+         */
+        post: operations["openAdminCopy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3840,8 +3948,9 @@ export interface paths {
          * The engine's own updates, seen from afar
          * @description Added within v1. Only an engine running from
          *     the installed layout (`<root>/versions/<version>/bin`) updates itself (else `state: unmanaged`); without the
-         *     production public keys compiled in it never asks the channel (`state: no_keys`, fail closed). At most once per
-         *     UTC day it asks the channel with only its version and target, verifies the signed `release.json`
+         *     production public keys compiled in it never asks the channel (`state: no_keys`, fail closed). By itself at
+         *     most once per UTC day, and also when its owner asks (`checkAdminUpdate`), it asks the channel with only its
+         *     version and target, verifies the signed `release.json`
          *     (`schemas/release.schema.json`) and, when the version is newer, allowed from this one (`min_from`), has not
          *     failed here and fits on disk with the pre-install backups, downloads and checks the package and says
          *     `available`; it installs nothing without `installAdminUpdate`. The same object is `AdminStatus.update`.
@@ -3849,6 +3958,36 @@ export interface paths {
         get: operations["getAdminUpdate"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the channel now whether there is a new version
+         * @description Added within v1. The owner, or the AI they connected, asks the engine to check now instead of waiting for
+         *     its own daily check: the same round as `getAdminUpdate` describes (channel, download, verification, deliveries
+         *     folder), without the once-a-day step, and it counts as today's check. It takes no body. The check runs after
+         *     the answer, which already says `state: checking`; follow it with `getAdminUpdate` until the state leaves
+         *     `checking` and `downloading`. While a check, a download or an install is running, or the engine is about to
+         *     restart, no other one starts: the answer is `202` with the state of that moment, and a state other than
+         *     `checking` or `downloading` means no check started. Less than 60 seconds after the last asked check that reached
+         *     the channel it answers `409 conflict`, rule `update_check_too_soon`, and nothing reaches the channel; an
+         *     attempt that did not reach the channel does not count. An engine that does not update itself answers
+         *     `409 conflict`, rule `update_unmanaged` (as `installAdminUpdate`), and one without the production public
+         *     keys, rule `update_no_keys`. It installs nothing: that stays with `installAdminUpdate`.
+         */
+        post: operations["checkAdminUpdate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5219,6 +5358,203 @@ export interface paths {
          *     state and what each one granted to the AI.
          */
         get: operations["getEngineState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The AI windows that are open */
+        get: operations["listAiWindows"];
+        put?: never;
+        /**
+         * Open the AI's own window on a screen
+         * @description On the page of an app of this machine (`app`, and `path` inside its page; the app's home without it) or on an
+         *     engine screen (`destination`, as goEngineScreen takes it). The window is born in the background and the answer
+         *     comes when its page has loaded and settled, or says that it did not (`loaded: false`). An app that already has
+         *     a window gets the same one, taken to the new place. With three open, `409 conflict`, rule `window_limit`.
+         *     `as` opens it as another person of the app (a person or a group): what that person would see and may do, never
+         *     more than the AI may.
+         */
+        post: operations["openAiWindow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-windows/{window}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Close an AI window */
+        delete: operations["closeAiWindow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-windows/{window}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the AI window an order and get its answer
+         * @description One order at a time per window; each waits for the page to settle (`wait_ms`, 5000 by default, never a fixed
+         *     time) and answers with what there is. `kind`:
+         *     - `go`: to another place, `path` inside the app's page or `destination` (an engine screen; it opens in this
+         *       same window, with a marked session, never in the person's).
+         *     - `see`: which screen it is, its visible text and its controls, each with the name it is ordered by: its
+         *       `data-ai-name` if it has one and, if not, its role and the text one reads. The value of a password or secret
+         *       field never travels.
+         *     - `click`, `type` (`text`; `clear` false keeps what was there; `enter` sends it), `choose` (`option` of a
+         *       drop-down, or `checked` of a check) on `control`; `scroll` (`control`, `to` or `by`).
+         *     - `dialog`: how the next `alert`, `confirm` or `prompt` is answered (`answer`, `text`); the ones that come up
+         *       are noted once, in the answer of the `click` that raised them or in the next `see`. With nothing said:
+         *       `alert` accepted, `confirm` and `prompt` dismissed.
+         *     - `file`: puts in the file field `control` a file the AI already uploaded to the app (`file`, its id).
+         *     - `plan`: positions and sizes of what is drawn (up to 200 elements) and its defects (up to 20), each with the
+         *       element that has it: `off_view`, `clipped`, `overflow`, `overlap`, `off_measure` (a control or a text off the
+         *       measures of the template; apps only) and `jank` (scrolling each zone for 1 s: a frame over 50 ms or more
+         *       than 5 % of frames dropped). `jank: false` skips the scrolling.
+         *     - `errors`: console and network errors since the window opened: screen, message, place and count; of a call
+         *       to the engine, operation, status and rule (`expected: true` when the rule is one this window gets by design).
+         *       Never a header, a session or a secret. `clear` empties them once read. Up to 50, 500 characters each.
+         *     - `image`: the picture of the page as it is drawn.
+         *     - `size`: `desktop` (1200 x 800) or `phone` (390 x 844, with the touch measures of the template).
+         *     What the window cannot do answers `409 conflict` with its rule. `plan` with `jank: true` may take up to 7 s
+         *     beyond `wait_ms`. `image` waits for the page to settle like every other order.
+         *
+         *     What each kind answers (see AiWindowOrderResult): `click` gives `clicked`, `path`, `dialogs`, `quiet` and
+         *     `navigated`; `type`, `typed`, `value`, `quiet`, `navigated` and `path`; `choose`, `chosen`, `value`, `quiet`,
+         *     `navigated` and `path`; `scroll`, `top`, `height`, `view_height`, `at_bottom` and `quiet`; `dialog`, `armed`;
+         *     `file`, `file`, `size` and `quiet`; `size`, `viewport`, `quiet` and, with `phone`, `touch`; `plan` also gives
+         *     `measured`; `see`, as a group without a person, also `own_records_hidden`. `navigated: true`, with the new
+         *     `path`, means that the click, the Enter or the choice made the document navigate to another page of the same
+         *     origin; the order is answered once the new page settles.
+         */
+        post: operations["orderAiWindow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-windows/{window}/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The AI window attaches itself to the engine that launched it
+         * @description Used only by `villapps-window --ai`. It presents `ticket`, the single-use ticket the engine wrote to its
+         *     standard input when it launched it; anything else is `403 audience_denied`, rule `window_ticket_invalid`, and
+         *     yields nothing. The response is an event stream (`text/event-stream`):
+         *     - `event: page`, `data:` an `AiWindowPage`: build the browser from scratch at `url` with `session` (a session
+         *       marked `ai_window`) as `window.__VILLAPPS_SESSION__`, at that size. The first event, and again when the
+         *       window goes to another door or changes size.
+         *     - `event: order`, `data:` an `AiWindowOrderEvent`: attend it and answer with answerAiWindowOrder.
+         *     - `event: close`, `data: {"close": true}`.
+         *     The session is withdrawn when the stream ends, and the window closes: it does not outlive its engine.
+         */
+        post: operations["attachAiWindow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-windows/{window}/orders/{order}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The AI window answers an order
+         * @description Used only by `villapps-window --ai`. The id of an order is random, told only to that window through its
+         *     stream and good for one answer: anything else is `404 not_found`, rule `order_unknown`. The answer of `image`
+         *     is the picture (JPEG or PNG of at most 4 MiB), or an empty body with the header `VillApps-No-Image`
+         *     (`unsupported`, `failed`); every other answer is an `AiWindowAnswer` of at most 512 KiB. The engine keeps only
+         *     what fits the schema of the order and never acts on it.
+         */
+        post: operations["answerAiWindowOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/apps/{app}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The test runs of an app
+         * @description The last 10 runs, the newest first, each with what failed and what got fixed since the one before.
+         */
+        get: operations["listAppTests"];
+        put?: never;
+        /**
+         * Test the whole app
+         * @description Goes through every screen of the app (each menu entry, each screen with its list, the first record and a new
+         *     one without saving, and each custom view), in each `sizes` and as the AI and as each `as`, and says of each
+         *     whether it opened, its errors, its defects and its picture. It only opens, measures and reads: it never
+         *     presses what saves, deletes or sends. It runs in the engine; the answer is the run, `running`, to read with
+         *     getAppTest. 10 s per screen and 5 min per run: what was left is listed.
+         */
+        post: operations["runAppTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/apps/{app}/tests/{test}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One test run, with each screen
+         * @description With `wait`, the answer comes when the run ends or after that many seconds. The pictures are kept for the last
+         *     3 runs; `picture: true` on a screen says it can be read with `image=n`, `n` being its index in `screens` (then
+         *     the answer is the picture). Also what the AI saved in its window since the run before, from the audit log, and
+         *     whether it undid it.
+         */
+        get: operations["getAppTest"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7727,7 +8063,7 @@ export interface components {
             engine: {
                 version: string;
             };
-            /** @description Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). */
+            /** @description Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). */
             capabilities: string[];
             field_types: components["schemas"]["baseFieldType"][];
             limits: {
@@ -8086,10 +8422,10 @@ export interface components {
                 /** @description Name the AI declared (MCP client name or VillApps-Client header), or the registered name of its client. */
                 name?: string;
                 /**
-                 * @description Door the write came through. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
+                 * @description Door the write came through. Added within v1 - ai_window, the AI's own window (ai-window.yaml), where the AI operates a page or an engine screen with its own reach; `name` is the AI client and, opened as another person, `person` is that person. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
                  * @enum {unknown}
                  */
-                via: "control_channel" | "app_page" | "engine_screen" | "companion" | "companion_page" | "entry";
+                via: "control_channel" | "app_page" | "engine_screen" | "companion" | "companion_page" | "entry" | "ai_window";
                 /**
                  * @description local (control channel and window door of this machine) or network (a guest). Added within v1; entries written before have no door and were local.
                  * @enum {unknown}
@@ -9410,7 +9746,7 @@ export interface components {
                 screen: components["schemas"]["atomId"];
                 events: ("create" | "edit" | "delete" | "reload")[];
             }[];
-            /** @description Added within v1. Runs when a person enters (opens a session from a computer over the local network, a private network or the internet, or from a phone: entered) or is refused entry once the engine knows who it is (refused). One run per entry, with who, their group, from which device, whether the device is new, the route and the time in ctx.event (functions.yaml, actions on an entry). The owner on their own machine or phone, the AI, test sessions and managing a server from outside never trigger it. */
+            /** @description Added within v1. Runs when a person enters (opens a session from a computer over the local network or the internet, or from a phone: entered) or is refused entry once the engine knows who it is (refused). One run per entry, with who, their group, from which device, whether the device is new, the route and the time in ctx.event (functions.yaml, actions on an entry). The owner on their own machine or phone, the AI, test sessions and managing a server from outside never trigger it. */
             entries?: {
                 events: ("entered" | "refused")[];
             };
@@ -9502,7 +9838,7 @@ export interface components {
                         screen: components["schemas"]["atomId"];
                         events: ("create" | "edit" | "delete" | "reload")[];
                     }[];
-                    /** @description Added within v1. Runs when a person enters (opens a session from a computer over the local network, a private network or the internet, or from a phone: entered) or is refused entry once the engine knows who it is (refused). One run per entry, with who, their group, from which device, whether the device is new, the route and the time in ctx.event (functions.yaml, actions on an entry). The owner on their own machine or phone, the AI, test sessions and managing a server from outside never trigger it. */
+                    /** @description Added within v1. Runs when a person enters (opens a session from a computer over the local network or the internet, or from a phone: entered) or is refused entry once the engine knows who it is (refused). One run per entry, with who, their group, from which device, whether the device is new, the route and the time in ctx.event (functions.yaml, actions on an entry). The owner on their own machine or phone, the AI, test sessions and managing a server from outside never trigger it. */
                     entries?: {
                         events: ("entered" | "refused")[];
                     };
@@ -10177,16 +10513,16 @@ export interface components {
             listening: boolean;
             /** @description Fixed port of the network door (the first free one from 54680, kept); null before it was ever created. */
             port: number | null;
-            /** @description IPv4 addresses of this machine on its private local networks and, after them, on its virtual private networks (added within v1). The invitation carries them in this order, 16 at most. */
+            /** @description IPv4 addresses of this machine on its private local networks. The invitation carries them in this order, 16 at most. */
             addresses: {
                 /** Format: ipv4 */
                 address: string;
                 interface?: string;
                 /**
-                 * @description Added within v1. Local network or virtual private network. Absent for the loopback address of a test engine.
+                 * @description Added within v1. Local network, the only kind. Absent for the loopback address of a test engine.
                  * @enum {string}
                  */
-                kind?: "lan" | "vpn";
+                kind?: "lan";
             }[];
             /** @description SHA-256 of the certificate (DER), lower-case hex; null before the certificate exists. */
             fingerprint: string | null;
@@ -10194,7 +10530,7 @@ export interface components {
             proof_key: boolean;
             firewall: {
                 /**
-                 * @description not_managed on macOS and Linux, where the engine does not touch the firewall. allowed needs the local network rule and, while a virtual private network is up, the rule of its current subnets and addresses; missing if one is not there.
+                 * @description not_managed on macOS and Linux, where the engine does not touch the firewall. allowed needs the local network rule; missing if it is not there.
                  * @enum {unknown}
                  */
                 state: "allowed" | "missing" | "unknown" | "not_managed";
@@ -10333,7 +10669,7 @@ export interface components {
                 account: components["schemas"]["accountId"];
                 /** Format: date-time */
                 expires_at: string;
-                /** @description Whether it carries local or virtual private network addresses. */
+                /** @description Whether it carries local network addresses. */
                 lan: boolean;
                 /** @enum {unknown} */
                 state: "pending" | "opened" | "expired";
@@ -10417,10 +10753,10 @@ export interface components {
         /** @description Added within v1. A group's access rule. */
         GroupAccess: {
             /**
-             * @description `lan`: only the machine's local network; `lan_vpn`: also a virtual private network the local door serves; `any`: also the internet (and so the phone, which enters only by internet).
+             * @description `lan`: only the machine's local network; `any`: also the internet (and so the phone, which enters only by internet).
              * @enum {unknown}
              */
-            origins: "lan" | "lan_vpn" | "any";
+            origins: "lan" | "any";
             /** @description When the group enters, in the wall time of the machine that has the system; any time if absent. */
             schedule?: {
                 days: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
@@ -10546,7 +10882,7 @@ export interface components {
                 name: string;
                 system: string;
             };
-            /** @description The guest's address on the local or virtual private network (127.0.0.1 only for test sessions). Added within v1 - for a session that came through the internet door, the guest's installation key (hex), which is how that door knows a caller. */
+            /** @description The guest's address on the local network (127.0.0.1 only for test sessions). Added within v1 - for a session that came through the internet door, the guest's installation key (hex), which is how that door knows a caller. */
             address: string;
             /**
              * @description Added within v1. How the session came in - the local network door (lan) or the internet door (tunnel).
@@ -10702,6 +11038,8 @@ export interface components {
             screens?: string[];
             targets?: string[];
             opening: string;
+            /** @description Added within v1. The file name of the copy saved on the server it comes from (`openAdminCopy` of server.yaml); absent for any other opening. */
+            copy?: string;
             /** @description `mode` is there unless `locked`. */
             villa: {
                 machine?: string;
@@ -10840,6 +11178,10 @@ export interface components {
             pending_changes?: number;
             /** @description Live network sessions. */
             sessions?: number;
+            /** @description Added within v1. Whether the owner of this server can remove it from "My servers" now (`removeAdminApp`) - false while it waits for approval, while it is being removed and for an instance whose license names another account as the owner of its business. Absent on an engine that does not remove apps from afar yet. */
+            can_remove?: boolean;
+            /** @description Added within v1. It is being removed (`removeAdminApp` goes on). Absent on an engine that does not remove apps from afar yet. */
+            removing?: boolean;
         };
         /** @description The engine's own updates (added within v1; getAdminUpdate). */
         AdminUpdate: {
@@ -10919,6 +11261,102 @@ export interface components {
             }[];
             /** @description Older lines exist that did not fit. */
             truncated: boolean;
+        };
+        /** @description What removing the app loses. */
+        RemovalCounts: {
+            /** @description Records of the app, in all its tables. */
+            records: number;
+            /** @description Of them, the ones a screen keeps (frozen, or retired and within their term). */
+            protected: number;
+            /** @description People who enter this app over the network today. */
+            network_people: number;
+            /** @description Invitations to this app that were not used yet and did not expire. */
+            invitations: number;
+            /** @description Phones linked to this app. */
+            phones: number;
+            /** @description Public addresses of this app on the internet (0 or 1). */
+            public_addresses: number;
+        };
+        /** @description Added within v1. The copy `keep: copy` left on the server. */
+        AdminRemovalCopy: {
+            /** @description Full path of the .villa on the server. */
+            path: string;
+            /** @description Encrypted with the backup passphrase kept in the engine. */
+            encrypted: boolean;
+        };
+        /** @description Added within v1. What removing an app of this server loses (`state` ready), or how its removal goes. */
+        AdminAppRemoval: {
+            id: components["schemas"]["appId"];
+            /**
+             * @description ready - it can be removed, and the other properties say what is lost; removing - it is being removed; removed - it was removed since this engine started.
+             * @enum {unknown}
+             */
+            state: "ready" | "removing" | "removed";
+            loses?: components["schemas"]["RemovalCounts"];
+            /** @description Backups of the app today (before a change and daily); `keep: nothing` removes them, `keep: copy` keeps them. Only with `state: ready`. */
+            backups?: number;
+            /** @description The system it is an instance of; null for an app from a folder. Only with `state` ready. */
+            system?: components["schemas"]["systemId"] | null;
+            /** @description The instance keeps a license. Removing the instance does not lose it - activating it again with a new code on another instance retires this activation. Only with `state` ready. */
+            licensed?: boolean;
+            /** @description The owner stopped it; it is removed without starting it. Only with `state` ready. */
+            stopped?: boolean;
+            /** @description Full path, on the server, of the folder where `keep: copy` leaves the copy. Only with `state: ready`. */
+            copies_folder?: string;
+            /** @description Whether `keep: copy` would encrypt the copy (the engine keeps a backup passphrase). Only with `state: ready`. */
+            copy_encrypted?: boolean;
+            copy?: components["schemas"]["AdminRemovalCopy"];
+            /** @description With `state` ready, after a `removeAdminApp` that answered `202` and removed nothing - why. Gone at the next attempt or when the engine restarts. */
+            failed?: {
+                rule: string;
+                message: string;
+            };
+        };
+        RemoveApp: {
+            /**
+             * @description `copy`: a .villa with data first, and the earlier backups stay. `nothing`: nothing of the app remains.
+             * @enum {unknown}
+             */
+            keep: "copy" | "nothing";
+            /** @description The app's id, written by the owner on the screen; in an act the AI prepares, the AI writes it and the owner's yes in the approvals confirms it. */
+            confirm: string;
+            accept: components["schemas"]["RemovalCounts"];
+        };
+        /** @description Added within v1. The answer of `removeAdminApp`. */
+        AdminAppRemoved: {
+            id: components["schemas"]["appId"];
+            /** @enum {unknown} */
+            state: "removed" | "removing";
+            copy?: components["schemas"]["AdminRemovalCopy"];
+        };
+        /** @description Added within v1. A copy saved on the server when an app was removed. */
+        AdminCopy: {
+            /** @description Its file name, `<app>-<YYYYMMDD-HHMMSS>Z.villa` or `<app>-<YYYYMMDD-HHMMSS>Z-<n>.villa`, for `openAdminCopy`. */
+            copy: string;
+            app: components["schemas"]["appId"];
+            /**
+             * Format: date-time
+             * @description When it was saved (UTC), from its name.
+             */
+            at: string;
+            /** @description Bytes. */
+            size: number;
+            /** @description Encrypted (it begins with the VILLACIF envelope). */
+            encrypted: boolean;
+            /** @description An app or instance with the id `app` is on this server today. */
+            app_exists: boolean;
+        };
+        /** @description Added within v1. The answer of `listAdminCopies`. */
+        AdminCopies: {
+            /** @description Full path, on the server, of the folder of the saved copies (whether it exists or not). */
+            folder: string;
+            /** @description Newest first; empty when the folder does not exist. */
+            copies: components["schemas"]["AdminCopy"][];
+        };
+        /** @description Added within v1. The body of `openAdminCopy`. */
+        OpenAdminCopy: {
+            /** @description The id the new app takes when the person confirms it (`instance_id_invalid` if it is not an app id). */
+            app: string;
         };
         BackupStatus: {
             /** @enum {string} */
@@ -11462,7 +11900,7 @@ export interface components {
             /** @enum {unknown} */
             event: "entered" | "refused";
             /** @enum {unknown} */
-            route: "local" | "private_network" | "internet";
+            route: "local" | "internet";
             /** @description Why the entry was refused; null for entered. */
             rule: string | null;
         };
@@ -12107,6 +12545,284 @@ export interface components {
                 ai_grants?: string[] | null;
             }[];
         };
+        /**
+         * @description `desktop` is 1200 x 800; `phone`, 390 x 844 with the touch measures of the template.
+         * @enum {string}
+         */
+        AiWindowSize: "desktop" | "phone";
+        /** @description Another person of the app, or one of its own groups; exactly one. Never `owner` nor `ai`. */
+        AiWindowAs: {
+            person?: components["schemas"]["accountId"];
+            group?: string;
+        };
+        AiWindow: {
+            window: string;
+            app?: string | null;
+            /** @description The engine screen it shows, if it shows one. */
+            screen?: string | null;
+            /** @description Where its page is, inside its origin. */
+            path?: string | null;
+            title?: string | null;
+            size: components["schemas"]["AiWindowSize"];
+            as?: components["schemas"]["AiWindowAs"];
+            /** @description Its page loaded and settled. false - it did not in time; `errors` says why. */
+            loaded: boolean;
+            /**
+             * @description Only with `phone`: the page took the touch measures of the template (controls of 44). false - only the width
+             *     changed: the base of the app is older than these measures, or the page does not use them.
+             */
+            touch?: boolean;
+            idle_seconds?: number;
+        };
+        AiWindowOpenRequest: {
+            /** @description The app whose page opens. Without it, `destination` must be an engine screen that needs no app. */
+            app?: string;
+            /** @description A place inside the app's page, as its address shows it (`/clientes`, `/#/reportes`). */
+            path?: string;
+            destination?: components["schemas"]["EngineScreenDestination"];
+            size?: components["schemas"]["AiWindowSize"];
+            as?: components["schemas"]["AiWindowAs"];
+        };
+        AiWindowOrderRequest: {
+            /** @enum {string} */
+            kind: "go" | "see" | "click" | "type" | "choose" | "scroll" | "dialog" | "file" | "plan" | "errors" | "image" | "size";
+            /** @description A control, by the name `see` gives it. */
+            control?: string;
+            text?: string;
+            /** @description `type`: empty the field first (default true). `errors`: empty the list once read (default false). */
+            clear?: boolean;
+            enter?: boolean;
+            option?: string;
+            checked?: boolean;
+            /** @enum {string} */
+            to?: "top" | "bottom";
+            by?: number;
+            /** @enum {string} */
+            answer?: "accept" | "dismiss";
+            /** @description The id of a file the AI uploaded to the app. */
+            file?: string;
+            /** @description `file`: the name the page sees, when it is not the uploaded one. */
+            name?: string;
+            path?: string;
+            destination?: components["schemas"]["EngineScreenDestination"];
+            size?: components["schemas"]["AiWindowSize"];
+            jank?: boolean;
+            wait_ms?: number;
+        };
+        /**
+         * @description What the order gives, by `kind`; each kind answers only the keys it names in the description of orderAiWindow. The
+         *     engine adds `operation` to each network error of a call to itself and passes the picture of `image` reduced, as
+         *     seeWindow does.
+         */
+        AiWindowOrderResult: {
+            kind: string;
+            /** @description The page settled before the wait ran out. */
+            quiet?: boolean;
+            truncated?: boolean;
+            screen?: {
+                id?: string | null;
+                title?: string;
+                path?: string;
+            };
+            text?: string;
+            controls?: {
+                name: string;
+                role: string;
+                value?: string | null;
+                checked?: boolean;
+                disabled?: boolean;
+                secret?: boolean;
+                in_view?: boolean;
+                /**
+                 * @description The base control that opens the first record of a base list or the form of a new record (not given inside the app's own code).
+                 * @enum {string}
+                 */
+                base?: "first-record" | "new-record";
+                options?: string[];
+            }[];
+            dialogs?: {
+                /** @enum {string} */
+                type: "alert" | "confirm" | "prompt";
+                message: string;
+                answer?: string | boolean | null;
+            }[];
+            /** @description `plan`: the size of what is seen; `size`: the new size of the page (`width`, `height`). */
+            viewport?: Record<string, never>;
+            elements?: {
+                name: string;
+                tag?: string;
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+            }[];
+            defects?: {
+                /** @enum {string} */
+                kind: "off_view" | "clipped" | "overflow" | "overlap" | "off_measure" | "jank";
+                element: string;
+                detail?: string;
+            }[];
+            /** @description With `jank`, each zone that scrolls and its frames during one second. A zone whose frames could not be counted carries `frames_not_measured`; one that was not scrolled also says why in `not_measured`, which is `no_time`, or `not_painting` when the browser is giving no frames, as it does while the screen of the computer is locked or asleep. */
+            zones?: Record<string, never>[];
+            errors?: {
+                /** @enum {string} */
+                kind: "console" | "exception" | "rejection" | "network" | "resource";
+                message: string;
+                where?: string | null;
+                screen?: string;
+                count: number;
+                method?: string;
+                path?: string;
+                status?: number;
+                rule?: string | null;
+                operation?: string | null;
+                expected?: boolean;
+            }[];
+            dropped?: number;
+            /** @description `click`: the control that was pressed. */
+            clicked?: string;
+            /** @description `click`, `type`, `choose`: the path of the page after the order; with `navigated`, the new one. */
+            path?: string;
+            /**
+             * @description `click`, `type`, `choose`: the order made the document navigate to another page of the same origin (`path` is
+             *     the new one); it was answered once the new page settled.
+             */
+            navigated?: boolean;
+            /** @description `type`: what was typed. */
+            typed?: string;
+            /** @description `type`, `choose`: the value of the control after the order. */
+            value?: string | null;
+            /** @description `choose`: the option or the state that was chosen. */
+            chosen?: string;
+            /** @description `scroll`: the scroll position after the order. */
+            top?: number;
+            /** @description `scroll`: the height of what scrolls. */
+            height?: number;
+            /** @description `scroll`: the height of what is seen. */
+            view_height?: number;
+            /** @description `scroll`: it reached the bottom. */
+            at_bottom?: boolean;
+            /** @description `dialog`: the answer is set for the next dialog. */
+            armed?: boolean;
+            /** @description `file`: the id of the file that was put. */
+            file?: string;
+            /** @description `file`: its size in bytes. */
+            size?: number;
+            /** @description `plan`: what was measured; `off_measure` is true when the app has the measures of a template. */
+            measured?: Record<string, never>;
+            /**
+             * @description `size` with `phone`: the page took the touch measures of the template. false - only the width changed (the
+             *     base of the app is older than these measures, or the page does not use them).
+             */
+            touch?: boolean;
+            /**
+             * @description `see`, as a group without a person: a rule of that group shows only its own records, and here there is
+             *     nobody whose they are, so those records are not shown.
+             */
+            own_records_hidden?: boolean;
+            image?: {
+                mime: string;
+                base64: string;
+                width?: number;
+                height?: number;
+            };
+        };
+        AiWindowOrderEvent: {
+            id: string;
+            /**
+             * @description `pulse` is the engine's own: whether the page loaded and settled, and at what size.
+             * @enum {string}
+             */
+            kind: "go" | "see" | "click" | "type" | "choose" | "scroll" | "dialog" | "file" | "plan" | "errors" | "image" | "size" | "pulse";
+            /** @description What the order asks, already checked by the engine. `go` carries `url`, the whole address. */
+            args?: Record<string, never>;
+            wait_ms: number;
+        };
+        AiWindowAnswer: {
+            ok: boolean;
+            /** @description With `ok`, what the order gives. */
+            result?: unknown;
+            rule?: string;
+            message?: string;
+        };
+        AppTest: {
+            test: number;
+            /**
+             * @description `cut`: it did not end in its time; `left` says what was left.
+             * @enum {string}
+             */
+            state: "running" | "done" | "cut";
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ended_at?: string | null;
+            /** @description The AI client that ran it; empty when the client did not say its name. */
+            client: string;
+            sizes?: components["schemas"]["AiWindowSize"][];
+            as?: components["schemas"]["AiWindowAs"][];
+            /** @description Screens with an error or a defect, or that did not open. */
+            failed?: number;
+            /** @description Errors and defects of the run before that no longer come up on the same screen, size and person. */
+            fixed?: number;
+            /**
+             * @description What the run did not get to (then `state` is `cut`): each screen as `<screen> · <size> · <who>`, a part of a
+             *     list as `<screen> · <part> · <size> · <who>`, everything of someone who is no longer of the app as
+             *     `* · <size> · <who>`, and why it stopped when it was not its time: `window_unavailable` (the AI window could not be opened) or that refusal's
+             *     rule (such as `window_limit`), `sweep_failed` (an engine error), `engine_stopped` (the engine stopped while it
+             *     ran), `app_changed` (the app changed while it ran).
+             */
+            left?: string[];
+            /**
+             * @description What of a screen was not looked at, as `<screen> · <part> · <size> · <who>: <reason>`: `no_records` (an empty
+             *     list has no first record), `cannot_create` (who it ran as cannot create there), `no_mark` (the page has no
+             *     control with that mark: an older base, or, for someone who cannot create, maybe an empty list), `mark_repeated` (two controls carry the same mark), `not_on_list` (the
+             *     page was not on that list when it was going to press), `not_opened`, `timed_out` or `window_lost` (the list
+             *     itself did not open, did not end in its time, or the window went away).
+             */
+            not_covered?: string[];
+            /**
+             * @description The AI lost its own window: it was open elsewhere and the run closed it instead of leaving it where it was, or
+             *     it closed while the run went and the run used another.
+             */
+            window_closed?: boolean;
+            /**
+             * @description Only in getAppTest. Besides each screen, on a base list its first record (`<screen> · first record`) and its
+             *     new-record form (`<screen> · new record`), opened by the base's own marks and never saved.
+             */
+            screens?: {
+                name: string;
+                path?: string;
+                size: components["schemas"]["AiWindowSize"];
+                as?: components["schemas"]["AiWindowAs"];
+                opened: boolean;
+                errors?: Record<string, never>[];
+                defects?: Record<string, never>[];
+                fixed?: string[];
+                picture?: boolean;
+                /** @description Stutter while scrolling could not be measured (the browser painted no frames, as while the computer's screen is locked); an empty `jank` then says nothing. */
+                frames_not_measured?: boolean;
+                /** @description On a phone round, whether the page took touch measures (`false`, an older base only changed width). */
+                touch?: boolean;
+            }[];
+            /** @description Only in getAppTest. What the AI saved in its window since the run before. */
+            saved?: {
+                /** Format: date-time */
+                at: string;
+                screen: string;
+                action: string;
+                record?: number | null;
+                as?: components["schemas"]["AiWindowAs"];
+                undone: boolean;
+                /** @description That same record was deleted afterwards (by the AI or anyone), so the test left nothing of it. */
+                deleted?: boolean;
+            }[];
+        };
+        AppTestRequest: {
+            /** @description Both by default. */
+            sizes?: components["schemas"]["AiWindowSize"][];
+            /** @description Besides the AI itself. */
+            as?: components["schemas"]["AiWindowAs"][];
+        };
         TrashEntry: {
             id: number;
             atom: components["schemas"]["atomRef"];
@@ -12651,36 +13367,11 @@ export interface components {
             id: components["schemas"]["appId"];
             accept?: components["schemas"]["IdChangeAffects"];
         };
-        /** @description What removing the app loses. */
-        RemovalCounts: {
-            /** @description Records of the app, in all its tables. */
-            records: number;
-            /** @description Of them, the ones a screen keeps (frozen, or retired and within their term). */
-            protected: number;
-            /** @description People who enter this app over the network today. */
-            network_people: number;
-            /** @description Invitations to this app that were not used yet and did not expire. */
-            invitations: number;
-            /** @description Phones linked to this app. */
-            phones: number;
-            /** @description Public addresses of this app on the internet (0 or 1). */
-            public_addresses: number;
-        };
         AppRemoval: {
             id: components["schemas"]["appId"];
             loses: components["schemas"]["RemovalCounts"];
             /** @description Backups of the app today (before a change and daily); `keep: nothing` removes them, `keep: copy` keeps them. */
             backups: number;
-        };
-        RemoveApp: {
-            /**
-             * @description `copy`: a .villa with data first, and the earlier backups stay. `nothing`: nothing of the app remains.
-             * @enum {unknown}
-             */
-            keep: "copy" | "nothing";
-            /** @description The app's id, written by the owner on the screen; in an act the AI prepares, the AI writes it and the owner's yes in the approvals confirms it. */
-            confirm: string;
-            accept: components["schemas"]["RemovalCounts"];
         };
         AppRemoved: {
             id: components["schemas"]["appId"];
@@ -14237,6 +14928,8 @@ export interface components {
         AdminPath: string;
         /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
         AppPath: string;
+        /** @description Added within v1. A saved copy's file name, as `listAdminCopies` gives it (`AdminCopy.copy`); never a path. */
+        Copy: string;
         /** @description System id (the app id in the photo's app/app.json, also `manifest.json` `system`). */
         System: components["schemas"]["systemId"];
         /** @description AI step atom id, e.g. app.clasificar_queja (an alias also resolves). */
@@ -14273,6 +14966,14 @@ export interface components {
         Approval: components["schemas"]["ApprovalId"];
         /** @description The id the command came with. */
         Command: string;
+        /** @description The id of an AI window (openAiWindow). */
+        Window: string;
+        /** @description The id the order came with. */
+        Order: string;
+        /** @description Instead of an image, why there is none. */
+        NoImage: "minimized" | "unsupported" | "failed" | "engine-screen";
+        /** @description The id of a test run. */
+        Test: number;
         /** @description The `id` of the entry. */
         Change: number;
         /** @description Id of a request to go back to works. */
@@ -14285,8 +14986,6 @@ export interface components {
         ProposalId: string;
         /** @description The command's id, as the stream said it. */
         "parameters-Command": string;
-        /** @description Instead of an image, why there is none. */
-        NoImage: "minimized" | "unsupported" | "failed" | "engine-screen";
         SystemVersion: components["schemas"]["systemVersion"];
         /** @description Load atom id, e.g. app.existencias (only its current id). */
         Load: components["schemas"]["atomId"];
@@ -18226,7 +18925,7 @@ export interface operations {
                      *       "reasons": [
                      *         {
                      *           "rule": "sharing_needs_account",
-                     *           "message": "Sharing on the local or virtual private network needs a free VillApps account."
+                     *           "message": "Sharing on the local network needs a free VillApps account."
                      *         }
                      *       ],
                      *       "page": {
@@ -19869,6 +20568,56 @@ export interface operations {
             500: components["responses"]["ServiceUnreachable"];
         };
     };
+    forwardServerVillaUnlock: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The file's passphrase (UTF-8, at least 12 characters after NFKC). Only a person gives it. */
+                "VillApps-Villa-Passphrase"?: components["parameters"]["VillaPassphrase"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    opening: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The server's answer (`unlockVilla`, the new opening). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description A reading limit (rule villa_too_large); nothing kept. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
     forwardServerVillaCancel: {
         parameters: {
             query?: never;
@@ -20161,6 +20910,246 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    checkAdminAppRemoval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What removing the app loses, or how its removal goes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "inventario_viejo",
+                     *       "state": "ready",
+                     *       "loses": {
+                     *         "records": 120,
+                     *         "protected": 0,
+                     *         "network_people": 0,
+                     *         "invitations": 0,
+                     *         "phones": 1,
+                     *         "public_addresses": 0
+                     *       },
+                     *       "backups": 5,
+                     *       "system": null,
+                     *       "licensed": false,
+                     *       "stopped": true,
+                     *       "copies_folder": "/srv/villapps/respaldos/copias-guardadas",
+                     *       "copy_encrypted": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminAppRemoval"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    removeAdminApp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "keep": "copy",
+                 *       "confirm": "inventario_viejo",
+                 *       "accept": {
+                 *         "records": 120,
+                 *         "protected": 0,
+                 *         "network_people": 0,
+                 *         "invitations": 0,
+                 *         "phones": 1,
+                 *         "public_addresses": 0
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["RemoveApp"];
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "inventario_viejo",
+                     *       "state": "removed",
+                     *       "copy": {
+                     *         "path": "/srv/villapps/respaldos/copias-guardadas/inventario_viejo-20261211-180000Z.villa",
+                     *         "encrypted": true
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminAppRemoved"];
+                };
+            };
+            /** @description Removing started and goes on; `checkAdminAppRemoval` says how it ended. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "inventario_viejo",
+                     *       "state": "removing"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminAppRemoved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listAdminCopies: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder and its copies (an empty list when the folder does not exist). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "folder": "/srv/villapps/respaldos/copias-guardadas",
+                     *       "copies": [
+                     *         {
+                     *           "copy": "ventas-20261211-153000Z-1.villa",
+                     *           "app": "ventas",
+                     *           "at": "2026-12-11T15:30:00Z",
+                     *           "size": 2483712,
+                     *           "encrypted": true,
+                     *           "app_exists": true
+                     *         },
+                     *         {
+                     *           "copy": "inventario_viejo-20261211-153000Z.villa",
+                     *           "app": "inventario_viejo",
+                     *           "at": "2026-12-11T15:30:00Z",
+                     *           "size": 18432,
+                     *           "encrypted": false,
+                     *           "app_exists": false
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminCopies"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    openAdminCopy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Added within v1. A saved copy's file name, as `listAdminCopies` gives it (`AdminCopy.copy`); never a path. */
+                copy: components["parameters"]["Copy"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "app": "inventario_viejo_copia"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OpenAdminCopy"];
+            };
+        };
+        responses: {
+            /** @description Waiting to be opened (or locked, waiting for its passphrase). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "opening": "0123456789abcdef0123456789abcdef",
+                     *       "locked": true,
+                     *       "copy": "inventario_viejo-20261211-153000Z.villa",
+                     *       "villa": {
+                     *         "app": {
+                     *           "id": "inventario_viejo",
+                     *           "title": "Inventario viejo"
+                     *         },
+                     *         "machine": "servidor",
+                     *         "written_at": "2026-12-11T15:30:00Z",
+                     *         "encrypted": true
+                     *       },
+                     *       "choices": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["VillaOpening"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description A reading limit (rule villa_too_large); nothing kept. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     stopAdminEngine: {
         parameters: {
             query?: never;
@@ -20364,6 +21353,11 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "folder": "/srv/villapps/backups"
+                 *     }
+                 */
                 "application/json": {
                     folder?: string | null;
                     skipped?: boolean;
@@ -20803,6 +21797,33 @@ export interface operations {
                     "application/json": components["schemas"]["AdminUpdate"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    checkAdminUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check started, or the engine was busy and none did; the state of this moment. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUpdate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
@@ -23299,6 +24320,323 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listAiWindows: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open windows, the oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        windows: components["schemas"]["AiWindow"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    openAiWindow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "app": "clinic",
+                 *       "path": "/clientes"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AiWindowOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description The window, open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiWindow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    closeAiWindow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI window (openAiWindow). */
+                window: components["parameters"]["Window"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        closed: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    orderAiWindow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI window (openAiWindow). */
+                window: components["parameters"]["Window"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiWindowOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The answer of the order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiWindowOrderResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    attachAiWindow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI window (openAiWindow). */
+                window: components["parameters"]["Window"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ticket: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The event stream: `page`, `order` and `close`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AiWindowOrderEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    answerAiWindowOrder: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instead of an image, why there is none. */
+                "VillApps-No-Image"?: components["parameters"]["NoImage"];
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI window (openAiWindow). */
+                window: components["parameters"]["Window"];
+                /** @description The id the order came with. */
+                order: components["parameters"]["Order"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AiWindowAnswer"];
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description Received. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        received: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAppTests: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tests: components["schemas"]["AppTest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runAppTest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AppTestRequest"];
+            };
+        };
+        responses: {
+            /** @description The run, started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppTest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getAppTest: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait for a change, 0 to 25. Default 0. */
+                wait?: components["parameters"]["Wait"];
+                /** @description The index of a screen of the run (`screens[n]`); the answer is then its picture. */
+                image?: number;
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+                /** @description The id of a test run. */
+                test: components["parameters"]["Test"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run; with `image`, the picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppTest"];
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listTrash: {

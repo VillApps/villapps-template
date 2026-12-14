@@ -40,6 +40,9 @@
         "group"
       ],
       "capability": "map",
+      "example": {
+        "host": "tiles.openfreemap.org"
+      },
       "file": "map.yaml",
       "id": "acceptMap",
       "method": "POST",
@@ -85,6 +88,7 @@
         "admin_device"
       ],
       "capability": "license",
+      "example": {},
       "file": "license.yaml",
       "id": "activateLicense",
       "method": "POST",
@@ -127,6 +131,11 @@
         "admins"
       ],
       "capability": "people",
+      "example": {
+        "contact_code": "VILLA-7K2D-9QXA",
+        "group": "captura",
+        "name": "Ana"
+      },
       "file": "people.yaml",
       "id": "addPerson",
       "method": "POST",
@@ -328,6 +337,25 @@
     {
       "ai": {
         "path": "none",
+        "reason": "Window plumbing: the AI's window answering an order with the id only it received; the AI gets the answer from orderAiWindow."
+      },
+      "audiences": [
+        "ai",
+        "test"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-window",
+      "file": "ai-window.yaml",
+      "id": "answerAiWindowOrder",
+      "method": "POST",
+      "path": "/v1/ai-windows/{window}/orders/{order}",
+      "summary": "The AI window answers an order"
+    },
+    {
+      "ai": {
+        "path": "none",
         "reason": "The window's side of seeing and taking the person."
       },
       "audiences": [
@@ -416,6 +444,9 @@
         "admin_device"
       ],
       "capability": "functions",
+      "example": {
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
       "file": "functions.yaml",
       "id": "approveFunction",
       "method": "POST",
@@ -515,6 +546,7 @@
         "owner"
       ],
       "capability": "link-code",
+      "example": {},
       "file": "server.yaml",
       "id": "approveLinkCode",
       "method": "POST",
@@ -540,6 +572,25 @@
         "type": "object"
       },
       "summary": "Approve the code just seen, linking that computer to this account as a server administered from here"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "Window plumbing: the AI's window attaching itself with the ticket of the engine that launched it; the AI reaches it through openAiWindow and orderAiWindow."
+      },
+      "audiences": [
+        "ai",
+        "test"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-window",
+      "file": "ai-window.yaml",
+      "id": "attachAiWindow",
+      "method": "POST",
+      "path": "/v1/ai-windows/{window}/attach",
+      "summary": "The AI window attaches itself to the engine that launched it"
     },
     {
       "ai": {
@@ -591,6 +642,10 @@
         "owner"
       ],
       "capability": "business-control",
+      "example": {
+        "account": 912,
+        "label": "Ana"
+      },
       "file": "business.yaml",
       "id": "blockInBusiness",
       "method": "POST",
@@ -789,6 +844,9 @@
         "owner"
       ],
       "capability": "app-details",
+      "example": {
+        "folder": "/Users/ana/Apps/control_de_pendientes"
+      },
       "file": "app-details.yaml",
       "id": "changeAppFolder",
       "method": "PUT",
@@ -832,6 +890,9 @@
         "owner"
       ],
       "capability": "app-details",
+      "example": {
+        "id": "control_de_pendientes"
+      },
       "file": "app-details.yaml",
       "id": "changeAppId",
       "method": "PUT",
@@ -899,6 +960,47 @@
     },
     {
       "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai",
+        "test"
+      ],
+      "authority": [
+        "owner",
+        "admin_device"
+      ],
+      "capability": "admin",
+      "file": "server.yaml",
+      "id": "checkAdminAppRemoval",
+      "method": "GET",
+      "path": "/v1/admin/apps/{app}/removal",
+      "summary": "What removing an app of this server loses"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai",
+        "test"
+      ],
+      "authority": [
+        "owner",
+        "admin_device",
+        "ai"
+      ],
+      "capability": "update",
+      "file": "server.yaml",
+      "id": "checkAdminUpdate",
+      "method": "POST",
+      "path": "/v1/admin/update/check",
+      "summary": "Ask the channel now whether there is a new version"
+    },
+    {
+      "ai": {
         "path": "none",
         "reason": "The check the owner's screen makes before changing the id; the AI prepares changeAppId and its summary says the effect."
       },
@@ -956,6 +1058,7 @@
         "admin_device"
       ],
       "capability": "map",
+      "example": {},
       "file": "map.yaml",
       "id": "checkMap",
       "method": "POST",
@@ -977,6 +1080,23 @@
         "type": "object"
       },
       "summary": "Ask the provider for its style, once"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "ai-window",
+      "file": "ai-window.yaml",
+      "id": "closeAiWindow",
+      "method": "DELETE",
+      "path": "/v1/ai-windows/{window}",
+      "summary": "Close an AI window"
     },
     {
       "ai": {
@@ -1073,6 +1193,7 @@
         "$ref": "#/$defs/files_yaml_schemas_UploadClose"
       },
       "capability": "files",
+      "example": {},
       "file": "files.yaml",
       "id": "closeUpload",
       "method": "POST",
@@ -1134,6 +1255,9 @@
         "group"
       ],
       "capability": "loads",
+      "example": {
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
       "file": "loads.yaml",
       "id": "confirmLoadRun",
       "method": "POST",
@@ -1283,6 +1407,9 @@
         "admin_device"
       ],
       "capability": "sources",
+      "example": {
+        "binding": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
       "file": "sources.yaml",
       "id": "connectSource",
       "method": "POST",
@@ -1484,6 +1611,7 @@
         "group"
       ],
       "capability": "entries",
+      "example": {},
       "file": "entries.yaml",
       "id": "createEntryLink",
       "method": "POST",
@@ -1555,6 +1683,10 @@
         "admins"
       ],
       "capability": "groups",
+      "example": {
+        "id": "captura",
+        "label": "Captura"
+      },
       "file": "people.yaml",
       "id": "createGroup",
       "method": "POST",
@@ -1687,6 +1819,9 @@
         "type": "object"
       },
       "capability": "systems",
+      "example": {
+        "instance": "a"
+      },
       "file": "server.yaml",
       "id": "createInstance",
       "method": "POST",
@@ -1849,6 +1984,13 @@
         "$ref": "#/$defs/undo_yaml_schemas_ProposalInput"
       },
       "capability": "ai-with-person",
+      "example": {
+        "screen": "app.tareas",
+        "values": {
+          "estado": "Abierto",
+          "titulo": "Llamar al proveedor"
+        }
+      },
       "file": "undo.yaml",
       "id": "createProposal",
       "method": "POST",
@@ -1965,6 +2107,18 @@
         ],
         "type": "object"
       },
+      "example": {
+        "values": {
+          "estado": "Abierto",
+          "etiquetas": [
+            1,
+            4
+          ],
+          "padre": 3,
+          "prioridad": 2,
+          "titulo": "Probar el filtro"
+        }
+      },
       "file": "openapi.yaml",
       "id": "createRecord",
       "method": "POST",
@@ -2069,6 +2223,12 @@
         "$ref": "#/$defs/files_yaml_schemas_UploadRequest"
       },
       "capability": "files",
+      "example": {
+        "field": "a",
+        "name": "example",
+        "screen": "a.a",
+        "size": 1
+      },
       "file": "files.yaml",
       "id": "createUpload",
       "method": "POST",
@@ -2738,6 +2898,9 @@
         "$ref": "#/$defs/exports_yaml_schemas_ListExport"
       },
       "capability": "exports",
+      "example": {
+        "format": "csv"
+      },
       "file": "exports.yaml",
       "id": "exportList",
       "method": "POST",
@@ -2831,6 +2994,10 @@
         "$ref": "#/$defs/exports_yaml_schemas_QueryExport"
       },
       "capability": "exports",
+      "example": {
+        "format": "csv",
+        "screen": "a.a"
+      },
       "file": "exports.yaml",
       "id": "exportQuery",
       "method": "POST",
@@ -2870,6 +3037,9 @@
         "type": "object"
       },
       "capability": "villa",
+      "example": {
+        "mode": "app"
+      },
       "file": "villa.yaml",
       "id": "exportVilla",
       "method": "POST",
@@ -2912,6 +3082,7 @@
         "type": "object"
       },
       "capability": "admin",
+      "example": {},
       "file": "server.yaml",
       "id": "forwardServerAdminPost",
       "method": "POST",
@@ -2935,6 +3106,7 @@
         "type": "object"
       },
       "capability": "admin",
+      "example": {},
       "file": "server.yaml",
       "id": "forwardServerAdminPut",
       "method": "PUT",
@@ -2996,6 +3168,7 @@
         "type": "object"
       },
       "capability": "admin",
+      "example": {},
       "file": "server.yaml",
       "id": "forwardServerAppPatch",
       "method": "PATCH",
@@ -3019,6 +3192,7 @@
         "type": "object"
       },
       "capability": "admin",
+      "example": {},
       "file": "server.yaml",
       "id": "forwardServerAppPost",
       "method": "POST",
@@ -3042,6 +3216,7 @@
         "type": "object"
       },
       "capability": "admin",
+      "example": {},
       "file": "server.yaml",
       "id": "forwardServerAppPut",
       "method": "PUT",
@@ -3102,6 +3277,27 @@
       "method": "GET",
       "path": "/v1/servers/{server}/villa/openings",
       "summary": "The .villa files kept ready on a server, waiting for the owner (owner side, forwarded)"
+    },
+    {
+      "ai": {
+        "class": [
+          "secret"
+        ],
+        "family": "villa",
+        "path": "decide"
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "admin",
+      "file": "server.yaml",
+      "id": "forwardServerVillaUnlock",
+      "method": "POST",
+      "path": "/v1/servers/{server}/villa/open/unlock",
+      "summary": "Give the passphrase of a .villa kept locked on a server (owner side, forwarded)"
     },
     {
       "ai": {
@@ -3300,6 +3496,25 @@
       "method": "GET",
       "path": "/v1/apps/{app}/status",
       "summary": "File diagnostics and pending changes"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "ai",
+        "person-trusted"
+      ],
+      "authority": [
+        "ai",
+        "owner"
+      ],
+      "capability": "app-tests",
+      "file": "ai-window.yaml",
+      "id": "getAppTest",
+      "method": "GET",
+      "path": "/v1/apps/{app}/tests/{test}",
+      "summary": "One test run, with each screen"
     },
     {
       "ai": {
@@ -4141,7 +4356,7 @@
       "id": "getSharing",
       "method": "GET",
       "path": "/v1/apps/{app}/sharing",
-      "summary": "Sharing this app on the local or virtual private network"
+      "summary": "Sharing this app on the local network"
     },
     {
       "ai": {
@@ -4347,6 +4562,12 @@
         "$ref": "#/$defs/screens_yaml_schemas_EngineScreenDestination"
       },
       "capability": "engine-screens",
+      "example": {
+        "app": "project_plan",
+        "control": "grants.save",
+        "screen": "grants",
+        "server": 3
+      },
       "file": "screens.yaml",
       "id": "goEngineScreen",
       "method": "POST",
@@ -4370,6 +4591,9 @@
         "admin_device"
       ],
       "capability": "update",
+      "example": {
+        "version": "example"
+      },
       "file": "server.yaml",
       "id": "installAdminUpdate",
       "method": "POST",
@@ -4419,6 +4643,9 @@
         "type": "object"
       },
       "capability": "systems",
+      "example": {
+        "folder": "example"
+      },
       "file": "server.yaml",
       "id": "installSystemPhoto",
       "method": "POST",
@@ -4440,6 +4667,9 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "contact_code": "exampleaa"
+      },
       "file": "people.yaml",
       "id": "inviteContact",
       "method": "POST",
@@ -4550,6 +4780,26 @@
       },
       "audiences": [
         "person-trusted",
+        "ai",
+        "test"
+      ],
+      "authority": [
+        "owner",
+        "admin_device"
+      ],
+      "capability": "admin",
+      "file": "server.yaml",
+      "id": "listAdminCopies",
+      "method": "GET",
+      "path": "/v1/admin/copies",
+      "summary": "The copies saved on this server when its apps were removed"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
         "person",
         "ai"
       ],
@@ -4627,6 +4877,23 @@
         "path": "see"
       },
       "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "ai-window",
+      "file": "ai-window.yaml",
+      "id": "listAiWindows",
+      "method": "GET",
+      "path": "/v1/ai-windows",
+      "summary": "The AI windows that are open"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
         "person-trusted",
         "ai",
         "test"
@@ -4642,6 +4909,25 @@
       "method": "GET",
       "path": "/v1/apps/{app}/backups",
       "summary": "The backups of an app"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "ai",
+        "person-trusted"
+      ],
+      "authority": [
+        "ai",
+        "owner"
+      ],
+      "capability": "app-tests",
+      "file": "ai-window.yaml",
+      "id": "listAppTests",
+      "method": "GET",
+      "path": "/v1/apps/{app}/tests",
+      "summary": "The test runs of an app"
     },
     {
       "ai": {
@@ -5540,6 +5826,9 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "email": "person@example.com"
+      },
       "file": "people.yaml",
       "id": "loginAccount",
       "method": "POST",
@@ -5611,6 +5900,173 @@
         "test"
       ],
       "authority": [
+        "owner",
+        "admin_device"
+      ],
+      "body_required": true,
+      "body_schema": {
+        "$defs": {
+          "server_yaml_schemas_OpenAdminCopy": {
+            "additionalProperties": false,
+            "description": "Added within v1. The body of `openAdminCopy`.",
+            "properties": {
+              "app": {
+                "description": "The id the new app takes when the person confirms it (`instance_id_invalid` if it is not an app id).",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "app"
+            ],
+            "type": "object"
+          }
+        },
+        "$ref": "#/$defs/server_yaml_schemas_OpenAdminCopy"
+      },
+      "capability": "admin",
+      "example": {
+        "app": "inventario_viejo_copia"
+      },
+      "file": "server.yaml",
+      "id": "openAdminCopy",
+      "method": "POST",
+      "path": "/v1/admin/copies/{copy}/open",
+      "summary": "Leave a saved copy waiting to be opened as a new app"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "body_required": true,
+      "body_schema": {
+        "$defs": {
+          "ai-window_yaml_schemas_AiWindowAs": {
+            "additionalProperties": false,
+            "description": "Another person of the app, or one of its own groups; exactly one. Never `owner` nor `ai`.",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "group": {
+                "maxLength": 41,
+                "type": "string"
+              },
+              "person": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+              }
+            },
+            "type": "object"
+          },
+          "ai-window_yaml_schemas_AiWindowOpenRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "description": "The app whose page opens. Without it, `destination` must be an engine screen that needs no app.",
+                "maxLength": 41,
+                "type": "string"
+              },
+              "as": {
+                "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowAs"
+              },
+              "destination": {
+                "$ref": "#/$defs/screens_yaml_schemas_EngineScreenDestination"
+              },
+              "path": {
+                "description": "A place inside the app's page, as its address shows it (`/clientes`, `/#/reportes`).",
+                "maxLength": 400,
+                "pattern": "^/[^\\\\]*$",
+                "type": "string"
+              },
+              "size": {
+                "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowSize"
+              }
+            },
+            "type": "object"
+          },
+          "ai-window_yaml_schemas_AiWindowSize": {
+            "description": "`desktop` is 1200 x 800; `phone`, 390 x 844 with the touch measures of the template.",
+            "enum": [
+              "desktop",
+              "phone"
+            ],
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          },
+          "screens_yaml_schemas_EngineScreenDestination": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "maxLength": 41,
+                "type": "string"
+              },
+              "control": {
+                "description": "The control to point at, as listEngineScreens or seeEngineScreen names it.",
+                "maxLength": 120,
+                "type": "string"
+              },
+              "params": {
+                "additionalProperties": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "description": "Added within v1. The screen's own address parameters, all required, as listEngineScreens names\nthem in `params` (the record of a full-record screen, the process of a blueprint process). One it does not\nname is 404 destination_unknown; a missing one, 422 destination_incomplete.\n",
+                "maxProperties": 4,
+                "type": "object"
+              },
+              "place": {
+                "description": "A place inside the screen (a tab, a section), as listEngineScreens names it.",
+                "maxLength": 80,
+                "type": "string"
+              },
+              "screen": {
+                "description": "The id of an engine screen (listEngineScreens).",
+                "pattern": "^[a-z][a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              "server": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "screen"
+            ],
+            "type": "object"
+          }
+        },
+        "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowOpenRequest"
+      },
+      "capability": "ai-window",
+      "example": {
+        "app": "clinic",
+        "path": "/clientes"
+      },
+      "file": "ai-window.yaml",
+      "id": "openAiWindow",
+      "method": "POST",
+      "path": "/v1/ai-windows",
+      "summary": "Open the AI's own window on a screen"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai",
+        "test"
+      ],
+      "authority": [
         "owner"
       ],
       "body_required": false,
@@ -5624,6 +6080,7 @@
         },
         "type": "object"
       },
+      "example": {},
       "file": "openapi.yaml",
       "id": "openAppWindow",
       "method": "POST",
@@ -5668,6 +6125,7 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "example": {},
       "file": "openapi.yaml",
       "id": "openHomeScreen",
       "method": "POST",
@@ -5695,6 +6153,7 @@
         "owner"
       ],
       "capability": "remotes",
+      "example": {},
       "file": "people.yaml",
       "id": "openInvitation",
       "method": "POST",
@@ -5771,6 +6230,7 @@
         "owner"
       ],
       "capability": "remotes",
+      "example": {},
       "file": "people.yaml",
       "id": "openRemoteWindow",
       "method": "POST",
@@ -5848,6 +6308,179 @@
       "method": "POST",
       "path": "/v1/apps/{app}/production/open",
       "summary": "Go back to works (the owner, on an engine screen)"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "body_required": true,
+      "body_schema": {
+        "$defs": {
+          "ai-window_yaml_schemas_AiWindowOrderRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "answer": {
+                "enum": [
+                  "accept",
+                  "dismiss"
+                ],
+                "type": "string"
+              },
+              "by": {
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "integer"
+              },
+              "checked": {
+                "type": "boolean"
+              },
+              "clear": {
+                "description": "`type`: empty the field first (default true). `errors`: empty the list once read (default false).",
+                "type": "boolean"
+              },
+              "control": {
+                "description": "A control, by the name `see` gives it.",
+                "maxLength": 200,
+                "type": "string"
+              },
+              "destination": {
+                "$ref": "#/$defs/screens_yaml_schemas_EngineScreenDestination"
+              },
+              "enter": {
+                "type": "boolean"
+              },
+              "file": {
+                "description": "The id of a file the AI uploaded to the app.",
+                "maxLength": 100,
+                "type": "string"
+              },
+              "jank": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "go",
+                  "see",
+                  "click",
+                  "type",
+                  "choose",
+                  "scroll",
+                  "dialog",
+                  "file",
+                  "plan",
+                  "errors",
+                  "image",
+                  "size"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "`file`: the name the page sees, when it is not the uploaded one.",
+                "maxLength": 200,
+                "type": "string"
+              },
+              "option": {
+                "maxLength": 400,
+                "type": "string"
+              },
+              "path": {
+                "maxLength": 400,
+                "pattern": "^/[^\\\\]*$",
+                "type": "string"
+              },
+              "size": {
+                "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowSize"
+              },
+              "text": {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "to": {
+                "enum": [
+                  "top",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              "wait_ms": {
+                "maximum": 25000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "ai-window_yaml_schemas_AiWindowSize": {
+            "description": "`desktop` is 1200 x 800; `phone`, 390 x 844 with the touch measures of the template.",
+            "enum": [
+              "desktop",
+              "phone"
+            ],
+            "type": "string"
+          },
+          "screens_yaml_schemas_EngineScreenDestination": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "maxLength": 41,
+                "type": "string"
+              },
+              "control": {
+                "description": "The control to point at, as listEngineScreens or seeEngineScreen names it.",
+                "maxLength": 120,
+                "type": "string"
+              },
+              "params": {
+                "additionalProperties": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "description": "Added within v1. The screen's own address parameters, all required, as listEngineScreens names\nthem in `params` (the record of a full-record screen, the process of a blueprint process). One it does not\nname is 404 destination_unknown; a missing one, 422 destination_incomplete.\n",
+                "maxProperties": 4,
+                "type": "object"
+              },
+              "place": {
+                "description": "A place inside the screen (a tab, a section), as listEngineScreens names it.",
+                "maxLength": 80,
+                "type": "string"
+              },
+              "screen": {
+                "description": "The id of an engine screen (listEngineScreens).",
+                "pattern": "^[a-z][a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              "server": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "screen"
+            ],
+            "type": "object"
+          }
+        },
+        "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowOrderRequest"
+      },
+      "capability": "ai-window",
+      "example": {
+        "control": "button «Guardar»",
+        "kind": "click"
+      },
+      "file": "ai-window.yaml",
+      "id": "orderAiWindow",
+      "method": "POST",
+      "path": "/v1/ai-windows/{window}/orders",
+      "summary": "Give the AI window an order and get its answer"
     },
     {
       "ai": {
@@ -5978,6 +6611,24 @@
         "$ref": "#/$defs/approvals_yaml_schemas_ActDraft"
       },
       "capability": "approvals",
+      "example": {
+        "body": {
+          "grants": [
+            "app:project_plan"
+          ]
+        },
+        "note": "Para leer las visitas y armar el reporte semanal.",
+        "operation": "replaceGrants",
+        "params": {
+          "app": "project_plan"
+        },
+        "query_params": {
+          "group": "ai"
+        },
+        "target": {
+          "kind": "local"
+        }
+      },
       "file": "approvals.yaml",
       "id": "prepareAct",
       "method": "POST",
@@ -6006,6 +6657,7 @@
         "owner"
       ],
       "capability": "link-code",
+      "example": {},
       "file": "server.yaml",
       "id": "previewLinkCode",
       "method": "POST",
@@ -6268,6 +6920,7 @@
         "$ref": "#/$defs/loads_yaml_schemas_LoadInput"
       },
       "capability": "loads",
+      "example": {},
       "file": "loads.yaml",
       "id": "previewLoad",
       "method": "POST",
@@ -6318,6 +6971,11 @@
         "$ref": "#/$defs/keeping_yaml_schemas_PrintRequest"
       },
       "capability": "keeping",
+      "example": {
+        "records": [
+          1
+        ]
+      },
       "file": "keeping.yaml",
       "id": "printRecords",
       "method": "POST",
@@ -6348,6 +7006,7 @@
         "type": "object"
       },
       "capability": "internet",
+      "example": {},
       "file": "people.yaml",
       "id": "proposeInternetSharing",
       "method": "POST",
@@ -6409,6 +7068,10 @@
         "type": "object"
       },
       "capability": "people",
+      "example": {
+        "contact_code": "exampleaa",
+        "group": "a"
+      },
       "file": "people.yaml",
       "id": "proposeInvitation",
       "method": "POST",
@@ -6452,6 +7115,12 @@
         "owner"
       ],
       "capability": "keeping",
+      "example": {
+        "records": [
+          1
+        ],
+        "screen": "a.a"
+      },
       "file": "keeping.yaml",
       "id": "purgeKeptRecords",
       "method": "POST",
@@ -6734,6 +7403,19 @@
         ],
         "type": "object"
       },
+      "example": {
+        "queries": [
+          {
+            "id": "app.project_phases"
+          },
+          {
+            "id": "app.events_after",
+            "params": {
+              "after_id": 145800
+            }
+          }
+        ]
+      },
       "file": "openapi.yaml",
       "id": "readSnapshot",
       "method": "POST",
@@ -6785,6 +7467,9 @@
         "owner"
       ],
       "capability": "ai-clients",
+      "example": {
+        "name": "a"
+      },
       "file": "people.yaml",
       "id": "registerAiClient",
       "method": "POST",
@@ -6848,6 +7533,10 @@
           "dev_origin"
         ],
         "type": "object"
+      },
+      "example": {
+        "dev_origin": "http://127.0.0.1:5173",
+        "folder": "/Users/someone/apps/project_plan"
       },
       "file": "openapi.yaml",
       "id": "registerApp",
@@ -7066,6 +7755,7 @@
         "owner"
       ],
       "capability": "account",
+      "example": {},
       "file": "people.yaml",
       "id": "removeAccountMachine",
       "method": "DELETE",
@@ -7090,6 +7780,121 @@
         "type": "object"
       },
       "summary": "Remove a computer from the account"
+    },
+    {
+      "ai": {
+        "class": [
+          "irreversible"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Remove an app of a server",
+          "es": "Quitar una app de un servidor"
+        }
+      },
+      "audiences": [
+        "person-trusted",
+        "test"
+      ],
+      "authority": [
+        "owner",
+        "admin_device"
+      ],
+      "capability": "admin",
+      "example": {
+        "accept": {
+          "invitations": 0,
+          "network_people": 0,
+          "phones": 1,
+          "protected": 0,
+          "public_addresses": 0,
+          "records": 120
+        },
+        "confirm": "inventario_viejo",
+        "keep": "copy"
+      },
+      "file": "server.yaml",
+      "id": "removeAdminApp",
+      "method": "POST",
+      "path": "/v1/admin/apps/{app}/removal",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "app-details_yaml_schemas_RemovalCounts": {
+            "additionalProperties": false,
+            "description": "What removing the app loses.",
+            "properties": {
+              "invitations": {
+                "description": "Invitations to this app that were not used yet and did not expire.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "network_people": {
+                "description": "People who enter this app over the network today.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "phones": {
+                "description": "Phones linked to this app.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "protected": {
+                "description": "Of them, the ones a screen keeps (frozen, or retired and within their term).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "public_addresses": {
+                "description": "Public addresses of this app on the internet (0 or 1).",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "records": {
+                "description": "Records of the app, in all its tables.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "records",
+              "protected",
+              "network_people",
+              "invitations",
+              "phones",
+              "public_addresses"
+            ],
+            "type": "object"
+          },
+          "app-details_yaml_schemas_RemoveApp": {
+            "additionalProperties": false,
+            "properties": {
+              "accept": {
+                "$ref": "#/$defs/app-details_yaml_schemas_RemovalCounts"
+              },
+              "confirm": {
+                "description": "The app's id, written by the owner on the screen; in an act the AI prepares, the AI writes it and the owner's yes in the approvals confirms it.",
+                "maxLength": 64,
+                "type": "string"
+              },
+              "keep": {
+                "description": "`copy`: a .villa with data first, and the earlier backups stay. `nothing`: nothing of the app remains.",
+                "enum": [
+                  "copy",
+                  "nothing"
+                ]
+              }
+            },
+            "required": [
+              "keep",
+              "confirm",
+              "accept"
+            ],
+            "type": "object"
+          }
+        },
+        "$ref": "#/$defs/app-details_yaml_schemas_RemoveApp"
+      },
+      "summary": "Remove an app of this server, keeping a copy on the server or not"
     },
     {
       "ai": {
@@ -7134,6 +7939,18 @@
         "owner"
       ],
       "capability": "app-details",
+      "example": {
+        "accept": {
+          "invitations": 0,
+          "network_people": 1,
+          "phones": 2,
+          "protected": 3,
+          "public_addresses": 0,
+          "records": 120
+        },
+        "confirm": "inventario_viejo",
+        "keep": "copy"
+      },
       "file": "app-details.yaml",
       "id": "removeApp",
       "method": "POST",
@@ -7663,6 +8480,25 @@
         ],
         "type": "object"
       },
+      "example": {
+        "grants": [
+          {
+            "atom": "app:project_plan",
+            "effect": "grant",
+            "group": "ai"
+          },
+          {
+            "atom": "action:app.tareas.delete",
+            "effect": "deny",
+            "group": "ai"
+          },
+          {
+            "atom": "field:app.tareas.descripcion",
+            "effect": "deny",
+            "group": "ai"
+          }
+        ]
+      },
       "file": "openapi.yaml",
       "id": "replaceGrants",
       "method": "PUT",
@@ -7684,6 +8520,9 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "email": "person@example.com"
+      },
       "file": "people.yaml",
       "id": "requestAccountRecovery",
       "method": "POST",
@@ -7736,6 +8575,9 @@
           "folder"
         ],
         "type": "object"
+      },
+      "example": {
+        "folder": "example"
       },
       "file": "openapi.yaml",
       "id": "requestImport",
@@ -7819,6 +8661,12 @@
         "$ref": "#/$defs/live_yaml_schemas_LiveAsk"
       },
       "capability": "live-capture",
+      "example": {
+        "field": "evidencia",
+        "record": 41,
+        "screen": "app.entregas",
+        "to": "person:102"
+      },
       "file": "live.yaml",
       "id": "requestLiveCapture",
       "method": "POST",
@@ -7870,6 +8718,10 @@
         "$ref": "#/$defs/undo_yaml_schemas_UndoRequestInput"
       },
       "capability": "undo",
+      "example": {
+        "call": "5b0c7f2e-3a1d-4c58-9e21-7d2f1a6b9c04",
+        "seal": "undo 1 · 3fa9c1"
+      },
       "file": "undo.yaml",
       "id": "requestUndo",
       "method": "POST",
@@ -7905,6 +8757,10 @@
         "type": "object"
       },
       "capability": "production",
+      "example": {
+        "confirm": "Plan del proyecto",
+        "note": "Agregar el campo de fecha que pediste."
+      },
       "file": "app-state.yaml",
       "id": "requestWorks",
       "method": "POST",
@@ -7926,6 +8782,9 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "email": "person@example.com"
+      },
       "file": "people.yaml",
       "id": "resendAccountCode",
       "method": "POST",
@@ -7976,6 +8835,10 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "code": "000000",
+        "email": "person@example.com"
+      },
       "file": "people.yaml",
       "id": "resetAccountPassword",
       "method": "POST",
@@ -8127,6 +8990,9 @@
         "admin_device"
       ],
       "capability": "backups",
+      "example": {
+        "as": "over"
+      },
       "file": "villa.yaml",
       "id": "restoreAppBackup",
       "method": "POST",
@@ -8358,11 +9224,89 @@
         "$ref": "#/$defs/ai-steps_yaml_schemas_AiStepRunRequest"
       },
       "capability": "ai-steps",
+      "example": {},
       "file": "ai-steps.yaml",
       "id": "runAiStep",
       "method": "POST",
       "path": "/v1/apps/{app}/ai-steps/{step}/runs",
       "summary": "Run an AI step and wait for its answer"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "body_required": false,
+      "body_schema": {
+        "$defs": {
+          "ai-window_yaml_schemas_AiWindowAs": {
+            "additionalProperties": false,
+            "description": "Another person of the app, or one of its own groups; exactly one. Never `owner` nor `ai`.",
+            "maxProperties": 1,
+            "minProperties": 1,
+            "properties": {
+              "group": {
+                "maxLength": 41,
+                "type": "string"
+              },
+              "person": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+              }
+            },
+            "type": "object"
+          },
+          "ai-window_yaml_schemas_AiWindowSize": {
+            "description": "`desktop` is 1200 x 800; `phone`, 390 x 844 with the touch measures of the template.",
+            "enum": [
+              "desktop",
+              "phone"
+            ],
+            "type": "string"
+          },
+          "ai-window_yaml_schemas_AppTestRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "as": {
+                "description": "Besides the AI itself.",
+                "items": {
+                  "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowAs"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              "sizes": {
+                "description": "Both by default.",
+                "items": {
+                  "$ref": "#/$defs/ai-window_yaml_schemas_AiWindowSize"
+                },
+                "maxItems": 2,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "type": "object"
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/ai-window_yaml_schemas_AppTestRequest"
+      },
+      "capability": "app-tests",
+      "example": {},
+      "file": "ai-window.yaml",
+      "id": "runAppTest",
+      "method": "POST",
+      "path": "/v1/apps/{app}/tests",
+      "summary": "Test the whole app"
     },
     {
       "ai": {
@@ -8623,6 +9567,27 @@
         ],
         "type": "object"
       },
+      "example": {
+        "operations": [
+          {
+            "expect_updated_at": "2026-11-22T17:30:12.481Z",
+            "id": 12,
+            "op": "update",
+            "screen": "app.tareas",
+            "values": {
+              "estado": "Resuelto"
+            }
+          },
+          {
+            "op": "create",
+            "screen": "app.eventos",
+            "values": {
+              "tarea": 12,
+              "tipo": "cierre"
+            }
+          }
+        ]
+      },
       "file": "openapi.yaml",
       "id": "runBatch",
       "method": "POST",
@@ -8688,6 +9653,7 @@
         "$ref": "#/$defs/functions_yaml_schemas_FunctionRunRequest"
       },
       "capability": "functions",
+      "example": {},
       "file": "functions.yaml",
       "id": "runFunction",
       "method": "POST",
@@ -8733,6 +9699,7 @@
         "$ref": "#/$defs/loads_yaml_schemas_LoadRunInput"
       },
       "capability": "loads",
+      "example": {},
       "file": "loads.yaml",
       "id": "runLoad",
       "method": "POST",
@@ -8784,6 +9751,7 @@
         },
         "type": "object"
       },
+      "example": {},
       "file": "openapi.yaml",
       "id": "runQuery",
       "method": "POST",
@@ -8834,6 +9802,9 @@
         "$ref": "#/$defs/undo_yaml_schemas_SeeInput"
       },
       "capability": "ai-with-person",
+      "example": {
+        "image": true
+      },
       "file": "undo.yaml",
       "id": "seeWindow",
       "method": "POST",
@@ -8876,6 +9847,9 @@
         "owner"
       ],
       "capability": "messages",
+      "example": {
+        "text": "example"
+      },
       "file": "people.yaml",
       "id": "sendMessage",
       "method": "POST",
@@ -8960,6 +9934,13 @@
         "$ref": "#/$defs/notices_yaml_schemas_NoticeRequest"
       },
       "capability": "notices",
+      "example": {
+        "record": 1,
+        "screen": "a.a",
+        "to": [
+          "owner"
+        ]
+      },
       "file": "notices.yaml",
       "id": "sendNotice",
       "method": "POST",
@@ -8991,6 +9972,9 @@
         "type": "object"
       },
       "capability": "ai-door",
+      "example": {
+        "enabled": false
+      },
       "file": "server.yaml",
       "id": "setAiDoor",
       "method": "PUT",
@@ -9014,6 +9998,9 @@
         "admin_device"
       ],
       "capability": "ai-steps",
+      "example": {
+        "criterion": "example"
+      },
       "file": "ai-steps.yaml",
       "id": "setAiStepCriterion",
       "method": "PUT",
@@ -9067,6 +10054,9 @@
         "owner"
       ],
       "capability": "ai-steps",
+      "example": {
+        "client": "a"
+      },
       "file": "ai-steps.yaml",
       "id": "setAiStepSettings",
       "method": "PUT",
@@ -9120,6 +10110,9 @@
         "owner"
       ],
       "capability": "ai-steps",
+      "example": {
+        "concurrency": 1
+      },
       "file": "ai-steps.yaml",
       "id": "setAppAiStepSettings",
       "method": "PUT",
@@ -9197,6 +10190,9 @@
         },
         "$ref": "#/$defs/openapi_yaml_components_schemas_Appearance"
       },
+      "example": {
+        "theme": "dark"
+      },
       "file": "openapi.yaml",
       "id": "setAppearance",
       "method": "PUT",
@@ -9226,6 +10222,7 @@
         "admin_device"
       ],
       "capability": "backups",
+      "example": {},
       "file": "server.yaml",
       "id": "setBackupPassphrase",
       "method": "PUT",
@@ -9265,6 +10262,9 @@
         "admin_device"
       ],
       "capability": "backups",
+      "example": {
+        "folder": "/srv/villapps/backups"
+      },
       "file": "server.yaml",
       "id": "setBackupPlan",
       "method": "PUT",
@@ -9310,6 +10310,11 @@
         "admin_device"
       ],
       "capability": "screen-pieces",
+      "example": {
+        "color": "#e2001a",
+        "company": "Panadería Lucero",
+        "logo": "keep"
+      },
       "file": "app-state.yaml",
       "id": "setBrand",
       "method": "PUT",
@@ -9392,6 +10397,9 @@
         "owner"
       ],
       "capability": "business-control",
+      "example": {
+        "closed": true
+      },
       "file": "business.yaml",
       "id": "setBusinessClosed",
       "method": "PUT",
@@ -9434,6 +10442,7 @@
         "admin_device"
       ],
       "capability": "entries",
+      "example": {},
       "file": "entries.yaml",
       "id": "setEntrySecret",
       "method": "PUT",
@@ -9485,6 +10494,7 @@
         "admin_device"
       ],
       "capability": "functions",
+      "example": {},
       "file": "functions.yaml",
       "id": "setFunctionSecret",
       "method": "PUT",
@@ -9531,6 +10541,11 @@
         "admins"
       ],
       "capability": "group-access",
+      "example": {
+        "access": {
+          "origins": "lan"
+        }
+      },
       "file": "people.yaml",
       "id": "setGroupAccess",
       "method": "PUT",
@@ -9543,10 +10558,9 @@
             "description": "Added within v1. A group's access rule.",
             "properties": {
               "origins": {
-                "description": "`lan`: only the machine's local network; `lan_vpn`: also a virtual private network the local door serves; `any`: also the internet (and so the phone, which enters only by internet).",
+                "description": "`lan`: only the machine's local network; `any`: also the internet (and so the phone, which enters only by internet).",
                 "enum": [
                   "lan",
-                  "lan_vpn",
                   "any"
                 ]
               },
@@ -9644,6 +10658,9 @@
         "admin_device"
       ],
       "capability": "internet",
+      "example": {
+        "on": false
+      },
       "file": "people.yaml",
       "id": "setInternetSharing",
       "method": "PUT",
@@ -9681,6 +10698,24 @@
         "admin_device"
       ],
       "capability": "screen-pieces",
+      "example": {
+        "form": [
+          {
+            "block": "fecha",
+            "height": 2,
+            "width": 4,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "block": "monto",
+            "height": 2,
+            "width": 4,
+            "x": 4,
+            "y": 0
+          }
+        ]
+      },
       "file": "app-state.yaml",
       "id": "setLayout",
       "method": "PUT",
@@ -9823,6 +10858,9 @@
         "admins"
       ],
       "capability": "license",
+      "example": {
+        "holders": []
+      },
       "file": "license.yaml",
       "id": "setLicenseSeats",
       "method": "PUT",
@@ -9877,6 +10915,7 @@
         "admins"
       ],
       "capability": "loads",
+      "example": {},
       "file": "loads.yaml",
       "id": "setLoadSettings",
       "method": "PUT",
@@ -10091,6 +11130,9 @@
         "owner"
       ],
       "capability": "messages",
+      "example": {
+        "on": false
+      },
       "file": "people.yaml",
       "id": "setMailbox",
       "method": "PUT",
@@ -10133,6 +11175,9 @@
         "admin_device"
       ],
       "capability": "map",
+      "example": {
+        "background": "off"
+      },
       "file": "map.yaml",
       "id": "setMapSettings",
       "method": "PUT",
@@ -10190,6 +11235,9 @@
         "admin_device"
       ],
       "capability": "notices",
+      "example": {
+        "enabled": false
+      },
       "file": "notices.yaml",
       "id": "setNoticeScreen",
       "method": "PUT",
@@ -10227,6 +11275,9 @@
         "admin_device"
       ],
       "capability": "own-layer",
+      "example": {
+        "folder": "example"
+      },
       "file": "license.yaml",
       "id": "setOwnLayer",
       "method": "PUT",
@@ -10271,6 +11322,9 @@
         "admin_device"
       ],
       "capability": "sharing",
+      "example": {
+        "on": false
+      },
       "file": "people.yaml",
       "id": "setSharing",
       "method": "PUT",
@@ -10307,6 +11361,15 @@
         "admin_device"
       ],
       "capability": "switches",
+      "example": {
+        "changes": [
+          {
+            "piece": "map",
+            "screen": "app.visits",
+            "state": "off"
+          }
+        ]
+      },
       "file": "switches.yaml",
       "id": "setSwitches",
       "method": "PUT",
@@ -10453,6 +11516,9 @@
         "admin_device"
       ],
       "capability": "tracking",
+      "example": {
+        "days": 1
+      },
       "file": "tracking.yaml",
       "id": "setTrackingRetention",
       "method": "PUT",
@@ -10501,6 +11567,9 @@
         "owner"
       ],
       "capability": "ai-with-person",
+      "example": {
+        "allowed": true
+      },
       "file": "undo.yaml",
       "id": "setWindowImagePermission",
       "method": "PUT",
@@ -10830,6 +11899,16 @@
         "$ref": "#/$defs/undo_yaml_schemas_ShowInput"
       },
       "capability": "ai-with-person",
+      "example": {
+        "filter": [
+          {
+            "field": "estado",
+            "op": "eq",
+            "value": "Abierto"
+          }
+        ],
+        "screen": "app.tareas"
+      },
       "file": "undo.yaml",
       "id": "showToPerson",
       "method": "POST",
@@ -10860,6 +11939,9 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "email": "person@example.com"
+      },
       "file": "people.yaml",
       "id": "signupAccount",
       "method": "POST",
@@ -10929,6 +12011,7 @@
         "type": "object"
       },
       "capability": "link-code",
+      "example": {},
       "file": "server.yaml",
       "id": "startLink",
       "method": "POST",
@@ -11033,6 +12116,7 @@
         },
         "type": "object"
       },
+      "example": {},
       "file": "openapi.yaml",
       "id": "stopEngine",
       "method": "POST",
@@ -11197,6 +12281,10 @@
         "admin_device"
       ],
       "capability": "sources",
+      "example": {
+        "binding": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
       "file": "sources.yaml",
       "id": "trustSource",
       "method": "POST",
@@ -11347,6 +12435,9 @@
         "admins"
       ],
       "capability": "groups",
+      "example": {
+        "label": "a"
+      },
       "file": "people.yaml",
       "id": "updateGroup",
       "method": "PATCH",
@@ -11388,6 +12479,9 @@
         "admins"
       ],
       "capability": "people",
+      "example": {
+        "active": false
+      },
       "file": "people.yaml",
       "id": "updatePerson",
       "method": "PATCH",
@@ -11544,6 +12638,9 @@
         ],
         "type": "object"
       },
+      "example": {
+        "values": {}
+      },
       "file": "openapi.yaml",
       "id": "updateRecord",
       "method": "PATCH",
@@ -11565,6 +12662,11 @@
         "owner"
       ],
       "capability": "remotes",
+      "example": {
+        "addresses": [
+          "192.0.2.1"
+        ]
+      },
       "file": "people.yaml",
       "id": "updateRemote",
       "method": "PATCH",
@@ -11609,6 +12711,11 @@
         "owner"
       ],
       "capability": "admin",
+      "example": {
+        "addresses": [
+          "192.0.2.1"
+        ]
+      },
       "file": "server.yaml",
       "id": "updateServer",
       "method": "PATCH",
@@ -11679,6 +12786,9 @@
         "type": "object"
       },
       "capability": "systems",
+      "example": {
+        "version": "0.0.0"
+      },
       "file": "server.yaml",
       "id": "updateSystem",
       "method": "POST",
@@ -11751,6 +12861,10 @@
         "owner"
       ],
       "capability": "account",
+      "example": {
+        "code": "000000",
+        "email": "person@example.com"
+      },
       "file": "people.yaml",
       "id": "verifyAccount",
       "method": "POST",
@@ -11941,6 +13055,31 @@
         "$ref": "#/$defs/blueprint_yaml_schemas_BlueprintBatch"
       },
       "capability": "blueprint",
+      "example": {
+        "changes": [
+          {
+            "gente": [
+              "Ana"
+            ],
+            "kind": "area",
+            "new": "sales",
+            "nombre": "Sales"
+          },
+          {
+            "area": "sales",
+            "kind": "proceso",
+            "new": "orders",
+            "nombre": "Orders"
+          },
+          {
+            "kind": "parte",
+            "new": "form",
+            "proceso": "orders",
+            "titulo": "Order form"
+          }
+        ],
+        "message": "First map of orders"
+      },
       "file": "blueprint.yaml",
       "id": "writeBlueprint",
       "method": "POST",

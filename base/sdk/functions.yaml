@@ -225,8 +225,8 @@
 #   change heard only by actions that cannot run (pending approval, revoked, missing a key, invalid) is dropped.
 #
 # Actions on an entry (added within v1). An approved action with `triggers.entries` runs by itself each time a person
-# enters the app (`entered`: a session is created from a computer over the local network, a private network or the
-# internet, or from a phone) or is refused entry once the engine knows who it is (`refused`: the person is inactive
+# enters the app (`entered`: a session is created from a computer over the local network or the internet, or from a
+# phone) or is refused entry once the engine knows who it is (`refused`: the person is inactive
 # (`person_inactive`) or the device was removed from their VillApps account (`device_removed`), and later rules). A
 # device the owner closed (`device_revoked`) does not trigger it. What is refused before the engine knows who it is
 # (sharing off, a bad credential, too many attempts) never triggers it, nor do the owner on their own machine or
@@ -250,7 +250,7 @@
 #   `person` `person:<account>` and `name` their name; `group` their group; `device` `{id, name, system, new}`, the
 #   device they came from (`id` null when refused before the device was registered; `new` true only the first time
 #   that installation enters this app, also after it was removed and invited again; false for devices that existed
-#   before this was added, and null when the engine could not tell); `route` `local`, `private_network` or `internet`;
+#   before this was added, and null when the engine could not tell); `route` `local` or `internet`;
 #   `phone` whether the device is a phone; `outside_hours` whether it is out of the hours of their group (true or
 #   false when their group has hours, `setGroupAccess` in people.yaml; true for a refusal `outside_hours`; null when the
 #   group has no hours); `rule` why it was refused (the rule of the refusal, null for `entered`).
@@ -988,7 +988,7 @@ schemas:
       event:
         enum: [entered, refused]
       route:
-        enum: [local, private_network, internet]
+        enum: [local, internet]
       rule:
         description: Why the entry was refused; null for entered.
         type: [string, 'null']

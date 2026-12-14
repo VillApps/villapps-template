@@ -443,7 +443,7 @@ paths:
       tags: [account]
       operationId: inviteContact
       summary: Invite an account as a contact by its contact code
-      description: Free for an engine (sharing on the local or virtual private network needs no subscription). An unknown code or one already a contact is `422 validation_failed` (rule `service_rejected`).
+      description: Free for an engine (sharing on the local network needs no subscription). An unknown code or one already a contact is `422 validation_failed` (rule `service_rejected`).
       x-villapps-audience: [person-trusted]
       x-villapps-authority: [owner]
       x-villapps-capability: account
@@ -722,10 +722,10 @@ paths:
       operationId: allowNetworkFirewall
       summary: Allow the network door in the system firewall (Windows)
       description: |
-        Windows only, after the person's click: creates two inbound rules for the engine executable, TCP, asking the
-        system for elevation once: from the local subnet on private and domain profiles, and (added within v1)
-        from 100.64.0.0/10 and the current virtual private network subnets, only to this computer's addresses in them,
-        on any profile. The rules of earlier engines are removed. The answer says whether the needed rules now exist.
+        Windows only, after the person's click: creates one inbound rule for the engine executable, TCP, from the
+        local subnet on private and domain profiles, asking the system for elevation once. The rules of earlier
+        engines are removed, also the ones they made for a virtual private network. The answer says whether the
+        needed rule now exists.
         On macOS and Linux the engine does not touch the firewall: `409 conflict` (rule `firewall_not_managed`), and
         the sharing screen says what to allow if the door does not answer from another machine.
       x-villapps-audience: [person-trusted]
@@ -2464,7 +2464,7 @@ paths:
         or on the internet (`409 conflict`, rule `sharing_off` when both are off, which also covers no account and no
         published page) and an active person (`409 conflict`, rule `person_inactive`). A new invitation replaces the
         person's unused one. Audited (`invitation_issued`, without the key). Added within v1: the
-        invitation carries the local and virtual private network addresses only while the app is shared there; shared
+        invitation carries the local network addresses only while the app is shared there; shared
         only on the internet it carries none, and the guest's engine reaches the host through the internet door.
         Sent inside a message instead (`POST .../invitation/message`) the text is shown to no one: the engine keeps
         it among its secrets until the first receipt or until it expires.
@@ -2715,7 +2715,7 @@ paths:
     get:
       tags: [sharing]
       operationId: getSharing
-      summary: Sharing this app on the local or virtual private network
+      summary: Sharing this app on the local network
       description: Whether it is on, and if it cannot be turned on, every reason (each with its rule), so the screen can say what is missing. Also when the page was last published and whether the app's atoms changed after.
       x-villapps-audience: [person-trusted, ai]
       x-villapps-authority: [owner, admins, ai]
@@ -2736,7 +2736,7 @@ paths:
                 app: project_plan
                 on: false
                 reasons:
-                  - { rule: sharing_needs_account, message: Sharing on the local or virtual private network needs a free VillApps account. }
+                  - { rule: sharing_needs_account, message: Sharing on the local network needs a free VillApps account. }
                 page: { published: false, published_at: null, stale: false }
                 people_connected: 0
         '401':
@@ -3663,7 +3663,7 @@ schemas:
         description: Fixed port of the network door (the first free one from 54680, kept); null before it was ever created.
       addresses:
         type: array
-        description: IPv4 addresses of this machine on its private local networks and, after them, on its virtual private networks (added within v1). The invitation carries them in this order, 16 at most.
+        description: IPv4 addresses of this machine on its private local networks. The invitation carries them in this order, 16 at most.
         items:
           type: object
           required: [address]
@@ -3675,8 +3675,8 @@ schemas:
               type: string
             kind:
               type: string
-              enum: [lan, vpn]
-              description: Added within v1. Local network or virtual private network. Absent for the loopback address of a test engine.
+              enum: [lan]
+              description: Added within v1. Local network, the only kind. Absent for the loopback address of a test engine.
       fingerprint:
         type: [string, 'null']
         description: SHA-256 of the certificate (DER), lower-case hex; null before the certificate exists.
@@ -3690,7 +3690,7 @@ schemas:
         properties:
           state:
             enum: [allowed, missing, unknown, not_managed]
-            description: not_managed on macOS and Linux, where the engine does not touch the firewall. allowed needs the local network rule and, while a virtual private network is up, the rule of its current subnets and addresses; missing if one is not there.
+            description: not_managed on macOS and Linux, where the engine does not touch the firewall. allowed needs the local network rule; missing if it is not there.
       apps_shared:
         type: array
         items:
@@ -3898,8 +3898,8 @@ schemas:
     additionalProperties: false
     properties:
       origins:
-        enum: [lan, lan_vpn, any]
-        description: "`lan`: only the machine's local network; `lan_vpn`: also a virtual private network the local door serves; `any`: also the internet (and so the phone, which enters only by internet)."
+        enum: [lan, any]
+        description: "`lan`: only the machine's local network; `any`: also the internet (and so the phone, which enters only by internet)."
       schedule:
         description: When the group enters, in the wall time of the machine that has the system; any time if absent.
         type: array
@@ -4112,7 +4112,7 @@ schemas:
             type: string
       address:
         type: string
-        description: The guest's address on the local or virtual private network (127.0.0.1 only for test sessions). Added within v1 - for a session that came through the internet door, the guest's installation key (hex), which is how that door knows a caller.
+        description: The guest's address on the local network (127.0.0.1 only for test sessions). Added within v1 - for a session that came through the internet door, the guest's installation key (hex), which is how that door knows a caller.
       transport:
         enum: [lan, tunnel]
         description: Added within v1. How the session came in - the local network door (lan) or the internet door (tunnel).
@@ -4424,7 +4424,7 @@ schemas:
                 format: date-time
               lan:
                 type: boolean
-                description: Whether it carries local or virtual private network addresses.
+                description: Whether it carries local network addresses.
               state:
                 enum: [pending, opened, expired]
               remote:

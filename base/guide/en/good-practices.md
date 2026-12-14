@@ -23,7 +23,8 @@ be a programmer: they want something they can use at once.
 When a task has several parts (an order with client, lines and payment), show **one step at a time**: use the `Steps`
 piece. It says where the person is ("Step 2 of 3"), brings Back, Next and Finish, and its Next / Finish is the one
 primary button of the screen. It keeps what was written in a step when the person goes back. Do not make the steps by
-hand: the piece, its props and a complete example are in `ready-pieces.md`. The minimal use:
+hand: the piece and its props are in `ready-pieces.md`, a complete example in `ready-pieces-example.md`. The minimal
+use:
 
 ```tsx file=app/screens/new_order/View.tsx
 import { useState } from 'react'
@@ -141,21 +142,7 @@ export function Clock() {
 }
 ```
 
-## 5. What `check` and `test` say
+## More
 
-`npm run check` (`check-your-work.md`) fails on a loose measure and gives notices for long texts:
-
-```text
-app/screens/board/board.css:12  padding: 10px → var(--space-3) (or, if it really needs a measure of its own, write "/* own-measure: <reason> */" on that line)
-app/messages/en.json: orders.button.save_all (en): 6 words, the limit is 4
-```
-
-- **A measure line** says file and line, the property and value, and the name to use: change it to that name (or the
-  nearest one you prefer). It makes `check` fail.
-- **A long text** says file, message key, language and the words it has against the limit. It is a notice, not a
-  failure: shorten it, and if it cannot be shorter, tell the person why.
-- **`npm test`** also sweeps every custom view of the app, by itself, and names the screen that fails: "shows 2 primary
-  buttons at once" (keep one) or "re-renders N elements per idle second" (a clock or timer is redrawing the whole
-  screen: move its state to a small child), or "did not mount" (the view failed: its error comes with it).
-
-If you are copying an example of this guide, it already passes all of this.
+- `good-practices-check.md` — what `npm run check` and `npm test` say about a screen (a loose measure, a long text, two
+  primary buttons, a screen that redraws while idle) and what to do with each.

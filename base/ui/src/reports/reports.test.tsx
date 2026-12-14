@@ -11,6 +11,8 @@ import { BASE_CHART_TYPES, type ChartDeclaration, type ReportDefinition } from '
 // denied is withheld, and a custom type in the app's folder is found by being there.
 
 const current: { report: ReportDefinition } = { report: {} }
+// How many times the custom type `app.stars` was painted.
+const painted = vi.hoisted(() => ({ stars: 0 }))
 
 vi.mock('./sources', async (importOriginal) => {
   const real = await importOriginal<typeof import('./sources')>()
@@ -20,7 +22,10 @@ vi.mock('./sources', async (importOriginal) => {
       ...real.chartLoaders,
       // A custom type, as if it were in `app/charts/stars/Chart.tsx`: nothing in the base names it.
       '/somewhere/app/charts/stars/Chart.tsx': async () => ({
-        default: ({ rows }: { rows: unknown[] }) => createElement('p', null, `stars over ${rows.length} rows`),
+        default: ({ rows }: { rows: unknown[] }) => {
+          painted.stars += 1
+          return createElement('p', null, `stars over ${rows.length} rows`)
+        },
       }),
       // Broken custom types: one that throws when drawing and another without `export default`.
       '/somewhere/app/charts/broken/Chart.tsx': async () => ({
@@ -210,6 +215,17 @@ describe('reports · indicators, permissions, detail and custom types', () => {
     await open(engine({ charts: [{ ...q, type: 'bar', title: 'Broken', x: 'zone', series: [amount] }, BY_TYPE.pie.chart] }))
     expect(await within(await card('Broken')).findByRole('alert')).toHaveTextContent('The query app.sales does not return the columns: zone.')
     expect((await card('Pie')).textContent).toContain('North: 150')
+  })
+
+  it('a write to a table the report does not read does not repaint its pieces', async () => {
+    const fake = engine({ charts: [{ ...q, type: 'app.stars', title: 'Stars' }] })
+    await open(fake)
+    expect(await within(await card('Stars')).findByText('stars over 5 rows')).toBeInTheDocument()
+    await waitFor(() => expect(fake.streams.length).toBeGreaterThan(0))
+    const before = painted.stars
+    for (let i = 0; i < 3; i++) act(() => fake.notify({ tables: ['notes'] }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(painted.stars).toBe(before)
   })
 
   it('a custom type (`app/charts/stars/Chart.tsx`) is declared as `app.stars` and drawn, without touching the base', async () => {

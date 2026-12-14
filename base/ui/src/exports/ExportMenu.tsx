@@ -97,7 +97,7 @@ export function ExportMenu({ label, choices, small }: { label: string; choices: 
   }
   if (choices.length === 0) return null
   return (
-    <div className={small ? 'export-menu small' : 'export-menu'} ref={root} onKeyDown={(e) => {
+    <div className={small ? 'export-menu small' : 'export-menu'} data-base-piece ref={root} onKeyDown={(e) => {
       if (e.key === 'Escape' && open) {
         e.stopPropagation()
         setOpen(false)

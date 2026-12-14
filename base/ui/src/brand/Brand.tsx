@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { EngineError, PIECES_CAPABILITY, type Brand, type BrandLogo } from '../../../sdk'
-import { useEngine } from '../engine/EngineContext'
+import { useChangeCounters, useEngine } from '../engine/EngineContext'
 import { useT } from '../i18n/I18n'
 import { brandVariables } from './color'
 
@@ -16,7 +16,8 @@ const BrandContext = createContext<BrandValue>({ brand: null, error: null })
  * the owner sets it on an engine screen. It is re-read on every notice that something in the app changed.
  */
 export function BrandProvider({ children }: { children: ReactNode }) {
-  const { client, appId, info, atoms, loading, resyncVersion } = useEngine()
+  const { client, appId, info, atoms, loading } = useEngine()
+  const { resyncVersion } = useChangeCounters()
   const [value, setValue] = useState<BrandValue>({ brand: null, error: null })
   const served = (info?.capabilities.includes(PIECES_CAPABILITY) ?? false) && !loading
 

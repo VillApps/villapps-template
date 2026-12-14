@@ -74,3 +74,34 @@ describe('styles in both reading directions', () => {
     expect(physicalDeclarations('a { margin-inline-start: 1px; padding: 0 1px 2px 1px; text-align: start; margin: 0 auto }')).toEqual([])
   })
 })
+
+// The base's list controls that are shorter than a control on purpose (column headers, the link that opens a row, the
+// row and filter toggles) declare it with `--villapps-compact: 1`, so the check of the base's measures does not flag
+// them; the property does not inherit, so only the control itself is compact.
+describe('compact base controls', () => {
+  const styles = css['ui/src/styles.css']!.replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body! }))
+  const declares = (selector: string) =>
+    rules.some((r) => r.selector.split(',').map((s) => s.trim()).includes(selector) && /--villapps-compact:\s*1\b/.test(r.body))
+
+  it('the base list carries the declaration on its header, row and toggle buttons', () => {
+    for (const selector of ['button.sort', 'button.row-open', '.tree-toggle', '.near-this', '.chip-remove', '.group-toggle']) {
+      expect(declares(selector), selector).toBe(true)
+    }
+  })
+
+  it('the chart legend toggles are compact where they are shorter, and stop being so where they take the full height', () => {
+    expect(declares('.chart-legend-toggle')).toBe(true)
+    // The narrow-screen block that gives them --control-height, up to the next at-rule.
+    const full = styles.search(/\.chart-legend-toggle\s*\{\s*min-height:\s*var\(--control-height\)/)
+    expect(full).toBeGreaterThan(-1)
+    const start = styles.lastIndexOf('@media', full)
+    expect(styles.slice(start, full)).toMatch(/^@media \(max-width: 760px\)/)
+    const block = styles.slice(start, styles.indexOf('@', start + 1))
+    expect(block).toMatch(/\.chart-legend-toggle\s*\{\s*--villapps-compact:\s*initial;?\s*\}/)
+  })
+
+  it('the property does not inherit', () => {
+    expect(styles).toMatch(/@property --villapps-compact\s*\{[^}]*inherits:\s*false/)
+  })
+})

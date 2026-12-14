@@ -4,6 +4,9 @@
    compares them with `look.fixture.css`); the faces are in `fonts.css`.
    The brand of the app (`brand/color.ts`) only paints through --brand-*: buttons, focus, the chosen menu item, row
    links and the first two chart series. Without it, all of that is ink. */
+/* Only the control that declares it is compact, not what it holds. */
+@property --villapps-compact { syntax: '*'; inherits: false; }
+
 :root {
   --bg: #f4f4f2; --surface: #ffffff; --elev: #e2e2df; --line: rgba(18,18,18,.16);
   --ink: #121212; --ink2: #56575a; --ink3: #5d5e61; --sobre: #f4f4f2; --som: rgba(0,0,0,.42);
@@ -63,6 +66,9 @@
 @media (pointer: coarse) {
   :root { --control-height: 2.75rem; --row-pad: 0.75rem; }
 }
+/* The same measures when the window says it is a phone (the mark `data-villapps-touch`): a narrow window alone does not
+   change them. Every `pointer: coarse` block has a twin like this one (`touch-mark.test.ts`). */
+:root[data-villapps-touch] { --control-height: 2.75rem; --row-pad: 0.75rem; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #090c11; --surface: #11161e; --elev: #1a212c; --line: rgba(190,210,245,.15);
@@ -169,8 +175,10 @@ button:disabled, button[aria-disabled='true'] { opacity: 0.55; cursor: default; 
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent-line); }
 button.danger { color: var(--bad); border-color: var(--bad); }
 /* The dense ones keep their small size. */
-.chip-remove, .tree-toggle, .near-this, .group-toggle, .layout-stretch, .layout-controls button, .proposal-mark button, .load-try button, .export-menu.small > button, .pending-badge { min-height: 0; }
-button.sort, button.row-open { all: unset; cursor: pointer; font: inherit; color: inherit; }
+/* Compact on purpose: these controls are shorter than --control-height. `--villapps-compact: 1` says so to the check of
+   the base's measures (it counts only on the base's own controls, never inside app code). */
+.chip-remove, .tree-toggle, .near-this, .group-toggle, .layout-stretch, .layout-controls button, .proposal-mark button, .load-try button, .export-menu.small > button, .pending-badge { min-height: 0; --villapps-compact: 1; }
+button.sort, button.row-open { all: unset; cursor: pointer; font: inherit; color: inherit; --villapps-compact: 1; }
 button.row-open { font-weight: 500; color: var(--accent-ink); text-decoration: underline; }
 button.row-open:focus-visible, button.sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
@@ -528,7 +536,7 @@ input[type='email'], input[type='url'], input[type='tel'], input[type='number'],
 .chart-brush { fill: var(--accent); fill-opacity: 0.15; stroke: var(--accent); pointer-events: none; }
 .chart-zoom { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: var(--space-3) 0; font-size: var(--text-strong); }
 .chart-zoom button { padding: var(--space-2) var(--space-3); min-height: var(--control-height); }
-.chart-legend-toggle { border: none; background: none; padding: var(--space-1) var(--space-2); min-height: calc(var(--control-height) - var(--space-3)); border-radius: var(--radius); }
+.chart-legend-toggle { border: none; background: none; padding: var(--space-1) var(--space-2); min-height: calc(var(--control-height) - var(--space-3)); border-radius: var(--radius); --villapps-compact: 1; }
 .chart-legend-toggle:hover { background: var(--tint); }
 .chart-legend-toggle[aria-pressed='false'] .chart-legend-name { text-decoration: line-through; color: var(--muted); }
 .chart-legend-toggle[aria-pressed='false'] .chart-swatch { opacity: 0.3; }
@@ -570,6 +578,8 @@ tr.row-mark.tone-good > * { background: color-mix(in srgb, var(--chart-good) 12%
   /* The round ones go to the center and fit: they do not scroll. */
   :is([data-chart='pie'], [data-chart='donut'], [data-chart='gauge'], [data-chart='radar']) .chart-svg { min-width: 0; }
   .chart-zoom button, .chart-legend-toggle { min-height: var(--control-height); }
+  /* Here it has the full height: it is no longer compact. */
+  .chart-legend-toggle { --villapps-compact: initial; }
 }
 @media (prefers-reduced-motion: reduce) {
   .group-arrow, .chart-card[aria-busy='true'] > *, .indicator[aria-busy='true'] > * { transition: none; }

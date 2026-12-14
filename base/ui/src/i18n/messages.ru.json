@@ -125,6 +125,7 @@
   "activity.via.companion": "Телефон",
   "activity.via.companion_page": "Страница приложения на телефоне",
   "activity.via.entry": "Вход из интернета",
+  "activity.via.ai_window": "Окно ИИ",
   "activity.action.create": "Создание",
   "activity.action.update": "Изменение",
   "activity.action.delete": "Удаление",

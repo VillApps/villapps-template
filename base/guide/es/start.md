@@ -41,46 +41,10 @@ funciona.
 
 ## Qué página contesta qué petición
 
-| La persona pide… | Lee |
-|---|---|
-| **toda conversación, primero**: retomar el proyecto, anotar lo hecho y lo que sigue; «cómo va mi proyecto» | `pick-up.md` |
-| «anota un lote», áreas, procesos, partes, «dibuja el diagrama de un proceso» | `blueprint.md` |
-| «agrega un campo / una columna / un valor a …» | `add-a-field.md` |
-| «agrega una pantalla para capturar …» y su entrada de menú | `capture-screen.md` |
-| «adjuntar fotos, archivos, video, audio», «leer una báscula o un sensor» | `files-and-devices.md` |
-| «cada … con sus …», «qué espera o está atrasado», «capturar muchos seguidos», «como árbol», «qué está cerca» | `screen-pieces.md` |
-| una portada, el logo y los colores de la empresa, cómo se acomoda una ficha | `home-and-brand.md` |
-| «ponla en producción», o tus cambios no se ven | `production.md` |
-| «llénalo y yo lo reviso», «yo tomo la foto, pídemela», «pídele a Ana …», «llévame a …», «qué tengo en pantalla», «qué hiciste», «deshaz eso» | `with-the-person.md` |
-| «muéstrame … como tablero / resumen / en colores» | `own-view.md` |
-| «un botón, una etiqueta, un formulario por pasos, una lista larga, una pantalla vacía» | `ready-pieces.md` |
-| «que esta pantalla se vea bien», antes de escribir un `View.tsx` o un CSS | `good-practices.md` |
-| «muéstrame cifras / una gráfica / un reporte de …» | `reports.md` |
-| «un tipo de gráfica que la base no trae» | `own-chart.md` |
-| «mete este Excel / CSV en la app», «carga este archivo cada semana» | `load.md` |
-| «lee nuestra otra base / sistema, en vivo» | `source.md` |
-| «sácalo a Excel / CSV / PDF», «imprímelo» | `export.md` |
-| «usa esta librería» (una que la base no trae) | `own-library.md` |
-| «un campo que se vea o se edite distinto» | `own-field-type.md` |
-| «que la IA pueda consultar / resumir …» | `ai-tool.md` |
-| «que un paso lo resuelva la IA: decidir, clasificar, redactar, extraer, resumir, validar…» | `ai-step.md` |
-| «hacer algo que solo el código puede: cambiar muchos registros con una regla, un cálculo, un ciclo largo, llamar a otro servicio de internet, algo cada hora o cada día, algo cada vez que se guarda un registro», un botón en una lista | `function.md` |
-| «un formulario que alguien llena sin cuenta, un formulario de contacto para un sitio, un aviso de otro servicio (un webhook)» | `entry.md` |
-| textos, traducciones, otros idiomas, de derecha a izquierda | `texts.md` |
-| «quiero ver dónde anda mi gente», «guarda el recorrido de cada repartidor» | `tracking.md` |
-| «cerrado, que nadie lo cambie», «aquí no se borra nada», «quién lo leyó o imprimió» | `kept-records.md` |
-| quitar o renombrar algo que tiene datos | `data-loss.md` |
-| «mi cuenta», «mis servidores», «abre este .villa», «mis respaldos», lo que solo hace la persona dueña | `operate-villapps.md` |
-| qué pueden ver y hacer la IA o la página | `permissions.md` |
-| otras personas, grupos, quién ve qué registros | `people.md` |
-| «que otros usen la app por la red local o por internet» | `publish.md` |
-| «vender esta app a negocios con licencia» | `licensed-system.md` |
-| «agregar algo a un sistema comprado» | `own-layer.md` |
-| «actualiza la plantilla» | `update-the-base.md` |
-| algo se ve distinto en otra computadora | `webviews.md` |
-| qué es abierto y qué no, quién escribió el código, qué sale de la máquina, qué cubre cada licencia | `what-this-is.md` |
-| cómo encajan las piezas | `architecture.md` |
-| cada propiedad de cada archivo, con su regla | `reference/index.md` |
+**Toda conversación, primero: `pick-up.md`**, sea cual sea la petición. Después lee `map.md`: lista lo que la persona
+puede pedir y la página que contesta cada petición. El mismo mapa está en `AGENTS.md`, en la raíz, y es el índice de la
+herramienta `guide` del motor; los tres se generan de una sola fuente (`map.json`), así que es el único lugar donde
+buscar una petición.
 
 ## Una copia pelada de la plantilla
 

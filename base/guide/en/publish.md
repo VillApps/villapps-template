@@ -29,4 +29,4 @@ output, `dist/embed/` (`embed.js` and `embed.css`), and publishes it with the re
 - A page published earlier does not have it: after updating the base (`update-the-base.md`), publish again.
 - If that second build fails, the command says so with the reason and publishes the rest; on the phone those pieces do
   not open until you fix it and publish again.
-- How to write a screen that works on the phone: `own-view.md`.
+- How to write a screen that works on the phone: `own-view-phone.md`.

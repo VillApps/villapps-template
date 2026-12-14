@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EngineError, SEE_LIMITS, distanceText, distanceUnit, isFileFieldType, pointOf, treeOf, type EngineRecord, type Near, type RecordPage, type ScreenDefinition } from '../../../sdk'
 import { screenOf, useAtomIndex, useBaseOf, useChangeVersion, useEngine } from '../engine/EngineContext'
+import { useSteadyRead } from '../engine/useSteadyRead'
 import { useAppCurrency } from '../fields/hooks'
 import { currencyText } from '../fields/texts'
 import { useI18n, useT } from '../i18n/I18n'
@@ -13,6 +14,7 @@ import { ListExportMenu } from '../exports/actions'
 import { FilterBar } from './FilterBar'
 import { dependsOnToday, useBaseName, useColumns, useJoinFields } from './columns'
 import { isSortable, toFilter, type FilterDraft } from './filters'
+import { FIRST_RECORD_MARK } from './aiMarks'
 import { NearBar } from './NearBar'
 import { useToday } from './useToday'
 
@@ -41,7 +43,7 @@ interface Props {
 
 /** The declared list of a capture screen: columns, order, search, filters, totals and pages. */
 export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect, onPage, selection, initialDrafts, initialSearch, seed, onSeeded }: Props) {
-  const { client, appId, grants } = useEngine()
+  const { client, appId, grants, info } = useEngine()
   // When the user changes the permissions, the list is read again: what was reserved may come back (or go away).
   const grantsKey = useMemo(() => [...grants.denied].sort().join('|'), [grants])
   const { text, language } = useI18n()
@@ -125,11 +127,11 @@ export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect,
   const tellSeeded = useRef(onSeeded)
   tellSeeded.current = onSeeded
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (alive: () => boolean) => {
     const mine = ++ticket.current
     try {
       const result = await client.listRecords(appId, screenId, { search: debounced || undefined, filter, order, limit: PAGE_SIZE, cursor, near: near ?? undefined, today: day })
-      if (mine !== ticket.current) return
+      if (mine !== ticket.current || !alive()) return
       setPage(result)
       setError(null)
       onPage?.(result)
@@ -145,9 +147,10 @@ export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, appId, screenId, debounced, filterKey, order, cursor, nearKey, day, seeded])
 
-  useEffect(() => {
-    void load()
-  }, [load, version, refreshKey, grantsKey, fileVersion])
+  // Another search, filter or order reads at once; change notices (which arrive often during a load or a
+  // sync) do not stack reads: one at a time and at most one every `min_refetch_ms`.
+  const changes = useMemo(() => ({}), [version, refreshKey, grantsKey, fileVersion])
+  useSteadyRead(load, changes, info?.limits.min_refetch_ms ?? 250)
 
   // Another search, filter or order start from the first page.
   useEffect(() => setCursors([]), [debounced, filterKey, order, nearKey])
@@ -297,7 +300,7 @@ export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect,
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ record, level, hasChildren }) => (
+            {rows.map(({ record, level, hasChildren }, index) => (
               <tr key={record.id} className={record.id === selectedId ? 'selected' : undefined} data-level={asTree ? level : undefined}>
                 {selection ? (
                   <td className="select-column">
@@ -337,7 +340,7 @@ export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect,
                       )
                     ) : null}
                     {column === openColumn ? (
-                      <button type="button" className="row-open" onClick={() => onSelect(record)}>
+                      <button type="button" className="row-open" data-villapps-base={index === 0 ? FIRST_RECORD_MARK : undefined} onClick={() => onSelect(record)}>
                         {isLink(column) ? <bdi>{String(record[column] ?? `#${record.id}`)}</bdi> : renderCell(record, column)}
                       </button>
                     ) : (

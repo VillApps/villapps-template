@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { ErrorBoundary } from './ErrorBoundary'
 import { fieldTypeOf, useAtomIndex } from './engine/EngineContext'
 import type { FieldCellComponent, FieldCellProps, FieldEditorComponent, FieldEditorProps } from './field-types'
@@ -99,6 +99,13 @@ function pickComponent(part: Part, keys: string[]): { key: string; Component: An
   return null
 }
 
+/** The Editor or Cell of an own type (`app.<id>`) is app code: what it marks is not the base's, so it goes inside
+ * `data-own-view`. Those of the base's own types are not wrapped. */
+function OwnCode({ typeKey, children }: { typeKey: string; children: ReactNode }) {
+  if (!typeKey.startsWith('app.')) return <>{children}</>
+  return <span data-own-view style={{ display: 'contents' }}>{children}</span>
+}
+
 export function FieldEditor(props: FieldEditorProps) {
   const field = useEffectiveField(props.field)
   const keys = useTypeKeys(props.field.type)
@@ -113,7 +120,9 @@ export function FieldEditor(props: FieldEditorProps) {
         setAttempt((n) => n + 1)
       }}>
       <Suspense fallback={<span className="muted">…</span>}>
-        <Component {...props} field={field} />
+        <OwnCode typeKey={picked.key}>
+          <Component {...props} field={field} />
+        </OwnCode>
       </Suspense>
     </ErrorBoundary>
   )
@@ -128,7 +137,9 @@ export function FieldCell(props: FieldCellProps) {
   return (
     <ErrorBoundary name={`field type ${picked.key} (Cell)`} resetKey={picked.Component} fallback={(error, name) => <span className="cell-failed" title={`${name}: ${error.message}`}>!</span>}>
       <Suspense fallback={<span className="muted" data-loading="cell">…</span>}>
-        <Component {...props} field={field} />
+        <OwnCode typeKey={picked.key}>
+          <Component {...props} field={field} />
+        </OwnCode>
       </Suspense>
     </ErrorBoundary>
   )

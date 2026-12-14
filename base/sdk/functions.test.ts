@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeEngine } from '../testing/fake-engine'
 import { EngineError } from './errors'
 import { functionErrorName, functionRule, functions, FunctionRunError, runFunctionAndWait } from './functions'
@@ -182,5 +182,49 @@ describe('actions with code · SDK', () => {
     expect(list.map((r) => [r.id, r.state])).toEqual([[1, 'interrupted']])
     expect(list[0]).not.toHaveProperty('log')
     expect((await caught(c.getFunctionRun(fake.appId, 'app.charge', 99))) as EngineError).toMatchObject({ status: 404 })
+  })
+
+  it('a transient cut while reading the run does not mark it failed; a 403 rejects it at once', async () => {
+    const fake = new FakeEngine()
+    fake.defineFunction('app.charge', charge)
+    fake.answerFunction('app.charge', 'ok', {})
+    const real = fake.client()
+    for (const [status, ok] of [[0, true], [503, true], [403, false]] as const) {
+      const flaky = Object.create(real) as typeof real
+      let reads = 0
+      flaky.getFunctionRun = (app, fn, run) => (++reads === 1 ? Promise.reject(new EngineError(status, 'unexpected_response', 'x')) : real.getFunctionRun(app, fn, run))
+      const out = runFunctionAndWait(flaky, fake.appId, 'app.charge', { input: { currency: 'MXN' }, pollMs: 1 })
+      if (ok) {
+        expect(await out).toBe('ok')
+        expect(reads).toBe(2)
+      } else {
+        expect(((await caught(out)) as EngineError).status).toBe(403)
+        expect(reads).toBe(1)
+      }
+    }
+  })
+
+  it('the reads of a long action space out gradually, never past 2 s even if pollMs is high', async () => {
+    vi.useFakeTimers()
+    try {
+      const fake = new FakeEngine()
+      fake.defineFunction('app.charge', charge)
+      fake.answerFunction('app.charge', 'ok', { progress: Array.from({ length: 12 }, (_, i) => i) })
+      const real = fake.client()
+      const at: number[] = []
+      const timed = Object.create(real) as typeof real
+      timed.getFunctionRun = (app, fn, run) => {
+        at.push(Date.now())
+        return real.getFunctionRun(app, fn, run)
+      }
+      const out = runFunctionAndWait(timed, fake.appId, 'app.charge', { input: { currency: 'MXN' }, pollMs: 1000 })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await out).toBe('ok')
+      const gaps = at.slice(1).map((t, i) => t - at[i]!)
+      expect(gaps[0]).toBe(1500)
+      expect(Math.max(...gaps)).toBe(2000)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

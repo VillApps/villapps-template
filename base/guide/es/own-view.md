@@ -152,75 +152,18 @@ Cómo debe verse una pantalla (compacta, pocas palabras, medidas con nombre, un 
 Las piezas hechas (botón, etiqueta, pasos, lista larga, pantalla vacía) para armarla: `ready-pieces.md`.
 
 Para leer en una vista la bitácora de escrituras del motor, `useAudit({ group, screen })` de `@villapps/base` la
-devuelve por páginas, la más reciente primero. Toda app ya trae de la base la vista de **Actividad**, sin declarar
-nada.
+devuelve por páginas, la más reciente primero. Con la vista abierta mientras llegan escrituras guarda unas 200 (o
+hasta donde la persona llegó con «más») y suelta las más viejas; «más» las vuelve a traer. Toda app ya trae de la base
+la vista de **Actividad**, sin declarar nada.
 
 Una consulta puede leer otra base, en vivo: `source.md`. Los `exports` de la pantalla son las consultas cuyas filas la
 persona puede exportar desde ella, con un botón que pones tú: `export.md`.
 
 Una vista también puede correr un proceso con un paso que resuelve la IA (`useAiStep()`): ve `ai-step.md`.
 
-Una vista también puede correr una acción con código (`app/functions/<nombre>/`, ve `function.md`) con datos propios.
-`useFunction()` da `runAndWait(id, { input, onProgress, signal })`: corre la acción, la espera y devuelve su resultado.
-Lanza `FunctionRunError` cuando el código falló (`errorName` es el nombre de lo que lanzó) o la corrida se interrumpió
-(`reason`), y el error del motor cuando se negó a empezar (la acción no está aprobada o no está concedida, o la entrada
-no cuadra con lo que declara `function.json`).
+## Más
 
-```tsx file=app/screens/risk_board/ApplyDiscount.tsx
-import { useState } from 'react'
-import { EngineError, EngineErrorNotice, FunctionRunError, useFunction, useT } from '@villapps/base'
-
-export function ApplyDiscount({ percent }: { percent: number }) {
-  const t = useT()
-  const { runAndWait } = useFunction()
-  const [state, setState] = useState<{ kind: 'idle' | 'running' } | { kind: 'done'; changed: number } | { kind: 'failed'; message: string } | { kind: 'refused'; error: EngineError }>({ kind: 'idle' })
-
-  async function apply() {
-    setState({ kind: 'running' })
-    try {
-      const result = await runAndWait<{ changed: number }>('app.apply_discount', { input: { percent } })
-      setState({ kind: 'done', changed: result.changed })
-    } catch (e) {
-      if (e instanceof FunctionRunError) setState({ kind: 'failed', message: e.errorName ? `${e.errorName}: ${e.message}` : e.message })
-      else if (e instanceof EngineError) setState({ kind: 'refused', error: e })
-      else throw e
-    }
-  }
-
-  return (
-    <div>
-      <button type="button" disabled={state.kind === 'running'} onClick={apply}>
-        {t('risk_board.discount')}
-      </button>
-      {state.kind === 'done' ? <p role="status">{t('risk_board.discounted', { n: state.changed })}</p> : null}
-      {state.kind === 'failed' ? <p role="alert">{state.message}</p> : null}
-      {state.kind === 'refused' ? <EngineErrorNotice error={state.error} /> : null}
-    </div>
-  )
-}
-```
-
-```json fragment=messages
-{
-  "risk_board.discount": "Apply discount",
-  "risk_board.discounted": "{n} tasks updated."
-}
-```
-
-## En el celular
-
-La persona abre tus pantallas propias, tus reportes y tus paneles también en el celular, desde la página publicada: para
-que vea un cambio, publica otra vez (`publish.md`). Ahí cada pieza corre sola, aislada y con los mismos permisos:
-
-- **Hazla servir a 390 px de ancho**, sin desplazar la página a lo ancho: columnas que se apilan (`flex-wrap`,
-  `minmax(0, 1fr)`) y cada tabla ancha dentro de `<div className="table-wrap">`. Los reportes ya lo hacen.
-- **No carga nada de fuera**: ni imágenes, ni fuentes, ni código, ni el fondo de un mapa. Lo que importas desde tu
-  carpeta (una imagen, una fuente, una librería) va dentro; un *worker* en su propio archivo no.
-- **No hay `localStorage`, `sessionStorage`, IndexedDB ni cookies**: tocarlos lanza un error. Si los usas para recordar
-  una preferencia, envuélvelos en `try` y sigue sin ellos.
-- **No hay aparatos, ubicación, subida de archivos, exportar, imprimir ni pantallas del motor**: lo que trae la base no
-  ofrece esos botones. Lo tuyo, ofrécelo solo si `useEngine().embedded` es `false`.
-- **No hay pasos de IA ni bitácora**: `useAiStep` y `useAudit` contestan que no, también a la persona dueña.
-- Una escritura de una pantalla con `biometrics` la confirma la persona en su celular; sin confirmar, contesta que no.
-- **Se pone al día cada tanto**, no al momento, y necesita conexión.
-- Si una pieza falla, falla sola y el celular lo dice; las demás abren.
+- `own-view-action.md` — un botón de la vista que corre una acción con código (`useFunction`, `runAndWait`) y muestra su
+  resultado, su falla o su rechazo.
+- `own-view-phone.md` — lo que cambia en el celular: 390 px de ancho, nada cargado de fuera, sin almacenamiento,
+  dispositivos, pasos de IA ni bitácora.

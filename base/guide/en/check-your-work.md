@@ -24,7 +24,7 @@ It does two things and fails if either fails:
   could not check.
 - **The code**, with TypeScript (`tsc`): your views and field types against the types of `@villapps/base`.
 
-It also fails on a loose measure (a padding, gap, font size, height or radius that is not a name of the base) and gives notices for long button and menu texts: how to read them and fix them is in `good-practices.md`.
+It also fails on a loose measure (a padding, gap, font size, height or radius that is not a name of the base) and gives notices for long button and menu texts: how to read them and fix them is in `good-practices-check.md`.
 
 It also lists, apart and only as notices, the files of `base/` that differ from the base as it arrived
 (`base/manifest.json`). They never make `check` fail; they mean someone edited the base (`do-not-touch.md`).
@@ -55,9 +55,16 @@ the example is what is being tested, and in a copy it would skip the test withou
 test.
 
 These tests run in jsdom, not in a real web view, so they do not catch how the page looks or lays out (CSS, scrolling,
-fonts, native controls) or what differs between the system web views (`webviews.md`): check that by looking at the app.
+fonts, native controls) or what differs between the system web views (`webviews.md`): you test that yourself in your own window (section 4).
 
-## 4. See it in the app
+## 4. Test it yourself, in your own window
+
+Before you say it is done, do not ask the person to look at it: open the app in your own window (the engine's `window`
+tool, which the person does not see), use it, read its errors and its plan, try it at phone size and as the people who
+will use it, and run `tests` to go through the whole app. How to do it, step by step and with its limits, is served by
+the engine's `guide` tool under the topic `villapps/check-your-work`; this page does not repeat it.
+
+So that there is an app to open:
 
 - If the app is already open, **do not start anything**: saved files show in it by themselves (atoms through the
   engine, code through the development server).

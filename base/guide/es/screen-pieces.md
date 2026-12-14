@@ -102,7 +102,7 @@ Necesita las tres pantallas que nombra. `app.visits` es la de `capture-screen.md
 |---|---|---|
 | «sus renglones abajo» | `details` (hasta 3), `details_position` | los registros de otra pantalla que apuntan a este por `by` (una relación, o un entero con el id); abrir uno abre su ficha, y Nuevo ya viene ligado. Un registro sin guardar no enseña ninguno |
 | «la ciudad del cliente en la lista» | `joins` | columnas de solo lectura del registro al que apunta una `relation`; pon su `name` en `list.columns` |
-| «qué me espera» | `pending` | su cuenta sale junto a la entrada del menú y en la portada; abrirla filtra la lista. Un campo y uno de `equals`, `greater_than`, `less_than` o `due`. Para que avise cuando un registro entra ahí, `notices.pending` (`capture-screen.md`) |
+| «qué me espera» | `pending` | su cuenta sale junto a la entrada del menú y en la portada; abrirla filtra la lista. Un campo y uno de `equals`, `greater_than`, `less_than` o `due`. Para que avise cuando un registro entra ahí, `notices.pending` (`capture-screen-notices.md`) |
 | «al marcarlo, empieza el otro registro» | `derive` | cuando el booleano `when` pasa a verdadero al guardar, abre la ficha de otra pantalla llena con `fields`; la persona la guarda o la descarta |
 | «unas cuentas mías bajo la lista» | `panel` | un `Panel.tsx` junto a `screen.json` |
 | «escanear uno tras otro» | `capture` | un botón que corre varios campos seguidos |
@@ -124,48 +124,6 @@ Necesita las tres pantallas que nombra. `app.visits` es la de `capture-screen.md
 { "pending": { "field": "status", "equals": "open" } }
 ```
 
-## Secuencias de captura
-
-- `sequences` crea; `update` encuentra un registro por su primer paso (un `code` o `nfc`) y cambia los demás.
-- Los pasos son campos de tipo `code`, `nfc`, `text`, `location`, `photo`, `video`, `audio`, `file`, `reading` o `scan`,
-  hasta 8; un lector que teclea avanza solo, y un paso que esta computadora no captura (`reading`, `scan`) queda para la
-  ficha. Hasta 3 secuencias entre las dos listas.
-- `at_end`: `form` (si no se dice) enseña el registro antes de guardar; `save` lo guarda solo si es válido. `in_series`
-  vuelve a empezar tras cada guardado; `keep` lleva esos campos al siguiente. Un campo de `keep` no puede ser un paso
-  (regla `capture_keep_is_step`), y con `keep` la primera vuelta siempre termina en la ficha, también con `save`: ahí los
-  llena la persona.
-- Un código que ya está en la tabla se dice, con Abrir o Seguir; la serie no se corta.
-
-## Un panel propio
-
-```tsx file=app/screens/deliveries/Panel.tsx
-import { useT, type PanelProps } from '@villapps/base'
-
-// Live: the records ticked in the list, and a way to read the list again.
-export default function DeliveriesPanel({ selection, refresh }: PanelProps) {
-  const t = useT()
-  return (
-    <p>
-      {t('deliveries.selected', { n: selection.ids.length })}{' '}
-      <button type="button" onClick={refresh}>
-        {t('deliveries.refresh')}
-      </button>
-    </p>
-  )
-}
-```
-
-```json fragment=messages
-{
-  "deliveries.selected": "{n} deliveries selected",
-  "deliveries.selected.one": "{n} delivery selected",
-  "deliveries.refresh": "Read again"
-}
-```
-
-Es código de página, como una `View.tsx` (`own-view.md`): lee con `useQuery` y actúa con los mismos permisos. Para hacer
-algo con los registros marcados, usa una acción con código (`function.md`).
-
 ## Leerlas siendo una IA
 
 `read` trae las columnas traídas como cualquier otra y acepta los mismos filtros:
@@ -180,3 +138,9 @@ algo con los registros marcados, usa una acción con código (`function.md`).
 ```text
 { "screen": "app.deliveries", "near": { "field": "address", "lat": 48.8566, "lng": 2.3522, "radius": { "value": 5, "unit": "km" } } }
 ```
+
+## Más
+
+- `screen-pieces-capture.md` — secuencias de captura (`capture`): qué campos pueden ser pasos, cómo termina una serie y
+  qué conserva.
+- `screen-pieces-panel.md` — un panel propio bajo la lista (`panel`): su `Panel.tsx`, lo que recibe y cómo actúa.

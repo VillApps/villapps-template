@@ -24,7 +24,7 @@ Hace dos cosas y falla si falla cualquiera:
   y lista lo que no pudo revisar.
 - **El código**, con TypeScript (`tsc`): tus vistas y tipos de campo contra los tipos de `@villapps/base`.
 
-También falla con una medida suelta (un relleno, separación, tamaño de letra, alto o radio que no es un nombre de la base) y da avisos por los textos largos de botones y menús: cómo leerlos y arreglarlos está en `good-practices.md`.
+También falla con una medida suelta (un relleno, separación, tamaño de letra, alto o radio que no es un nombre de la base) y da avisos por los textos largos de botones y menús: cómo leerlos y arreglarlos está en `good-practices-check.md`.
 
 También lista, aparte y solo como avisos, los archivos de `base/` que difieren de la base como llegó
 (`base/manifest.json`). Nunca hacen fallar a `check`; quieren decir que alguien editó la base (`do-not-touch.md`).
@@ -56,9 +56,16 @@ pruebas.
 
 Estas pruebas corren en jsdom, no en una vista web de verdad, así que no detectan cómo se ve ni cómo se acomoda la
 página (CSS, desplazamiento, fuentes, controles nativos) ni lo que difiere entre las vistas web de cada sistema
-(`webviews.md`): eso se comprueba viendo la app.
+(`webviews.md`): eso lo pruebas tú en tu ventana (sección 4).
 
-## 4. Velo en la app
+## 4. Pruébalo tú, en tu ventana
+
+Antes de decir que está hecho, no le pidas a la persona que lo mire: abre la app en tu propia ventana (la herramienta
+`window` del motor, que la persona no ve), úsala, lee sus errores y su plano, pruébala en tamaño de celular y como las
+personas que la van a usar, y corre `tests` para recorrer toda la app. Cómo se hace, paso a paso y con sus límites, lo
+sirve la herramienta `guide` del motor en el tema `villapps/check-your-work`; esta página no lo repite.
+
+Para que haya una app que abrir:
 
 - Si la app ya está abierta, **no arranques nada**: los archivos guardados se ven solos en ella (los átomos por el
   motor, el código por el servidor de desarrollo).

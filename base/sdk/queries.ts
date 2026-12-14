@@ -22,7 +22,24 @@ export interface QueryStoreOptions {
    */
   tablesOf: (queryId: string) => string[] | null
   /** The limits announced by `GET /v1`; they are read on every read because they arrive after the app opens. */
-  limits?: () => { minRefetchMs?: number; maxQueries?: number }
+  limits?: () => { minRefetchMs?: number; maxQueries?: number; queryTimeoutMs?: number }
+  /** How long to wait for a read that does not answer before treating it as failed (if not given, `queryReadWait`). */
+  readWaitMs?: number
+}
+
+/** What the engine may take beyond its queries in a read: waiting for a free connection (10 s) and a margin. */
+const READ_WAIT_EXTRA_MS = 15_000
+/** Cap of the wait, even with many slow queries in one read. */
+const READ_WAIT_MAX_MS = 180_000
+
+/**
+  * How long to wait, in ms, for a read of `queries` queries that does not answer: without a cap, a single hung request (a
+  * mirror or a network that drops mid-response) left every query in the window without updating until a reload. The
+  * engine runs the queries of a read one after another, each with up to `limits.query_timeout_ms` (5 s if unknown), and
+  * may first wait for a free connection: the wait covers all that with a margin, up to 3 minutes.
+ */
+export function queryReadWait(queries: number, queryTimeoutMs = 5_000): number {
+  return Math.min(READ_WAIT_MAX_MS, Math.max(1, queries) * queryTimeoutMs + READ_WAIT_EXTRA_MS)
 }
 
 interface Entry {
@@ -174,11 +191,25 @@ export class QueryStore {
 
   /** Reads a batch in a single call. Returns the query that failed alone, if the engine said which. */
   private async readBatch(batch: Entry[]): Promise<Entry | null> {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // If it does not answer in time it is cut and counts as engine unreachable: the queries keep their last result with
+    // the error and the next notice reads again.
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new EngineError(0, 'unreachable', 'La lectura de las consultas no contestó a tiempo.'))
+      }, this.options.readWaitMs ?? queryReadWait(batch.length, this.options.limits?.().queryTimeoutMs))
+    })
     try {
-      const snapshot = await this.options.client.readSnapshot(
-        this.options.app,
-        batch.map((e) => ({ id: e.id, params: e.params })),
-      )
+      const snapshot = await Promise.race([
+        this.options.client.readSnapshot(
+          this.options.app,
+          batch.map((e) => ({ id: e.id, params: e.params })),
+          { signal: controller.signal },
+        ),
+        late,
+      ])
       if (!snapshot) return null
       snapshot.results.forEach((result: ReadQueryResult, i) => {
         const entry = batch[i]
@@ -199,6 +230,8 @@ export class QueryStore {
       // Without knowing which one it was (or it is already the only one): all keep the error, with the last good result they had.
       for (const entry of batch) if (this.entries.get(entry.key) === entry) this.setState(entry, { loading: false, refreshing: false, error })
       return null
+    } finally {
+      clearTimeout(timer)
     }
   }
 }

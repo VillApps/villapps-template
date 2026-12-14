@@ -54,7 +54,7 @@ It runs this query (the same one as in `own-library.md`):
 ## A tool that runs an action with code
 
 When the AI should be able to **do** something only code does, the tool names an action with code (`function.md`)
-with `function` instead of `query`. This one runs the action `app.check_address` of `function.md`:
+with `function` instead of `query`. This one runs the action `app.check_address` of `function-http.md`:
 
 ```json file=app/tools/check_address.json
 {
