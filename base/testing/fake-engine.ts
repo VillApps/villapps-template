@@ -23,7 +23,7 @@ export interface RecordedRequest {
 const INFO: EngineInfo = {
   api: { major: 1, minor: 0, supported_majors: [1] },
   engine: { version: '0.0.0-fake' },
-  capabilities: ['records', 'batch', 'queries', 'read', 'changes', 'audit', 'panels', 'files', 'devices', 'field-types-2', 'creations', PIECES_CAPABILITY, 'exports', 'loads', 'sources', 'blueprint'],
+  capabilities: ['records', 'batch', 'queries', 'read', 'changes', 'audit', 'panels', 'files', 'devices', 'field-types-2', 'creations', PIECES_CAPABILITY, 'exports', 'loads', 'sources', 'blueprint', 'messages-panel'],
   field_types: [...BASE_FIELD_TYPES],
   limits: {
     min_refetch_ms: 250,
@@ -1411,8 +1411,10 @@ export class FakeEngine {
 
   private openPanel(panel: string, args: Record<string, unknown>): Response {
     const bad = (message: string) => this.error(400, 'bad_request', message, [{ rule: 'panel_arguments', message }])
-    const takes: Record<PanelName, string[]> = { grants: ['focus'], 'pending-changes': ['focus'], record: ['screen', 'record'], account: [], people: ['focus'], sharing: [], loads: [], sources: [], production: [], undo: ['focus'], brand: [], map: [], blueprint: [] }
+    const takes: Record<PanelName, string[]> = { grants: ['focus'], 'pending-changes': ['focus'], record: ['screen', 'record'], account: [], people: ['focus'], sharing: [], loads: [], sources: [], production: [], undo: ['focus'], brand: [], map: [], blueprint: [], messages: [] }
     if (!(panel in takes)) return this.error(404, 'not_found', `No such panel ${panel}.`)
+    // An engine without the `messages-panel` capability does not know the panel: it answers 404 like an older one.
+    if (panel === 'messages' && !this.capabilities.includes('messages-panel')) return this.error(404, 'not_found', `No such panel ${panel}.`)
     const allowed = takes[panel as PanelName]
     for (const key of Object.keys(args)) if (!allowed.includes(key)) return bad(`The panel ${panel} does not take ${key}.`)
     if (panel === 'grants' && args.focus !== undefined && typeof args.focus !== 'string') return bad('focus is an atom reference.')

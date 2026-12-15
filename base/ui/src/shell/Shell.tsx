@@ -27,6 +27,25 @@ import { PanelButton } from '../permissions/PanelButton'
 import { useHashRoute } from './useHashRoute'
 import { PIECES_CAPABILITY, type AppDefinition } from '../../../sdk'
 
+/**
+ * The foot of the menu: the access to the engine's Messages screen. It is drawn only if the engine says it can open that
+ * panel (`messages-panel`; the older `messages` capability does not tell it) and the page is not inside another app.
+ */
+function MessagesFoot() {
+  const { info, embedded } = useEngine()
+  const t = useT()
+  if (embedded || !info?.capabilities.includes(MESSAGES_PANEL_CAPABILITY)) return null
+  return (
+    <div className="sidebar-foot">
+      <PanelButton panel="messages" className="nav-link">
+        <Icon name="document" /> {t('messages.title')}
+      </PanelButton>
+    </div>
+  )
+}
+
+const MESSAGES_PANEL_CAPABILITY = 'messages-panel'
+
 /** The shell: the menu derived from what was granted, the engine's notices and the open screen. */
 export function Shell() {
   const { app, atoms, info, loading } = useEngine()
@@ -115,6 +134,7 @@ export function Shell() {
           </li>
           <ProductionBadge production={production} />
         </ul>
+        <MessagesFoot />
       </nav>
       <main className="content">
         <Notices />

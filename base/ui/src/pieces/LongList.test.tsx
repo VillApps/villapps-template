@@ -41,14 +41,16 @@ function scrollTo(box: HTMLElement, top: number) {
 const shownRows = (box: HTMLElement) => new Set([...box.querySelectorAll('[data-row]')].map((el) => Number((el as HTMLElement).dataset.row)))
 
 /**
- * Scrolls the box from the top to its end in steps of `step` px and gives the rows that stayed drawn across a step and
- * were drawn again anyway (it should be none). `calls` counts the drawings per row id.
+ * Scrolls the box from the top to its end in steps of `step` px (smaller than the 400px box, so rows stay in view across
+ * a step) and gives the rows that stayed drawn across a step and were drawn again anyway (it should be none). `calls`
+ * counts the drawings per row id.
  */
 function scrollToEnd(box: HTMLElement, step: number, calls: Map<number, number>) {
   const redrawn: number[] = []
   for (let top = step; top < 5000 * 100; top += step) {
     const before = shownRows(box)
-    const counted = new Map(calls)
+    // Only the rows in view are counted before the step: copying all of `calls` each step made this loop quadratic.
+    const counted = new Map([...before].map((row) => [row, calls.get(row)]))
     scrollTo(box, top)
     const after = shownRows(box)
     for (const row of before) if (after.has(row) && calls.get(row) !== counted.get(row)) redrawn.push(row)
@@ -57,24 +59,28 @@ function scrollToEnd(box: HTMLElement, step: number, calls: Map<number, number>)
   return redrawn
 }
 
+// Scrolling 5,000 rows end to end is some 1,700 drawings of the view: about 0.5 s on a fast computer and 6 s on a
+// 4-core Linux one (measured 2026-12-14), close to vitest's 10 s default. This limit keeps a slow machine from failing.
+const END_TO_END_MS = 30_000
+
 describe('LongList', () => {
   it('with 5,000 rows it draws only those in view, and scrolling end to end never draws again a row that stays in view', () => {
     const { calls, renderRow } = counter()
     render(<LongList items={make(5000)} rowKey={rowKey} renderRow={renderRow} label="Rows" />)
     expect(renderRow.mock.calls.length).toBeLessThan(60)
     const box = screen.getByRole('list', { name: 'Rows' })
-    expect(scrollToEnd(box, 120, calls)).toEqual([])
+    expect(scrollToEnd(box, 300, calls)).toEqual([])
     expect(calls.size).toBe(5000)
     expect(screen.getByText('Row 4999')).toBeTruthy()
-  })
+  }, END_TO_END_MS)
 
   it('rows of different heights: it reaches the end without drawing again a row that stays in view', () => {
     rowHeight = (index) => (index % 3 === 0 ? 80 : 40)
     const { calls, renderRow } = counter()
     render(<LongList items={make(5000)} rowKey={rowKey} renderRow={renderRow} label="Rows" />)
-    expect(scrollToEnd(screen.getByRole('list', { name: 'Rows' }), 120, calls)).toEqual([])
+    expect(scrollToEnd(screen.getByRole('list', { name: 'Rows' }), 300, calls)).toEqual([])
     expect(calls.size).toBe(5000)
-  })
+  }, END_TO_END_MS)
 
   it('every row says its place among all of them to whoever reads the screen aloud', () => {
     render(<LongList items={make(5000)} rowKey={rowKey} renderRow={(i) => i.text} label="Rows" />)

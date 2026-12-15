@@ -34,6 +34,7 @@
  { "page": "kept-records", "en": "\"once closed nobody may change it\", \"nothing here may be deleted\", \"who read or printed it\"", "es": "«cerrado, que nadie lo cambie», «aquí no se borra nada», «quién lo leyó o imprimió»" },
  { "page": "data-loss", "en": "removing or renaming something that holds data", "es": "quitar o renombrar algo que tiene datos" },
  { "page": "operate-villapps", "en": "\"my account\", \"my servers\", \"open this .villa\", \"my backups\", what only the owner does", "es": "«mi cuenta», «mis servidores», «abre este .villa», «mis respaldos», lo que solo hace la persona dueña" },
+ { "page": "operate-villapps", "en": "\"I want to ask my app for things from my phone\", away from the computer", "es": "«quiero pedirle cosas a mi app desde el celular», lejos de la computadora" },
  { "page": "permissions", "en": "what the AI or the page may see and do", "es": "qué pueden ver y hacer la IA o la página" },
  { "page": "people", "en": "other people, groups, who may see which records", "es": "otras personas, grupos, quién ve qué registros" },
  { "page": "publish", "en": "\"let others use the app on the local network or the internet\"", "es": "«que otros usen la app por la red local o por internet»" },

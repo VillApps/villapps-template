@@ -175,6 +175,7 @@
   "activity.error": "The activity could not be read.",
   "permissions.title": "Permissions",
   "blueprint.title": "Your project",
+  "messages.title": "Messages",
   "panel.failed": "The engine screen could not be opened.",
   "permission.denied": "The engine does not allow it: the person did not grant it to the AI, and this page can do no more than the AI.",
   "atom.field": "The field “{field}” of “{screen}”",

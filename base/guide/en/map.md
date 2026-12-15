@@ -40,6 +40,7 @@ Every conversation starts with `pick-up`, whatever the request.
 | "once closed nobody may change it", "nothing here may be deleted", "who read or printed it" | `kept-records` |
 | removing or renaming something that holds data | `data-loss` |
 | "my account", "my servers", "open this .villa", "my backups", what only the owner does | `operate-villapps` |
+| "I want to ask my app for things from my phone", away from the computer | `operate-villapps` |
 | what the AI or the page may see and do | `permissions` |
 | other people, groups, who may see which records | `people` |
 | "let others use the app on the local network or the internet" | `publish` |

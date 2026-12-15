@@ -16,3 +16,7 @@ contesta; con `query` busca esas palabras en la guía; con `topic` lee una pági
 Cuando la persona pida algo de VillApps que no es un cambio de esta app («llévame a mis servidores», «abre este
 `.villa`», «cómo hago un respaldo»), lee el tema antes de contestar: trae los nombres exactos de las pantallas y de
 los controles, y qué te toca a ti y qué a ella.
+
+Si la persona quiere pedirle cosas a su app desde el celular o lejos de la computadora, lee el tema `villapps/remote`:
+explica cómo dejar tu propio programa corriendo en la computadora, alcanzable desde la app de esa misma IA y limitado
+al conector de VillApps.

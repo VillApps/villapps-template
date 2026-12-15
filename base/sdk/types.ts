@@ -28,7 +28,7 @@ export type HeartbeatEvent = S['HeartbeatEvent']
 export type AtomRef = S['AtomEntry']['ref']
 /** An external source (`source` atom) with its state, without key or fingerprint. */
 export type Source = S['Source']
-export type PanelName = 'grants' | 'pending-changes' | 'record' | 'account' | 'people' | 'sharing' | 'loads' | 'sources' | 'production' | 'undo' | 'brand' | 'map' | 'blueprint'
+export type PanelName = 'grants' | 'pending-changes' | 'record' | 'account' | 'people' | 'sharing' | 'loads' | 'sources' | 'production' | 'undo' | 'brand' | 'map' | 'blueprint' | 'messages'
 
 // People: who the caller is, the groups, the people, sharing and the published page.
 export type Me = S['Me']
@@ -73,6 +73,8 @@ export interface PanelArguments {
   sources: Record<string, never>
   /** The project's blueprint, «Tu proyecto»: the map and the owner's corrections. No arguments. */
   blueprint: Record<string, never>
+  /** The Messages screen of the engine, shown inside the app's window. No arguments; the page learns only `{opened}`. */
+  messages: Record<string, never>
 }
 export type QueryParams = S['QueryParams']
 export type ResultColumn = S['ResultColumn']

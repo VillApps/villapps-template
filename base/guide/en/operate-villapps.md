@@ -17,3 +17,7 @@ with `topic` it reads one page.
 When the person asks for something about VillApps that is not a change to this app ("take me to my servers", "open
 this `.villa`", "how do I make a backup"), read the topic before answering: it has the exact names of the screens and
 controls, and what is yours to do and what is theirs.
+
+If the person wants to ask their app for things from their phone or away from the computer, read the topic
+`villapps/remote`: it explains how to leave your own program running on the computer, reachable from the app of that
+same AI and limited to the VillApps connector.

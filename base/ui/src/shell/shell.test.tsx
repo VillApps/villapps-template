@@ -7,7 +7,12 @@ import { atomEntry, brokenScreenDiagnostic } from '../../../testing/fixtures'
 import { FakeEngine } from '../../../testing/fake-engine'
 import { renderApp } from '../../../testing/render'
 import { appMenu, firstScreen, mainMenu, visibleMenu } from './menu'
-import { indexAtoms, menuOf } from '../engine/EngineContext'
+import { EngineProvider, indexAtoms, menuOf } from '../engine/EngineContext'
+import { AiPersonProvider } from '../ai-person/AiPerson'
+import { buildCatalogWithProblems } from '../i18n/catalog'
+import { I18nProvider } from '../i18n/I18n'
+import { LiveProvider } from '../live/Live'
+import { Shell } from './Shell'
 
 // A system view on disk: `app/screens/reportes/View.tsx`.
 vi.mock('../views/sources', () => ({
@@ -98,6 +103,63 @@ describe('shell · «Your project»', () => {
     expect(iconOf(project)).not.toBe(iconOf(activity))
     await user.click(project)
     await waitFor(() => expect(fake.panels).toEqual([{ panel: 'blueprint', args: {} }]))
+  })
+})
+
+describe('shell · «Messages» in the foot of the menu', () => {
+  const words: Record<string, [string, string]> = { en: ['App menu', 'Messages'], es: ['Menú de la app', 'Mensajes'], ar: ['', 'الرسائل'], hi: ['', 'संदेश'], ru: ['', 'Сообщения'], 'zh-CN': ['', '消息'] }
+
+  it('has the foot with the access, last in the menu, and pressing it asks for the panel with no arguments', async () => {
+    const user = userEvent.setup()
+    const fake = new FakeEngine()
+    const { container } = renderApp(fake)
+    const nav = await screen.findByRole('navigation', { name: 'App menu' })
+    const foot = nav.querySelector('.sidebar-foot')!
+    expect(foot).not.toBeNull()
+    expect(nav.lastElementChild).toBe(foot)
+    expect(foot.previousElementSibling).toBe(nav.querySelector('ul.sidebar-base'))
+    const button = within(foot as HTMLElement).getByRole('button', { name: 'Messages' })
+    expect(button.getAttribute('data-panel')).toBe('messages')
+    expect(container.querySelectorAll('.sidebar-foot')).toHaveLength(1)
+    await user.click(button)
+    await waitFor(() => expect(fake.panels).toEqual([{ panel: 'messages', args: {} }]))
+  })
+
+  it.each(Object.keys(words))('says «Messages» in %s', async (language) => {
+    const fake = new FakeEngine()
+    const { container } = renderApp(fake, { language })
+    await screen.findByRole('navigation')
+    await waitFor(() => expect(container.querySelector('.sidebar-foot button')).toHaveTextContent(words[language]![1]))
+    expect(container.querySelector('.sidebar-foot button')!.textContent).not.toMatch(/Mi |My /)
+  })
+
+  it('is not drawn when the engine lacks the messages-panel capability, even with the old messages one', async () => {
+    const fake = new FakeEngine()
+    fake.capabilities = [...fake.capabilities.filter((c) => c !== 'messages-panel'), 'messages']
+    const { container } = renderApp(fake)
+    await screen.findByRole('navigation', { name: 'App menu' })
+    expect(container.querySelector('.sidebar-foot')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Your project/ })).toBeInTheDocument()
+  })
+
+  it('is not drawn when the page is inside another app, though the engine has the capability', async () => {
+    const fake = new FakeEngine()
+    const { catalog, problems } = buildCatalogWithProblems()
+    const { container } = render(
+      <EngineProvider client={fake.client('en')} appId={fake.appId} changes="manual">
+        <I18nProvider language="en" appLanguage="en" catalog={catalog} problems={problems}>
+          <AiPersonProvider>
+            <LiveProvider>
+              <Shell />
+            </LiveProvider>
+          </AiPersonProvider>
+        </I18nProvider>
+      </EngineProvider>,
+    )
+    await screen.findByRole('navigation', { name: 'App menu' })
+    expect(container.querySelector('.sidebar-foot')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull()
   })
 })
 

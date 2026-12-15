@@ -702,6 +702,15 @@ export interface paths {
          *       does not open it: `403 audience_denied`, rule `owner_only`.
          *     - `tracking` (added within v1): the route tracking of this app and the owner's yes to its
          *       deletion period. No arguments. A guest's engine does not open it: `403 audience_denied`, rule `owner_only`.
+         *     - `messages` (added within v1, capability `messages-panel`): the messages screen of the person who uses
+         *       this machine. No arguments. It belongs to the machine, not to the app: shown inside the window of the
+         *       app whose page asked, it carries «back to ‹app›» and not the block of that app. The page gets nothing
+         *       of the messages, only `opened`. An engine that does not announce `messages-panel` does not know the
+         *       panel (`404 not_found`), so a page offers it only when the capability is there. The capability is
+         *       announced only to a page shown in a window of this engine (never over the network door, the tunnel or in
+         *       server mode). A guest may ask for it too: on another person's app it opens the guest's own messages
+         *       screen (that of the guest's engine, with no connection to the host) inside the window of that app, never
+         *       the host's messages.
          *     Arguments that do not belong to the panel are `400 bad_request` (rule `panel_arguments`). On a guest's
          *     machine the page of a remote app asks its own engine: the mirror answers this operation itself, with the same
          *     origin and local-session checks as the page's other calls, and the guest's engine opens its own screen of
@@ -1793,6 +1802,39 @@ export interface paths {
          */
         put: operations["setMailbox"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/legacy-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring the messages of VillApps 0.2 into the conversations
+         * @description Added within v1. Engine screens only, the owner; an AI can only leave it prepared for the owner to approve.
+         *     Each item of `conversations` is one conversation file of VillApps 0.2 exactly as that version keeps it
+         *     (`mensajes/<account>/conversaciones/<contact>.json`: `{v: 1, contacto, email, mensajes: [...]}`); the engine
+         *     converts it. A conversation is taken whole or not at all: it is listed in `rejected`, and none of its
+         *     messages is kept, when its `contacto` is not an accepted contact (`not_a_contact`), `v` is not 1
+         *     (`version`), a message's `id` is not a UUID (`id`), a date is not valid (`date`), a `tipo` or `estado` is
+         *     unknown (`type`, `state`), a text is longer than 100,000 characters (`text_too_long`) or the document is not
+         *     that shape (`malformed`). Messages that had not left VillApps 0.2 (`por_aprobar`, `enviando`, `en_buzon`) are
+         *     not brought and are listed in `skipped` with reason `not_sent`. Attachments, app invitations, requests and
+         *     answers are brought as readable text. A message whose `id` is already kept is left untouched and counted in
+         *     `already`, so the same call can be repeated. Brought messages are marked `legacy`, carry no invitation, are
+         *     never queued, sent, left in a mailbox or announced. A prepared call holds at most 256 KiB (larger is `413
+         *     payload_too_large`), so a larger history is prepared in several calls: the same document with fewer
+         *     `mensajes` in each; repeating is safe.
+         */
+        post: operations["importLegacyMessages"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8063,7 +8105,7 @@ export interface components {
             engine: {
                 version: string;
             };
-            /** @description Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). */
+            /** @description Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). Added within v1 - messages-panel (the `messages` panel of openPanel - the messages screen of this machine shown inside the window of an app; the capability `messages` alone does not tell it). It is announced only to a page shown in a window of this engine, and a guest's mirror answers with the guest's own engine's value, whatever the host announced. */
             capabilities: string[];
             field_types: components["schemas"]["baseFieldType"][];
             limits: {
@@ -8107,7 +8149,7 @@ export interface components {
             app?: components["schemas"]["appId"];
             /** @description The person's preferred language, when known. */
             language?: string;
-            /** @description Added within v1. Present and `true` on an engine screen shown inside the window of `app` (see `backToApp`); that screen shows «back to ‹app›» and the block of that app, not the general entries (the screen of an app of one of this engine's servers, see `openPanel`, shows «back to ‹app›» alone). */
+            /** @description Added within v1. Present and `true` on an engine screen shown inside the window of `app` (see `backToApp`); that screen shows «back to ‹app›» and the block of that app, not the general entries (the `messages` screen belongs to the machine and shows «back to ‹app›» alone; the screen of an app of one of this engine's servers, see `openPanel`, shows «back to ‹app›» alone). */
             inside_app?: boolean;
             theme?: components["schemas"]["WindowTheme"];
         };
@@ -10661,6 +10703,8 @@ export interface components {
             /** @description Why it is still sending or was not delivered. */
             reason: string | null;
             read: boolean;
+            /** @description Added within v1. True for a message brought from VillApps 0.2 with `importLegacyMessages`; it was not received through this engine's network, carries no invitation and is never sent again. Absent means false. */
+            legacy?: boolean;
             /** @description The invitation the message brought, summed up (its text and key never leave the engine's secrets). */
             invitation: null | {
                 host_name: string;
@@ -16205,7 +16249,7 @@ export interface operations {
             path: {
                 /** @description App id (app/app.json id). */
                 app: components["parameters"]["App"];
-                panel: "grants" | "pending-changes" | "record" | "account" | "people" | "sharing" | "production" | "undo" | "brand" | "loads" | "sources" | "map" | "tracking" | "switches" | "blueprint";
+                panel: "grants" | "pending-changes" | "record" | "account" | "people" | "sharing" | "production" | "undo" | "brand" | "loads" | "sources" | "map" | "tracking" | "switches" | "blueprint" | "messages";
             };
             cookie?: never;
         };
@@ -17919,6 +17963,57 @@ export interface operations {
                 content: {
                     "application/json": {
                         on: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    importLegacyMessages: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    conversations: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description What was brought, per conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversations: {
+                            contact: components["schemas"]["accountId"];
+                            imported: number;
+                            already: number;
+                            skipped: {
+                                id: string;
+                                /** @enum {unknown} */
+                                reason: "not_sent" | "empty";
+                            }[];
+                        }[];
+                        rejected: {
+                            /** @description The `contacto` of the document, when it could be read. */
+                            contact: string | null;
+                            /** @enum {unknown} */
+                            reason: "not_a_contact" | "version" | "id" | "date" | "type" | "state" | "text_too_long" | "malformed";
+                        }[];
                     };
                 };
             };
@@ -23930,6 +24025,15 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
+            /** @description Added within v1. The prepared act is larger than 256 KiB (rule payload_too_large); nothing is kept. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["Unprocessable"];
         };
     };

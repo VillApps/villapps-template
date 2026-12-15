@@ -4578,6 +4578,51 @@
       "ai": {
         "path": "prepare",
         "title": {
+          "en": "Bring messages from VillApps 0.2",
+          "es": "Traer mensajes de VillApps 0.2"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "example": {
+        "conversations": [
+          {}
+        ]
+      },
+      "file": "people.yaml",
+      "id": "importLegacyMessages",
+      "method": "POST",
+      "path": "/v1/messages/legacy-import",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "conversations": {
+            "items": {
+              "description": "One conversation file of VillApps 0.2, as is.",
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "conversations"
+        ],
+        "type": "object"
+      },
+      "summary": "Bring the messages of VillApps 0.2 into the conversations"
+    },
+    {
+      "ai": {
+        "path": "prepare",
+        "title": {
           "en": "Install the new engine version",
           "es": "Instalar la versión nueva del motor"
         }

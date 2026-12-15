@@ -1467,6 +1467,106 @@ paths:
           $ref: './openapi.yaml#/components/responses/Conflict'
         '500':
           $ref: '#/responses/ServiceUnreachable'
+  /v1/messages/legacy-import:
+    post:
+      tags: [messages]
+      operationId: importLegacyMessages
+      summary: Bring the messages of VillApps 0.2 into the conversations
+      description: |
+        Added within v1. Engine screens only, the owner; an AI can only leave it prepared for the owner to approve.
+        Each item of `conversations` is one conversation file of VillApps 0.2 exactly as that version keeps it
+        (`mensajes/<account>/conversaciones/<contact>.json`: `{v: 1, contacto, email, mensajes: [...]}`); the engine
+        converts it. A conversation is taken whole or not at all: it is listed in `rejected`, and none of its
+        messages is kept, when its `contacto` is not an accepted contact (`not_a_contact`), `v` is not 1
+        (`version`), a message's `id` is not a UUID (`id`), a date is not valid (`date`), a `tipo` or `estado` is
+        unknown (`type`, `state`), a text is longer than 100,000 characters (`text_too_long`) or the document is not
+        that shape (`malformed`). Messages that had not left VillApps 0.2 (`por_aprobar`, `enviando`, `en_buzon`) are
+        not brought and are listed in `skipped` with reason `not_sent`. Attachments, app invitations, requests and
+        answers are brought as readable text. A message whose `id` is already kept is left untouched and counted in
+        `already`, so the same call can be repeated. Brought messages are marked `legacy`, carry no invitation, are
+        never queued, sent, left in a mailbox or announced. A prepared call holds at most 256 KiB (larger is `413
+        payload_too_large`), so a larger history is prepared in several calls: the same document with fewer
+        `mensajes` in each; repeating is safe.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: messages
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Traer mensajes de VillApps 0.2
+          en: Bring messages from VillApps 0.2
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversations]
+              additionalProperties: false
+              properties:
+                conversations:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    description: One conversation file of VillApps 0.2, as is.
+      responses:
+        '200':
+          description: What was brought, per conversation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations, rejected]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      type: object
+                      required: [contact, imported, already, skipped]
+                      properties:
+                        contact:
+                          $ref: './schemas/common.schema.json#/$defs/accountId'
+                        imported:
+                          type: integer
+                          minimum: 0
+                        already:
+                          type: integer
+                          minimum: 0
+                        skipped:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, reason]
+                            properties:
+                              id:
+                                type: string
+                              reason:
+                                enum: [not_sent, empty]
+                  rejected:
+                    type: array
+                    items:
+                      type: object
+                      required: [contact, reason]
+                      properties:
+                        contact:
+                          description: The `contacto` of the document, when it could be read.
+                          type: [string, 'null']
+                        reason:
+                          enum: [not_a_contact, version, id, date, type, state, text_too_long, malformed]
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: '#/responses/ServiceUnreachable'
   /v1/ai-clients:
     get:
       tags: [ai-clients]
@@ -4404,6 +4504,9 @@ schemas:
         description: Why it is still sending or was not delivered.
       read:
         type: boolean
+      legacy:
+        type: boolean
+        description: Added within v1. True for a message brought from VillApps 0.2 with `importLegacyMessages`; it was not received through this engine's network, carries no invitation and is never sent again. Absent means false.
       invitation:
         description: The invitation the message brought, summed up (its text and key never leave the engine's secrets).
         oneOf:

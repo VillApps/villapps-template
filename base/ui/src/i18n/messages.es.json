@@ -175,6 +175,7 @@
   "activity.error": "No se pudo leer la actividad.",
   "permissions.title": "Permisos",
   "blueprint.title": "Tu proyecto",
+  "messages.title": "Mensajes",
   "panel.failed": "No se pudo abrir la pantalla del motor.",
   "permission.denied": "El motor no lo permite: la persona no se lo concedió a la IA, y esta página no puede más que la IA.",
   "atom.field": "El campo «{field}» de «{screen}»",

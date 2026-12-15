@@ -95,6 +95,12 @@ paths:
           $ref: './openapi.yaml#/components/responses/Conflict'
         '412':
           $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '413':
+          description: Added within v1. The prepared act is larger than 256 KiB (rule payload_too_large); nothing is kept.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
         '422':
           $ref: './openapi.yaml#/components/responses/Unprocessable'
     get:

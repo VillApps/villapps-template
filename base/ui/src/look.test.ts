@@ -211,6 +211,18 @@ describe('the window is dressed as the engine screens', () => {
     expect(narrow).toMatch(/overflow-y:\s*visible/)
   })
 
+  it('the foot of the menu sticks to the bottom, apart by a line, and in the narrow layout it is the last of the stacked menu', () => {
+    expect(body('.sidebar')).toMatch(/display:\s*flex/)
+    expect(body('.sidebar')).toMatch(/flex-direction:\s*column/)
+    const foot = body('.sidebar .sidebar-foot')
+    expect(foot).toMatch(/margin-top:\s*auto/)
+    expect(foot).toMatch(/border-top:\s*1px solid var\(--line\)/)
+    // On a narrow window the menu is a block-sized column: `margin-top: auto` is 0 and the foot follows the rest, last.
+    const narrow = all.filter((r) => /max-width:\s*760px/.test(r.within) && r.prelude === '.sidebar').map((r) => r.body).join(';')
+    expect(narrow).toMatch(/block-size:\s*auto/)
+    expect(narrow).not.toMatch(/order:/)
+  })
+
   it('the main button takes the accent, the screen title has its 3px ink rule and the edges are straight', () => {
     expect(body('button.primary')).toMatch(/background:\s*var\(--accent\)/)
     expect(body('.screen-header')).toMatch(/border-block-end:\s*3px solid var\(--ink\)/)

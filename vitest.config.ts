@@ -25,6 +25,9 @@ export default defineConfig({
     css: false,
     testTimeout: 10_000,
     // Which app the tests are looking at: `example` or `app` (the tests of the example and of what finds it are skipped otherwise).
-    env: { VILLAPPS_TEST_APP: example.kind },
+    // The language of the console messages is pinned here, so the suite gives the same result on any machine: the tests
+    // assume Spanish unless they pass their own `LANG`. `LC_ALL`, `LC_MESSAGES` and `LANGUAGE` go empty because they
+    // outrank `LANG` in `spanish(env)` and the children the tests spawn inherit them.
+    env: { VILLAPPS_TEST_APP: example.kind, LANG: 'es_MX.UTF-8', LC_ALL: '', LC_MESSAGES: '', LANGUAGE: '' },
   },
 })
