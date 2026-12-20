@@ -2,6 +2,7 @@ import type { Production } from '../../../sdk'
 import { Icon } from '../components/Icon'
 import { useT } from '../i18n/I18n'
 import { PanelButton } from '../permissions/PanelButton'
+import { NavText } from '../shell/NavItem'
 
 /** The app's mode, discreet, at the foot of the menu: it opens the engine screen where the person changes it. */
 export function ProductionBadge({ production }: { production: Production | null }) {
@@ -9,8 +10,8 @@ export function ProductionBadge({ production }: { production: Production | null 
   if (!production) return null
   return (
     <li className="production-badge" data-mode={production.mode}>
-      <PanelButton panel="production" className="nav-link">
-        <Icon name={production.mode === 'production' ? 'lock' : 'gear'} /> {t(`production.mode.${production.mode}`)}
+      <PanelButton panel="production" className="nav-link" tip={t(`production.mode.${production.mode}`)}>
+        <Icon name={production.mode === 'production' ? 'lock' : 'gear'} /> <NavText>{t(`production.mode.${production.mode}`)}</NavText>
       </PanelButton>
       {production.asked_by_ai ? <small className="muted">{t('production.asked_by_ai')}</small> : null}
     </li>

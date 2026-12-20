@@ -1,5 +1,5 @@
 {
-  "$comment": "Normative list of the MCP tools the engine serves in v1.0, and the rule that turns a tool atom into an MCP tool. inputSchema is what tools/list sends; results describes the JSON the engine puts in the tool result (as text content and as structuredContent). Added within v1 (blueprint.yaml): blueprint_tools lists the tool `blueprint`, served when the engine announces the capability `blueprint`, bound to the app of the bridge.",
+  "$comment": "Normative list of the MCP tools the engine serves in v1.0, and the rule that turns a tool atom into an MCP tool. inputSchema is what tools/list sends; results describes the JSON the engine puts in the tool result (as text content and as structuredContent). Added within v1 (blueprint.yaml): blueprint_tools lists the tool `blueprint`, served when the engine announces the capability `blueprint`, bound to the app of the bridge. Added within v1: engine_tools `changes` (capability `feed`, feed.yaml), `tasks` (capability `ai-tasks`, ai-tasks.yaml) and `connect` (capability `delegations`, delegations.yaml), each listed only when the engine announces its capability; `connect`, moreover, only while the bridge has no client credential. Added within v1 (people.yaml, capability `people-ai`): `person_ai: true` marks the tool through which a person's own AI reaches an app of another owner the person was invited to (forwardRemoteAppGet and the rest, by operationId), once the engine announces people-ai; no tool without the mark reaches such an app.",
   "server": {
     "name": "villapps-engine",
     "transport": "stdio",
@@ -1258,7 +1258,7 @@
     {
       "name": "servers",
       "title": "Administer my servers",
-      "description": "Administers the owner's account servers linked to this engine: action list gives each server id (the others take one). Invitations and internet sharing you only propose: the owner approves them in \"My servers\"; you never see an invitation, the people or their groups. Changes that lose data only the owner confirms or rejects there; tell them what each instance would lose. Actions and arguments: guide topic villapps/servers.",
+      "description": "Administers the servers this engine manages: list gives each server id. Invitations and internet sharing you only propose; you never see an invitation, the people or their groups. Changes that lose data only the owner decides; say what each instance would lose. Superadmin row: bring copies a project here without data; publish prepares sending it back. Arguments: guide villapps/servers.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -1291,7 +1291,10 @@
               "restart_engine",
               "sharing",
               "propose_invitation",
-              "propose_internet"
+              "propose_internet",
+              "accesses",
+              "bring",
+              "publish"
             ]
           },
           "server": {
@@ -1363,7 +1366,7 @@
       },
       "results": {
         "type": "object",
-        "description": "The answer of the route the action maps to: list → {servers} (GET /v1/servers); apps → {apps}; systems → {systems}; status → AdminStatus; log → AdminLog; install → {system}; create_instance → {app}; update → SystemUpdate; pending → SystemPending; stop_app, restart_app → {app}; stop_engine → AdminStatus; restart_engine → {restarting}; sharing → SharingState; propose_invitation → {proposal}; propose_internet → {proposal} (POST .../sharing/internet/proposals, added within v1) (server.yaml and people.yaml schemas).",
+        "description": "The answer of the route the action maps to: list → {servers} (GET /v1/servers); apps → {apps}; systems → {systems}; status → AdminStatus; log → AdminLog; install → {system}; create_instance → {app}; update → SystemUpdate; pending → SystemPending; stop_app, restart_app → {app}; stop_engine → AdminStatus; restart_engine → {restarting}; sharing → SharingState; propose_invitation → {proposal}; propose_internet → {proposal} (POST .../sharing/internet/proposals, added within v1); bring → {app, mark} (bringServerProject); publish → {approval} (prepareAct of publishServerProject) (server.yaml, people.yaml and approvals.yaml schemas).",
         "properties": {
           "servers": {
             "type": "array",
@@ -2028,6 +2031,7 @@
       "name": "operate",
       "title": "Operate VillApps",
       "capability": "approvals",
+      "person_ai": true,
       "description": "Operates VillApps itself, beyond the data of an app: every engine operation open to you (people, permissions, backups, servers, the account…), by operationId. action catalog: the map of areas, an area, a query or one operation with its example call. call: one whose path is do or see. prepare: one whose path is prepare waits in the owner's approvals, and the person writes its secrets when approving. The guide topic villapps/operate has each request.",
       "listed_when": "The engine announces approvals.",
       "history": [
@@ -2354,6 +2358,144 @@
       "results": {
         "type": "object",
         "description": "run → AppTest; list → {tests} (ai-window.yaml). get → the AppTest without screens, plus screens_total, screens_without_problems, frames_not_measured and touch_not_taken (counts), fixed_items, screens: those with problems, each with its n and its first 5 errors and defects, and without_problems: the others, {n, name}; what is left out is counted (screens_not_listed, without_problems_not_listed, <list>_more) and more says how to ask for it. get with screen → {test, state, screen, detail} and the picture, or picture_gone: true. An answer over response_max_bytes comes cut with truncated: true."
+      }
+    },
+    {
+      "name": "changes",
+      "title": "What changed",
+      "capability": "feed",
+      "listed_when": "The engine announces feed.",
+      "history": [
+        "Added within v1."
+      ],
+      "description": "What happened since your last call in the apps you read: records written (screen and ids), acts of the approvals decided, notices, entries, runs ended, apps stopped or added, someone entering. Ids, never values: read what you need with the other tools. Give back cursor as the last answer gave it; without one you get the cursor of now. wait (seconds, up to 25) waits for something. resync names the apps to read again; more says to call again at once. VillApps never wakes you: call it when you start and whenever you want to know.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The cursor of the last answer, as it came."
+          },
+          "wait": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25
+          }
+        }
+      },
+      "results": {
+        "type": "object",
+        "description": "ChangeFeed (feed.yaml): cursor, events (100 at most), resync and more. An answer over response_max_bytes comes with fewer events and more: true."
+      }
+    },
+    {
+      "name": "tasks",
+      "title": "Tasks you run by yourself",
+      "capability": "ai-tasks",
+      "listed_when": "The engine announces ai-tasks.",
+      "history": [
+        "Added within v1."
+      ],
+      "description": "Work the owner approves for you to do by yourself, with nobody in front: VillApps starts you in the background when its trigger fires (every so many minutes, when records of a screen are written, when an entry receives something) and each run can only do what the task's scope names. action list and get read the tasks; runs, the runs of one (90 days). prepare leaves a new task, or a change to one (task), in the owner's approvals: say plainly what it does and when; only the owner approves it. Each run spends the customer's own AI plan. A chat or phone AI is not woken: it calls changes and prepares tasks when someone opens it.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "list",
+              "get",
+              "runs",
+              "prepare"
+            ]
+          },
+          "task": {
+            "type": "string",
+            "pattern": "^t[1-9][0-9]{0,17}$",
+            "description": "get, runs, and prepare of a change: the id, as list gives it."
+          },
+          "app": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "description": "list: only the tasks of this app."
+          },
+          "definition": {
+            "type": "object",
+            "description": "prepare: the whole task (schemas/ai-task.schema.json): app, title, instruction, trigger, scope and, if wanted, limits."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "prepare: why, for the owner who decides."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "results": {
+        "type": "object",
+        "description": "list → AiTaskList; get → {task}; runs → {runs} (ai-tasks.yaml); prepare → the element of the approvals (ApprovalItem, approvals.yaml). An answer over response_max_bytes comes cut with truncated: true."
+      }
+    },
+    {
+      "name": "connect",
+      "title": "Connect this AI with its own name",
+      "capability": "delegations",
+      "listed_when": "The engine announces delegations and this bridge has no client credential.",
+      "history": [
+        "Added within v1."
+      ],
+      "description": "This connection has no name of its own yet. action request leaves «Connect <name>» in the owner's approvals; once the owner approves it, this connector keeps your client's credential in a file of its own and, from then on, the owner's screens and the history name you and the owner can let you apply some operations without asking again. status says whether it waits, was approved or rejected. You never see the credential. Other programs of the same user of the computer are not kept apart from it.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "request",
+              "status"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$",
+            "description": "request: the name the owner will see."
+          }
+        }
+      },
+      "results": {
+        "type": "object",
+        "description": "request → the element of the approvals (ApprovalItem, approvals.yaml); status → {state: none, waiting, connected, rejected or expired, client: AiClient or null}. Never the credential nor the nonce."
       }
     }
   ]

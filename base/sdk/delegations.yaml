@@ -1,0 +1,598 @@
+# VillApps engine contract v1: automatic approvals ("Aprobación automática"), what the owner left for his AI to do
+# without asking him again, and connecting an AI client without typing its credential.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './delegations.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one,
+# and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added
+# within v1 (capability `delegations`); nothing earlier was renamed, removed or narrowed. An engine that does not
+# announce `delegations` answers these routes 501, rule `not_implemented`.
+#
+# - An automatic approval is a fixed list of operations (`operations`, their operationIds) for one app or for all the
+#   owner's apps (`app` null), tied to one registered AI client by its id (never by the name it declares). It is looked
+#   up when that client prepares an act (`prepareAct`, approvals.yaml): if the act's operation is in the list, for that
+#   app, from that client sending its credential on the control channel, the act is applied in the same call with
+#   `decided_by: delegation` and the automatic approval's id (`ApprovalItem.delegation`, `AuditApproval.by`
+#   `delegation`). The list is the one saved: "mark all" keeps the operations of that day, and an operation added to
+#   the contract later never enters by itself.
+# - Never applied by one (the engine's `delegable()`, over the whole catalog): an operation with a `class`, every
+#   `decide`, the operations of this file and of ai-tasks.yaml, anything that is not `prepare`, anything marked
+#   `phone: false` (approved only at the computer, so never applied with nobody there), and the proposal families.
+#   What adds or widens who enters or reaches an app or the machine carries class `authority`. `approveFunction` only while the action with code asks for nothing beyond what the `ai` group holds (its
+#   group `ai`, no keys, only sites already approved for it, writes, queries and notices inside what `ai` was
+#   granted, no other request but `calls`); else the act waits, with the reason in `ApprovalItem.delegation_skipped`.
+#   Revoking says which actions with code it approved.
+# - Never looked up: an act prepared without the client's credential or with another client's, from the AI's own
+#   window, through the local AI door of a server, through the network door with `VillApps-Via: control_channel`, or
+#   by an AI task (ai-tasks.yaml). Those acts wait for the owner as always.
+# - Expiry: 1 day, 1 week, 1 month or "while used" (`while_used`, it ends after 60 days without use). By default
+#   `while_used`, or 1 week when the AI asked for it (`requested_by_ai`). Revoked, paused, expired, or its client
+#   removed: what is prepared afterwards waits; what was being applied ends. At most 30 acts an hour per client,
+#   counting all its automatic approvals (the 31st waits, with the reason and the usual notice); three failures in
+#   a row pause that automatic approval (`paused_reason: failures`).
+# - Only the owner creates, changes, pauses, resumes or revokes one: an engine screen of this machine and, for
+#   pausing them all (`pauseDelegations`) and listing them, the owner's phone through the tunnel. The control channel,
+#   a person of `admins`, an admin device or a guest's phone get `403 audience_denied`, rule `owner_only`. The AI only
+#   prepares them (class `authority`): the act waits in the approvals, says what it allows in plain words, and expires
+#   in 1 week unless said otherwise. Pausing them all touches no credential and no client.
+# - Connecting an AI client (`requestAiClient`, `claimAiClientCredential`): a bridge without a credential prepares
+#   "Connect <name>" with the SHA-256 of a nonce only it knows; once the owner approves it, the bridge claims the
+#   client's credential once, with that nonce, and keeps it in a file of its own. Without the nonce, or a second time,
+#   the claim is refused. The credential never goes through MCP, into an answer to the AI, nor into the audit log.
+#   Other programs of the same user of the computer are not kept apart from it.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 403 audience_denied:
+# owner_only; 403 permission_denied: client_claim_refused (no approved request for that nonce, a wrong nonce, already
+# claimed, or claimed too late); 404 not_found: delegation_unknown, delegation_client_unknown; 409 conflict:
+# delegation_revoked (pausing, resuming or revoking one already revoked), client_name_taken; 422 validation_failed:
+# delegation_operation_not_delegable (`field` names the operation), delegation_app_unknown. Rules of an act that an
+# automatic approval covers and did not apply (`ApprovalItem.delegation_skipped.rule`): delegation_rate (the 31st act of
+# the hour), delegation_function_outside_ai (an action with code that asks for more than the `ai` group holds).
+paths:
+  /v1/delegations:
+    get:
+      tags: [delegations]
+      operationId: listDelegations
+      summary: The automatic approvals
+      description: |
+        Every automatic approval, by client: its operations with their titles in the language of the request, the app
+        or all the owner's apps, its expiry, how many acts it applied and the last one, and whether it is paused or
+        revoked; and whether they are all paused now. Also on the owner's phone, through the tunnel. The AI reads the
+        list; it never holds a credential.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/ClientQuery'
+      responses:
+        '200':
+          description: The automatic approvals, the newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/DelegationList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [delegations]
+      operationId: createDelegation
+      summary: Leave a list of operations for an AI client to apply without asking again
+      description: |
+        The owner, on an engine screen, or through the approvals when the AI prepared it (then `requested_by_ai` is
+        true and it expires in 1 week unless the act says otherwise). Every operation must be one `delegable()`
+        accepts (`422 validation_failed`, rule `delegation_operation_not_delegable`). The client is a registered AI
+        client of this engine (`404 not_found`, rule `delegation_client_unknown`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Crear una aprobación automática
+          en: Create an automatic approval
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/DelegationDraft'
+            example:
+              client: 3
+              app: project_plan
+              operations: [setBrand, restoreTrash]
+              expires: week
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delegation]
+                properties:
+                  delegation:
+                    $ref: '#/schemas/Delegation'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/delegations/pause:
+    post:
+      tags: [delegations]
+      operationId: pauseDelegations
+      summary: Pause every automatic approval at once
+      description: |
+        «Pausar la aprobación automática»: from then on nothing is applied by an automatic approval until the owner
+        resumes them; what was being applied ends. Only the order: it touches no credential, no client and no list.
+        Also from the owner's phone, through the tunnel; with no service at hand, on the computer.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Pausar la aprobación automática
+          en: Pause the automatic approval
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Paused (also when they already were).
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/DelegationList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/delegations/resume:
+    post:
+      tags: [delegations]
+      operationId: resumeDelegations
+      summary: Resume the automatic approvals after pausing them all
+      description: Each one goes back to its own state; the ones paused one by one, revoked or expired stay so.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Reanudar la aprobación automática
+          en: Resume the automatic approval
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Resumed (also when they were not paused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/DelegationList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+  /v1/delegations/{delegation}/pause:
+    post:
+      tags: [delegations]
+      operationId: pauseDelegation
+      summary: Pause one automatic approval
+      description: Nothing is applied by it until it is resumed. A revoked one is `409 conflict`, rule `delegation_revoked`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Pausar una aprobación automática
+          en: Pause an automatic approval
+      parameters:
+        - $ref: '#/parameters/Delegation'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Paused.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delegation]
+                properties:
+                  delegation:
+                    $ref: '#/schemas/Delegation'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/delegations/{delegation}/resume:
+    post:
+      tags: [delegations]
+      operationId: resumeDelegation
+      summary: Resume one automatic approval
+      description: |
+        Also one that three failures in a row paused; its count of failures starts again. A revoked one is
+        `409 conflict`, rule `delegation_revoked`; an expired one stays expired.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Reanudar una aprobación automática
+          en: Resume an automatic approval
+      parameters:
+        - $ref: '#/parameters/Delegation'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Resumed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delegation]
+                properties:
+                  delegation:
+                    $ref: '#/schemas/Delegation'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/delegations/{delegation}/revoke:
+    post:
+      tags: [delegations]
+      operationId: revokeDelegation
+      summary: Revoke an automatic approval for good
+      description: |
+        It never applies anything again and cannot be resumed; it stays listed as revoked. The answer says which
+        actions with code it approved (`approveFunction`), so the owner can revoke them too (`revokeFunction`).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Revocar una aprobación automática
+          en: Revoke an automatic approval
+      parameters:
+        - $ref: '#/parameters/Delegation'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/DelegationRevoked'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/ai-client-requests:
+    post:
+      tags: [delegations]
+      operationId: requestAiClient
+      summary: Connect an AI client (prepared by its bridge, approved by the owner)
+      description: |
+        «Conectar <nombre>». A bridge without a credential prepares it through `prepareAct` with the SHA-256 of a nonce
+        it keeps to itself; the owner approves it in the approvals. Applied, the engine registers the client as
+        `registerAiClient` would (`409 conflict`, rule `client_name_taken`) and keeps its credential sealed for that
+        nonce, to be claimed once within 1 day (`claimAiClientCredential`). The answer never carries the credential,
+        nor does the audit log. The screen says that other programs of the same user of the computer are not kept
+        apart from it.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Conectar un cliente de IA
+          en: Connect an AI client
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AiClientRequest'
+            example:
+              name: Asistente de la oficina
+              nonce_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+      responses:
+        '201':
+          description: Registered; its credential waits for the claim with the nonce.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client, claim_until]
+                properties:
+                  client:
+                    $ref: './people.yaml#/schemas/AiClient'
+                  claim_until:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/ai-client-requests/claim:
+    post:
+      tags: [delegations]
+      operationId: claimAiClientCredential
+      summary: The bridge claims, once, the credential of the client the owner connected
+      description: |
+        Only the bridge itself, on the control channel, with the id of its approved `requestAiClient` act and the nonce
+        whose SHA-256 it sent. Answers the credential once; the bridge writes it to a file of that client only and never
+        shows it to the AI. Anything else (no such approved act, a wrong nonce, claimed already, past `claim_until`) is
+        `403 permission_denied`, rule `client_claim_refused`, the same for every case.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: delegations
+      x-villapps-ai:
+        path: none
+        reason: The bridge claims its own credential; it is never a tool and never reaches the AI.
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AiClientClaim'
+      responses:
+        '200':
+          description: The credential, in this answer only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client, credential]
+                properties:
+                  client:
+                    $ref: './people.yaml#/schemas/AiClient'
+                  credential:
+                    $ref: './people.yaml#/schemas/Secret'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+parameters:
+  Delegation:
+    name: delegation
+    in: path
+    required: true
+    description: The id of an automatic approval (`id`).
+    schema:
+      $ref: '#/schemas/DelegationId'
+  ClientQuery:
+    name: client
+    in: query
+    required: false
+    description: Only the automatic approvals of this AI client (its id, listAiClients).
+    schema:
+      type: integer
+      minimum: 1
+schemas:
+  DelegationId:
+    type: string
+    description: Opaque. Never build one; take it from a list or an answer.
+    pattern: '^d[1-9][0-9]{0,17}$'
+  DelegationExpiry:
+    type: string
+    description: 1 day, 1 week or 1 month from its creation, or while it is used (it ends after 60 days without use).
+    enum: [day, week, month, while_used]
+  DelegationDraft:
+    type: object
+    required: [client, app, operations]
+    additionalProperties: false
+    properties:
+      client:
+        type: integer
+        minimum: 1
+        description: The registered AI client (its id, listAiClients).
+      app:
+        description: One app, or null for all the owner's apps.
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/appId'
+          - type: 'null'
+      operations:
+        type: array
+        description: The operationIds, an explicit list; "mark all" sends the ones of that day.
+        minItems: 1
+        maxItems: 200
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[a-z][A-Za-z0-9]{1,80}$'
+      expires:
+        $ref: '#/schemas/DelegationExpiry'
+  DelegationOperation:
+    type: object
+    required: [operation, title]
+    properties:
+      operation:
+        type: string
+      title:
+        type: string
+        description: The title of the operation in the approvals, in the language of the request.
+  Delegation:
+    type: object
+    required: [id, client, app, operations, expires, expires_at, state, requested_by_ai, applied, last_used_at, failures_in_row, paused_at, paused_reason, revoked_at, created_at]
+    properties:
+      id:
+        $ref: '#/schemas/DelegationId'
+      client:
+        type: object
+        description: The AI client it is tied to, by its id.
+        required: [id, name]
+        properties:
+          id:
+            type: integer
+            minimum: 1
+          name:
+            $ref: './people.yaml#/schemas/ClientName'
+      app:
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/appId'
+          - type: 'null'
+      operations:
+        type: array
+        items:
+          $ref: '#/schemas/DelegationOperation'
+      expires:
+        $ref: '#/schemas/DelegationExpiry'
+      expires_at:
+        type: [string, 'null']
+        format: date-time
+        description: Null while used (`while_used`); it ends 60 days after `last_used_at`, or after its creation.
+      state:
+        type: string
+        enum: [active, paused, expired, revoked]
+        description: '`paused` also while they are all paused (`DelegationList.paused`).'
+      requested_by_ai:
+        type: boolean
+        description: The AI prepared it and the owner approved it.
+      applied:
+        type: integer
+        minimum: 0
+        description: How many acts it applied.
+      last_used_at:
+        type: [string, 'null']
+        format: date-time
+      failures_in_row:
+        type: integer
+        minimum: 0
+        description: Acts it applied that failed, in a row; three pause it.
+      paused_at:
+        type: [string, 'null']
+        format: date-time
+      paused_reason:
+        description: '`owner` (paused by hand) or `failures` (three in a row); null when not paused.'
+        enum: [owner, failures, null]
+      revoked_at:
+        type: [string, 'null']
+        format: date-time
+      created_at:
+        type: string
+        format: date-time
+  DelegationList:
+    type: object
+    required: [delegations, paused, paused_at]
+    properties:
+      delegations:
+        type: array
+        items:
+          $ref: '#/schemas/Delegation'
+      paused:
+        type: boolean
+        description: Whether they are all paused («Pausar la aprobación automática»).
+      paused_at:
+        type: [string, 'null']
+        format: date-time
+  DelegationRevoked:
+    type: object
+    required: [delegation, functions_approved]
+    properties:
+      delegation:
+        $ref: '#/schemas/Delegation'
+      functions_approved:
+        type: array
+        description: The actions with code it approved (`approveFunction`), each with its app and the act.
+        items:
+          type: object
+          required: [app, function, act]
+          properties:
+            app:
+              $ref: './schemas/common.schema.json#/$defs/appId'
+            function:
+              $ref: './schemas/common.schema.json#/$defs/atomId'
+            act:
+              $ref: './approvals.yaml#/schemas/ApprovalId'
+  DelegationSkipped:
+    type: object
+    description: |
+      On an act an automatic approval covers and did not apply: which one and why (delegation_rate,
+      delegation_function_outside_ai). The act waits for the owner as always.
+    required: [delegation, rule, message]
+    properties:
+      delegation:
+        $ref: '#/schemas/DelegationId'
+      rule:
+        type: string
+      message:
+        type: string
+  RememberRequest:
+    type: object
+    description: |
+      «Aprobar y no volver a preguntar», with approveApproval: on top of approving, an automatic approval for that
+      operation, that app and that client (or the operation added to the one it already has). Only on the computer
+      (`403 permission_denied`, rule `remember_on_computer`), and only where `ApprovalItem.can_remember` is true
+      (`409 conflict`, rule `remember_unavailable`).
+    additionalProperties: false
+    properties:
+      expires:
+        $ref: '#/schemas/DelegationExpiry'
+  AiClientRequest:
+    type: object
+    required: [name, nonce_sha256]
+    additionalProperties: false
+    properties:
+      name:
+        $ref: './people.yaml#/schemas/ClientName'
+      nonce_sha256:
+        type: string
+        description: Hex of the SHA-256 of the nonce the bridge keeps; never the nonce.
+        pattern: '^[0-9a-f]{64}$'
+  AiClientClaim:
+    type: object
+    required: [approval, nonce]
+    additionalProperties: false
+    properties:
+      approval:
+        $ref: './approvals.yaml#/schemas/ApprovalId'
+      nonce:
+        type: string
+        description: The nonce itself, base64url, 32 random bytes or more.
+        pattern: '^[A-Za-z0-9_-]{43,128}$'

@@ -1,0 +1,165 @@
+# VillApps engine contract v1: what changed since the AI last asked ("changes"), with a cursor.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './feed.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one, and
+# every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added within
+# v1 (capability `feed`); nothing earlier was renamed, removed or narrowed. An engine that does not announce `feed`
+# answers this route 501, rule `not_implemented`.
+#
+# - The engine does not wake an AI: the AI asks. It gives back the cursor of its last answer and gets what happened
+#   since then in the apps it reads: records of a screen written (by screen, with their ids), acts of the approvals
+#   decided, notices, entries received or refused, runs ended (AI tasks and actions with code), apps stopped or added,
+#   and someone entering an app. Events carry ids, never values: the AI reads what it needs with the operations it
+#   already has, under its grants.
+# - Only what the `ai` group may read reaches an AI, not even as a count: an event of a screen it does not read is
+#   left out. "Someone entered" names the person only when the AI reads the people of that app.
+# - The events of the machine are kept 7 days and 10 000 at most; the changes of the records come from the engine's
+#   memory since it started. A cursor of another start of the engine, or older than what is kept, answers `resync`
+#   with the apps whose state the AI should read again; the new cursor goes on from now. A cursor that was altered or
+#   that another engine gave is `400 bad_request`, rule `cursor_invalid`.
+# - At most 100 events and 16 384 bytes per answer; `more` says that more are waiting (ask again at once with the new
+#   cursor). Without events, the call waits up to `wait` seconds (25 at most) for one.
+# - Only the AI on this machine's control channel, and an AI task's run with its ticket (ai-tasks.yaml), which gets
+#   only what its scope reads. Nobody through a door from outside.
+#
+# Rules of this operation (added within v1; the ErrorCode list does not grow for them): 400 bad_request:
+# cursor_invalid.
+paths:
+  /v1/feed:
+    get:
+      tags: [feed]
+      operationId: listChanges
+      summary: What changed since the cursor, in the apps the AI reads
+      description: |
+        Without `cursor`, the answer has no events and the cursor of now. With it, what happened since then, the oldest
+        first. With `wait` (seconds, 25 at most) and no event yet, the call waits for one or for the time to pass.
+      x-villapps-audience: [ai]
+      x-villapps-authority: [ai]
+      x-villapps-capability: feed
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+        - $ref: '#/parameters/Cursor'
+        - $ref: '#/parameters/Wait'
+      responses:
+        '200':
+          description: The events and the new cursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/ChangeFeed'
+              example:
+                cursor: v1.k3J9xQ2mZb7Wc1d8TfRa0g
+                events:
+                  - kind: records
+                    at: '2026-12-14T16:02:11Z'
+                    app: project_plan
+                    screen: app.tareas
+                    ids: [41, 42]
+                  - kind: act
+                    at: '2026-12-14T16:03:40Z'
+                    app: project_plan
+                    act: a17
+                    state: applied
+                resync: []
+                more: false
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+parameters:
+  Cursor:
+    name: cursor
+    in: query
+    required: false
+    description: The `cursor` of the last answer, as it came. Opaque; never build one.
+    schema:
+      $ref: '#/schemas/FeedCursor'
+  Wait:
+    name: wait
+    in: query
+    required: false
+    description: Seconds to wait for an event when there is none, 0 to 25. Default 0.
+    schema:
+      type: integer
+      minimum: 0
+      maximum: 25
+schemas:
+  FeedCursor:
+    type: string
+    description: Opaque, signed by this engine for this start of it.
+    minLength: 1
+    maxLength: 512
+    pattern: '^[A-Za-z0-9._~-]+$'
+  FeedEvent:
+    type: object
+    description: |
+      One thing that happened, with ids and never values. `kind`: `records` (records of `screen` written, `ids`, at
+      most 1 000), `act` (an act of the approvals reached `state`), `notice` (a notice of `screen`, `notice`), `entry`
+      (an entry received, `entry` and the record in `ids`) or `entry_rejected` (refused, `entry`), `run` (a run
+      ended: of an AI task, `task` and `run`, or of an action with code, `function` and `run`, with its `state`),
+      `app_stopped`, `app_added`, `person_entered` (`person`, only when the AI reads the people of that app; null
+      otherwise). Clients ignore a kind they do not know.
+    required: [kind, at, app]
+    properties:
+      kind:
+        type: string
+        enum: [records, act, notice, entry, entry_rejected, run, app_stopped, app_added, person_entered]
+      at:
+        type: string
+        format: date-time
+      app:
+        oneOf:
+          - $ref: './schemas/common.schema.json#/$defs/appId'
+          - type: 'null'
+      screen:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      ids:
+        type: array
+        maxItems: 1000
+        items:
+          type: integer
+          minimum: 1
+      act:
+        $ref: './approvals.yaml#/schemas/ApprovalId'
+      state:
+        type: string
+        description: With `act`, its ApprovalState; with `run`, the state of the run.
+      notice:
+        type: integer
+        minimum: 1
+      entry:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      task:
+        $ref: './ai-tasks.yaml#/schemas/AiTaskId'
+      function:
+        $ref: './schemas/common.schema.json#/$defs/atomId'
+      run:
+        type: integer
+        minimum: 1
+      person:
+        oneOf:
+          - $ref: './people.yaml#/schemas/PersonRef'
+          - type: 'null'
+  ChangeFeed:
+    type: object
+    required: [cursor, events, resync, more]
+    properties:
+      cursor:
+        $ref: '#/schemas/FeedCursor'
+      events:
+        type: array
+        maxItems: 100
+        items:
+          $ref: '#/schemas/FeedEvent'
+      resync:
+        type: array
+        description: The apps whose state the AI should read again (a cursor of another start, or older than what is kept).
+        items:
+          $ref: './schemas/common.schema.json#/$defs/appId'
+      more:
+        type: boolean
+        description: More events wait; ask again at once with this cursor.

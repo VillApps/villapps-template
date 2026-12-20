@@ -1,0 +1,13 @@
+{
+  "app": "atencion",
+  "title": "Clasificar las quejas nuevas",
+  "instruction": "Clasifica cada queja nueva por tema y urgencia, y avisa a la encargada cuando sea urgente.",
+  "trigger": { "kind": "on", "screen": "app.quejas", "actions": ["create"] },
+  "scope": {
+    "reads": ["app.clientes"],
+    "writes": ["app.quejas"],
+    "runs": ["ai-step:app.clasificar_queja"],
+    "notifies": ["48213"],
+    "applies": ["restoreTrash"]
+  }
+}

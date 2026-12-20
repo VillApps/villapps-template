@@ -16,7 +16,15 @@ const PATHS: Record<string, string> = {
   refresh: 'M20 11a8 8 0 10-2.300 5.700M20 4v7h-7',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
   export: 'M12 3v12M8 7l4-4 4 4M5 14v7h14v-7',
+  // The menu's access to the engine's Messages screen, with the same glyph the engine draws.
+  chat: 'M4 5h16v11H10l-4 4v-4H4z',
+  // The menu's fold button: the panel with its divider and a chevron toward the side it moves to.
+  fold: 'M4 5h16v14H4zM9.500 5v14M16 9.500 13.500 12l2.500 2.500',
+  unfold: 'M4 5h16v14H4zM9.500 5v14M13.500 9.500 16 12l-2.500 2.500',
 }
+
+/** Does the contract icon exist? The menu shows the initials of an entry whose icon is missing or unknown. */
+export const hasIcon = (name?: string): boolean => !!name && name in PATHS
 
 export function Icon({ name }: { name?: string }) {
   const path = name ? PATHS[name] : undefined

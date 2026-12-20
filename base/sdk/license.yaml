@@ -438,6 +438,7 @@ paths:
       x-villapps-capability: own-layer
       x-villapps-ai:
         path: prepare
+        class: [authority]
         replaces: getOwnLayer
         title:
           es: "Elegir la carpeta de la capa propia"

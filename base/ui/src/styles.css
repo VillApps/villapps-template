@@ -148,6 +148,38 @@ code, pre { font-family: var(--codigo); font-size: 0.85em; }
 .icon { flex: none; }
 .icon-empty { display: inline-block; width: 18px; }
 
+/* The menu reduced to a bar of icons. It only exists on a wide window: on a narrow one the menu stays the stacked one and has no toggle. */
+/* The toggle shares the logo row (`.sidebar-head`): open, a small button at its end; reduced, its own row under the logo. The selector repeats `button.nav-link` so it wins over the menu's full-width button. */
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-5); }
+.sidebar-head .villapps-mark { margin-block-end: 0; min-inline-size: 0; }
+.sidebar button.nav-link.sidebar-toggle, .nav-initials { display: none; }
+@media (min-width: 761px) {
+  .sidebar button.nav-link.sidebar-toggle { display: inline-flex; flex: none; inline-size: auto; justify-content: center; }
+  :root[dir='rtl'] .sidebar-toggle .icon { transform: scaleX(-1); }
+  .shell.menu-collapsed { --rail: 4.5rem; grid-template-columns: var(--rail) minmax(0, 1fr); }
+  .menu-collapsed .sidebar { padding-inline: var(--space-3); }
+  .menu-collapsed .sidebar-head { flex-direction: column; gap: var(--space-3); margin-block-end: var(--space-3); }
+  .menu-collapsed .villapps-mark { padding-inline: 0; }
+  .menu-collapsed .sidebar button.nav-link.sidebar-toggle { inline-size: 100%; }
+  .menu-collapsed .villapps-name, .menu-collapsed .client-company, .menu-collapsed .sidebar .brand { display: none; }
+  .menu-collapsed .client-brand { justify-content: center; padding-inline: 0; }
+  .menu-collapsed .client-logo { max-inline-size: 100%; }
+  /* The name stays in the page for the screen reader, out of sight. */
+  .menu-collapsed .nav-text, .menu-collapsed .sidebar .group-label { position: absolute; inline-size: 1px; block-size: 1px; /* own-measure: hidden text for screen readers is one pixel */ margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .menu-collapsed .sidebar a, .menu-collapsed .sidebar button.nav-link { position: relative; justify-content: center; padding-inline: 0; }
+  .menu-collapsed .icon-empty { display: none; }
+  .menu-collapsed .nav-initials { display: inline-flex; justify-content: center; min-inline-size: 1.5rem; font-size: var(--text-small); font-weight: 700; line-height: 1; }
+  /* Groups are told apart by a line instead of their title. */
+  .menu-collapsed .sidebar .group { margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
+  .menu-collapsed .sidebar .group:first-child { margin-block-start: 0; padding-block-start: 0; border-block-start: none; }
+  .menu-collapsed .sidebar .group ul { margin-inline-start: 0; }
+  /* The counter sits on the corner of its icon. */
+  .menu-collapsed .sidebar .menu-leaf { position: relative; }
+  .menu-collapsed .menu-leaf .pending-badge { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-inline-size: 1.1rem; padding-inline: var(--space-2); }
+  /* The name as a tooltip, on hover and on keyboard focus: fixed, so the menu's own scroll does not cut it. */
+  .menu-collapsed .sidebar [data-tip]:is(:hover, :focus-visible)::after { content: attr(data-tip); position: fixed; inset-inline-start: var(--rail); /* own-measure: the tooltip starts where the bar ends */ margin-inline-start: var(--space-3); z-index: 30; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--sobre); font-size: var(--text-strong); font-weight: 600; white-space: nowrap; pointer-events: none; }
+}
+
 .screen-header { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-5); padding-block-end: var(--space-5); border-block-end: 3px solid var(--ink); margin-block-end: var(--space-6); }
 .capture-body { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); }
 .capture-body.with-panel { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }

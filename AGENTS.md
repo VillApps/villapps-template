@@ -57,6 +57,8 @@ engine, a separate program that stores the data and enforces the permissions the
 | removing or renaming something that holds data | `base/guide/en/data-loss.md` |
 | "my account", "my servers", "open this .villa", "my backups", what only the owner does | `base/guide/en/operate-villapps.md` |
 | "I want to ask my app for things from my phone", away from the computer | `base/guide/en/operate-villapps.md` |
+| "I want my AI to do things without asking me each time", "automatic approval", connecting an AI | `base/guide/en/operate-villapps.md` |
+| "tell me what changed while I was away", "do this by yourself every day", something the AI does with nobody in front | `base/guide/en/operate-villapps.md` |
 | what the AI or the page may see and do | `base/guide/en/permissions.md` |
 | other people, groups, who may see which records | `base/guide/en/people.md` |
 | "let others use the app on the local network or the internet" | `base/guide/en/publish.md` |

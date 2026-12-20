@@ -30,6 +30,33 @@
 # local owner of the machine: the control channel (on a server, the service's own system identity and the system
 # administrator) and, on a desktop engine, its engine screens.
 #
+# Rows of kind `superadmin` (added within v1, capability `superadmin`; accesses.yaml). Besides the
+# servers this account linked by code (`Server.kind: linked`), "My servers" lists the VillApps of another account that
+# made this account its superadministrator (`kind: superadmin`, `access` the received access): the row is born when that
+# access is accepted, not from a link code, and goes when it is withdrawn or the contact is revoked. Through it this
+# engine forwards as through any row, with an admin session the other engine admits only while that access lives and
+# only for what it serves a superadministrator (accesses.yaml); an earlier engine on the same database sees such a row
+# as a linked server whose admin door refuses it. Nothing towards a `superadmin` row is approved by an automatic
+# approval: what the AI prepares for it waits in this engine's approvals and a person approves it here. Rules: a
+# `superadmin` row only takes a new name (`updateServer` with `addresses` or `port`, or `removeServer`, is `409 conflict`,
+# rule `superadmin_row_fixed`: it goes by itself when its access goes); an installation key that already has a row of
+# the other kind, or of another access, is `409 conflict`, rule `server_kind_conflict`, and nothing changes (also
+# bringing or publishing a project through a row that is not of kind `superadmin`); and a call toward a `superadmin` row
+# whose machine is no longer in this engine's authorized list (the contact was revoked) is `403 permission_denied`,
+# rule `host_refused`, as after a withdrawal, never "does not answer".
+#
+# Building in a server's project (added within v1, capability `server-projects`). The person or
+# their AI brings a project of a server as a work copy without its data (`bringServerProject`: the mode `app` of
+# exportVilla without `app/data/`, opened here as a project of this engine with a mark of where it came from: server,
+# project, `uid` and the fingerprint of its photo), changes it here with the usual tools, and publishes it back
+# (`publishServerProject`): the `.villa` goes to the server in parts with the origin's id and `uid`, is kept ready there
+# and is confirmed as an update with `expected` (villa.yaml, `confirmVilla`), so a project the server's owner changed
+# meanwhile is `409 conflict`, rule `villa_target_changed`, and nothing is overwritten. A work copy without a mark is
+# published as a new project. A project in production is opened to works, updated and closed in that same yes; if
+# closing fails it stays in works and the answer says so. `app/data/` of the server is never touched. An instance with a
+# license is not changed this way (`409 conflict`, rule `server_project_licensed`). The AI brings (`do`) and prepares the
+# publication; a person approves it once.
+#
 # People of a server's apps (added within v1): the admin session also reaches, as
 # the owner of the app, every people.yaml and grants operation listing `admins`; and `proposeInvitation` lists
 # `admin_device` too, so the owner's AI proposes an invitation through "My servers" (`forwardServerAppPost`) and the
@@ -69,8 +96,10 @@
 # is: only files of its first level whose name is a copy name, `<app>-<YYYYMMDD-HHMMSS>Z.villa` or
 # `<app>-<YYYYMMDD-HHMMSS>Z-<n>.villa`, newest first; anything else there (the leftovers of a removal that died
 # halfway, other files) is neither listed nor touched. App and date come from the name, the size from the file and
-# `encrypted` from its first bytes; copies of apps that no longer exist are listed too. An empty list when the folder
-# does not exist. `POST /v1/admin/copies/{copy}/open` (`openAdminCopy`, body `{app}`, the id of the new app) does not
+# `encrypted` from its first bytes; copies of apps that no longer exist are listed too. An empty list when the copies
+# folder does not exist inside a backup folder that is there, or when the plan has no chosen folder (the default one, not yet
+# created); when the backup folder of the plan is not there (a disk that
+# is not connected), `409 conflict`, rule `backup_folder_missing`, and nothing is created. `POST /v1/admin/copies/{copy}/open` (`openAdminCopy`, body `{app}`, the id of the new app) does not
 # create the app: it reads the copy as `openVilla` reads a file and leaves it waiting among the openings of this
 # engine (villa.yaml, in memory), with `copy` naming it, and answers that opening; with an encrypted copy, the backup
 # passphrase the engine keeps opens it, and when there is none or it does not, the opening is `locked: true`. The
@@ -209,7 +238,15 @@ paths:
         approves the code from another computer (`POST /v1/account/link-codes/approve` on the owner's engine), the code
         expires (10 minutes) or linking is cancelled. Once approved the engine is linked like after
         `POST /v1/account/login` and keeps the installation that approved as its first admin device. A new call while
-        a code is waiting replaces it. Already linked: `409 conflict` (rule `account_already_linked`). No account
+        a code is waiting replaces it. Already linked: `409 conflict` (rule `account_already_linked`). On a desktop
+        engine (added within v1, spaces: each account has its own on a computer), asking for a code replaces this
+        space's installation seed, so it is refused before anything is sent when the open space already belongs to an
+        account (`409 conflict`, rule `link_code_owned`: sign in with that account instead) or holds apps or messages
+        and belongs to none (`409 conflict`, rule `claim_existing_data`: there is no way to confirm them here; sign in
+        with `claim_existing: true`, `POST /v1/account/login`); while the engine switches to another account's space,
+        `409 conflict` (rule `account_switching`). A server engine is not refused for either. If the account that
+        approves the code already has another space on this computer, `GET /v1/link` ends in `failed` with rule
+        `link_code_owned` and the engine signs out of it. No account
         server: `500 internal_error` (rule `service_unreachable`). Too many codes from this address: `403
         permission_denied` (rule `too_many_attempts`, with Retry-After). Served in both modes, so two desktop engines
         can link the same way in tests; on a desktop engine outside test mode the ai audience is refused as in
@@ -599,8 +636,9 @@ paths:
         saved key does not change. A query string longer than 2048 bytes (and, on the app routes, an `If-Match` longer
         than 256) is refused with `400 bad_request`, rule `max_length`, before anything is sent: it is never cut.
         Removing a server or signing out closes its admin session on the server (`DELETE /v1/network/sessions/current`
-        with the admin session); signing out of the account, or this computer being removed from it, also forgets every
-        server here with its admin device credential (they belonged to that account).
+        with the admin session). Signing out of the account keeps every server here with its admin device credential and
+        resumes them when the same account signs in again; this computer being removed from the account (or removing
+        it with `removeAccountMachine`) forgets every server here with its credential (they belonged to that account).
       x-villapps-audience: [person-trusted, ai]
       x-villapps-authority: [owner, ai]
       x-villapps-capability: admin
@@ -771,7 +809,11 @@ paths:
         `getBlueprint`, `correctBlueprint`, `placeBlueprint`, `getBlueprintStory` and `getBlueprintSince` (the project of
         a server's app, «Tu proyecto»: the owner sees it and corrects it from his computer, with the admin device's
         authority; not the AI through "My servers", whose four operations are not forwarded; `If-None-Match` is not
-        forwarded, so `getBlueprint` and `getBlueprintSince` always answer `200` with their `ETag`). Any other method and path is
+        forwarded, so `getBlueprint` and `getBlueprintSince` always answer `200` with their `ETag`); added within v1
+        `confirmPendingChange` (the changes of a project waiting for a yes: only a person on an engine
+        screen; on the other VillApps, its owner or a superadministrator), `setLayout`, `resetLayout`,
+        `listNoticeScreens` and `setNoticeScreen`, these five only toward a row of kind `superadmin` (toward a server
+        linked by code they are `404 not_found`, rule `not_forwarded`, as before). Any other method and path is
         `404 not_found` (rule `not_forwarded`), before anything is sent. Each forwarded operation keeps its own
         audience, checked here before sending: an engine screen calls what lists `person-trusted`; the AI only what
         lists `ai` (`getSharing`, `proposeInvitation`, `proposeInternetSharing`, and within v1 `listTrash`, `listFunctions`,
@@ -1269,6 +1311,330 @@ paths:
           $ref: './openapi.yaml#/components/responses/Conflict'
         '500':
           $ref: './people.yaml#/responses/ServiceUnreachable'
+  # Added within v1 (capability `superadmin`): the accesses of another VillApps whose superadministrator
+  # this account is, through its row of kind `superadmin`. Each forwards, like `forwardServerAdminGet` (same door,
+  # admin session, `VillApps-Via`, errors and answer as they come), to the operation of accesses.yaml named in its
+  # description on the other VillApps, which decides with its own rules (a superadministrator never grants superadmin,
+  # never sees the list of contacts and names a contact by account or email). Towards a server linked by code the server
+  # refuses them (`403 audience_denied`, rule `owner_only`).
+  /v1/servers/{server}/accesses:
+    get:
+      tags: [servers]
+      operationId: forwardServerAccessesGet
+      summary: The accesses of another VillApps this account administers (forwarded)
+      description: |
+        Forwards to `GET /v1/accesses` (`listAccesses`) on that VillApps: what it granted and the requests it received,
+        never what it received nor asked.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: superadmin
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The other VillApps' answer, with its status (`201` on granting).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+    post:
+      tags: [servers]
+      operationId: forwardServerAccessGrant
+      summary: Grant an access in another VillApps this account administers (forwarded)
+      description: |
+        Forwards to `POST /v1/accesses` (`grantAccess`) on that VillApps, with the body as it came (`account` or
+        `email`, `reach`, `request`). Only a person on an engine screen: the AI prepares it (`403 audience_denied`,
+        rule `owner_only`, here).
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: superadmin
+      x-villapps-ai:
+        path: none
+        reason: 'The AI prepares `grantAccess` with the target `{"kind": "server", "server": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically.'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './accesses.yaml#/schemas/AccessGrantDraft'
+      responses:
+        '200':
+          description: The other VillApps' answer, with its status (`201` on granting).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/accesses/{access}:
+    put:
+      tags: [servers]
+      operationId: forwardServerAccessChange
+      summary: Change an access of another VillApps this account administers (forwarded)
+      description: |
+        Forwards to `PUT /v1/accesses/{access}` (`changeAccess`) on that VillApps, with `If-Match` and the body as they
+        came. Only a person on an engine screen: the AI prepares it.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: superadmin
+      x-villapps-ai:
+        path: none
+        reason: 'The AI prepares `changeAccess` with the target `{"kind": "server", "server": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically.'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './accesses.yaml#/parameters/Access'
+        - $ref: './accesses.yaml#/parameters/IfMatch'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: The other VillApps' answer, with its status (`201` on granting).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/accesses/{access}/withdraw:
+    post:
+      tags: [servers]
+      operationId: forwardServerAccessWithdraw
+      summary: Withdraw an access of another VillApps this account administers (forwarded)
+      description: |
+        Forwards to `POST /v1/accesses/{access}/withdraw` (`withdrawAccess`) on that VillApps, with `If-Match` as it
+        came. Only a person on an engine screen: the AI prepares it.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: superadmin
+      x-villapps-ai:
+        path: none
+        reason: 'The AI prepares `withdrawAccess` with the target `{"kind": "server", "server": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically.'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './accesses.yaml#/parameters/Access'
+        - $ref: './accesses.yaml#/parameters/IfMatch'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The other VillApps' answer, with its status (`201` on granting).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/access-requests/{request}/decline:
+    post:
+      tags: [servers]
+      operationId: forwardServerAccessRequestDecline
+      summary: Decline an access request received by another VillApps this account administers (forwarded)
+      description: |
+        Forwards to `POST /v1/access-requests/{request}/decline` (`declineAccessRequest`) on that VillApps. Only a
+        person on an engine screen: the AI prepares it. The other VillApps refuses declining the request of an account
+        that is its superadministrator: `409 conflict`, rule `is_superadmin`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: superadmin
+      x-villapps-ai:
+        path: none
+        reason: 'The AI prepares `declineAccessRequest` with the target `{"kind": "server", "server": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically.'
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './accesses.yaml#/parameters/Request'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The other VillApps' answer, with its status (`201` on granting).
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/projects/{app}/bring:
+    post:
+      tags: [servers]
+      operationId: bringServerProject
+      summary: Bring a project of a server as a work copy without its data (owner side)
+      description: |
+        Added within v1 (capability `server-projects`). This engine asks the server for the project `{app}` in the mode
+        `app` of exportVilla, without `app/data/`, in parts and with a deadline, and opens it as a project of its own
+        with a mark of its origin (`mark`: server, project, `uid` and the fingerprint of its photo over `app/` without
+        `app/data/`). `as` is the id of the copy here (by default the project's id; a taken one is `409 conflict`, rule
+        `villa_app_exists`). An instance with a license is `409 conflict`, rule `server_project_licensed`. The server's
+        refusals come back as they are.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: server-projects
+      x-villapps-ai:
+        path: do
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/App'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                as:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+      responses:
+        '201':
+          description: The work copy, opened here.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, mark]
+                properties:
+                  app:
+                    $ref: './schemas/common.schema.json#/$defs/appId'
+                  mark:
+                    $ref: '#/schemas/ServerProjectMark'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
+  /v1/servers/{server}/projects/publish:
+    post:
+      tags: [servers]
+      operationId: publishServerProject
+      summary: Publish a work copy of this engine in a server (owner side)
+      description: |
+        Added within v1 (capability `server-projects`). Writes the `.villa` of the project `app` of this engine in the
+        mode `app` and sends it to the server in parts. With a mark of that server, as an update of its origin (its id
+        and `uid`) with `expected` the fingerprint of the mark: if the origin changed meanwhile, `409 conflict`, rule
+        `villa_target_changed`, and nothing is overwritten. Without a mark, as a new project (a taken id is `409
+        conflict`, rule `villa_app_exists`). A mark of another server is `409 conflict`, rule
+        `server_project_mark_differs`. A project in production there is opened to works, updated and closed in this
+        same yes (`works_left_open: true` if closing failed). `app/data/` of the server is not touched. The AI prepares
+        it (never applied by an automatic approval nor a task) and a person approves it once.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: server-projects
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Publicar un proyecto en otro VillApps
+          en: Publish a project in another VillApps
+      parameters:
+        - $ref: '#/parameters/Server'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app]
+              additionalProperties: false
+              properties:
+                app:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+      responses:
+        '200':
+          description: Published.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, result]
+                properties:
+                  app:
+                    $ref: './schemas/common.schema.json#/$defs/appId'
+                  result:
+                    type: string
+                    enum: [updated, created]
+                  works_left_open:
+                    type: boolean
+                    description: The project was in production and stays in works because closing failed.
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './people.yaml#/responses/ServiceUnreachable'
   /v1/network/admin-enrollments:
     post:
       tags: [network]
@@ -1688,7 +2054,8 @@ paths:
       description: |
         Added within v1. The folder of the saved copies and the copies in it, newest first, as this file states above;
         also those of apps that no longer exist. Reads no copy whole: what a copy brings is seen when it is opened
-        (`openAdminCopy`). Changes nothing. The AI reads it too.
+        (`openAdminCopy`). Changes nothing: when the backup folder of the plan is not there (a disk that is not connected) it answers
+        `409 conflict`, rule `backup_folder_missing`, and does not create it. The AI reads it too.
       x-villapps-audience: [person-trusted, ai, test]
       x-villapps-authority: [owner, admin_device]
       x-villapps-capability: admin
@@ -1701,7 +2068,7 @@ paths:
         - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
       responses:
         '200':
-          description: The folder and its copies (an empty list when the folder does not exist).
+          description: The folder and its copies (an empty list when the copies folder does not exist inside a backup folder that is there, or the plan has no chosen folder yet).
           content:
             application/json:
               schema:
@@ -1726,7 +2093,11 @@ paths:
         '403':
           $ref: './openapi.yaml#/components/responses/Forbidden'
         '409':
-          $ref: './openapi.yaml#/components/responses/Conflict'
+          description: The backup folder of the plan is not there (a disk that is not connected), rule `backup_folder_missing`.
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/Error'
   /v1/admin/copies/{copy}/open:
     post:
       tags: [admin]
@@ -1880,6 +2251,7 @@ paths:
       x-villapps-capability: phones
       x-villapps-ai:
         path: prepare
+        class: [authority]
         phone: false
         secret_out: [/qr]
         title:
@@ -1982,6 +2354,7 @@ paths:
       x-villapps-capability: phones
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: 'Quitar un teléfono de este servidor'
           en: 'Remove a phone from this server'
@@ -2057,8 +2430,8 @@ paths:
         .villa per app and `motor.json` (schemas/engine-backup.schema.json). `skipped: true` (no folder, nothing to
         back up) skips the daily backup. The passphrase never goes here: an unknown key is `400 bad_request`. On a
         server the owner sets it from "My servers" (`forwardServerAdminPut`); the AI does not call it (`owner_only`) but prepares it in the approvals (`prepareAct`) and the owner approves it. Rules:
-        backup_plan_skipped, backup_folder_required, backup_folder_absolute, backup_plan_empty, backup_folder_unusable
-        (`422 validation_failed`).
+        backup_plan_skipped, backup_folder_required, backup_folder_absolute, backup_plan_empty, backup_folder_unusable,
+        backup_folder_of_another_space (`422 validation_failed`).
       x-villapps-audience: [person-trusted, test]
       x-villapps-authority: [owner, admin_device]
       x-villapps-capability: backups
@@ -2954,6 +3327,7 @@ paths:
       x-villapps-capability: update
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: 'Instalar la versión nueva del motor'
           en: 'Install the new engine version'
@@ -3003,6 +3377,7 @@ paths:
       x-villapps-capability: update
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: 'Volver a la versión anterior del motor'
           en: 'Return to the previous engine version'
@@ -3293,11 +3668,14 @@ schemas:
           - type: 'null'
       rule:
         type: [string, 'null']
-        description: Why it failed (service_rejected, service_unreachable, too_many_attempts), when failed.
+        description: Why it failed (service_rejected, service_unreachable, too_many_attempts, link_code_owned), when failed.
   Server:
     type: object
-    description: A server this (the owner's) engine administers.
-    required: [id, name, installation_key, addresses, port, fingerprint, state, added_at]
+    description: |
+      A server this (the owner's) engine administers. `addresses`, `port` and `fingerprint` (its pinned local network
+      door) always come with `kind: linked`; with `kind: superadmin` (added within v1) only when a local network door of
+      that VillApps is known: without one the row goes in by the tunnel to `installation_key`.
+    required: [id, name, installation_key, state, added_at]
     properties:
       id:
         type: integer
@@ -3332,6 +3710,35 @@ schemas:
       added_at:
         type: string
         format: date-time
+      kind:
+        description: |
+          Added within v1 (capability `superadmin`). `linked`, a server of this account linked by code; `superadmin`,
+          the VillApps of another account that made this account its superadministrator (accesses.yaml). Absent means
+          `linked`.
+        enum: [linked, superadmin]
+      access:
+        description: 'Added within v1 (capability `superadmin`). With `kind: superadmin`, the received access (`ReceivedAccess.id`).'
+        type: [string, 'null']
+        format: uuid
+  ServerProjectMark:
+    type: object
+    description: |
+      Added within v1 (capability `server-projects`). Where a work copy came from: the server, its project, the project's
+      `uid` and the fingerprint (SHA-256, hex) of its production photo over `app/` without `app/data/` when it was
+      brought.
+    required: [server, app, uid, fingerprint]
+    properties:
+      server:
+        type: integer
+        minimum: 1
+      app:
+        $ref: './schemas/common.schema.json#/$defs/appId'
+      uid:
+        type: string
+        maxLength: 64
+      fingerprint:
+        type: string
+        pattern: '^[0-9a-f]{64}$'
   AdminSession:
     type: object
     required: [token, expires_at, account, device]
@@ -3612,6 +4019,11 @@ schemas:
       message:
         type: [string, 'null']
         description: In the request's language (Accept-Language); what the system or the helper said goes as it came.
+      system:
+        enum: [macos, windows, linux]
+        description: |
+          Added within v1. The operating system of the engine described. On `linux`, where the system's package
+          manager still counts a version as installed after going back from it, the screen says how to reinstall it.
   AdminLog:
     type: object
     required: [lines, truncated]

@@ -47,7 +47,9 @@ describe('the client brand', () => {
     fake.brandLogo = new TextEncoder().encode(SVG)
     const { container } = renderApp(fake)
     await waitFor(() => expect(container.querySelector('.client-logo')).toHaveAttribute('src', 'blob:fake/1'))
-    expect([...container.querySelector('.sidebar')!.children].slice(0, 2).map((e) => e.className)).toEqual(['villapps-mark', 'client-brand'])
+    // The mark goes first, in the head row it shares with the menu toggle.
+    expect([...container.querySelector('.sidebar')!.children].slice(0, 2).map((e) => e.className)).toEqual(['sidebar-head', 'client-brand'])
+    expect(container.querySelector('.sidebar-head')!.firstElementChild).toHaveClass('villapps-mark')
     expect(screen.getByText('VillApps')).toBeInTheDocument()
     expect(screen.getByText('Panadería Lucero')).toBeInTheDocument()
   })

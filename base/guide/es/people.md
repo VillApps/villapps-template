@@ -94,3 +94,5 @@ Para que los invitados vean tus pantallas propias, publica la página (`publish.
 
 - `people-access.md` — la regla de acceso de un grupo: desde dónde y cuándo entra su gente, quién la pone y qué dice un
   rechazo.
+- `people-ai.md` — la IA propia de las personas invitadas en la app de otro dueño: el interruptor del dueño, el
+  consentimiento, los errores y el tema `villapps/people-ai` del motor.

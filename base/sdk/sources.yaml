@@ -215,6 +215,7 @@ paths:
       x-villapps-capability: sources
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: "Aceptar el certificado de una fuente"
           en: "Accept the certificate of a source"

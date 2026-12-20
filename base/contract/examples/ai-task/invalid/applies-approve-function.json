@@ -1,0 +1,7 @@
+{
+  "app": "atencion",
+  "title": "Aprobar sus propias acciones",
+  "instruction": "Aprueba la acción con código que haga falta.",
+  "trigger": { "kind": "entries", "entry": "app.preconsulta" },
+  "scope": { "reads": [], "writes": [], "runs": [], "notifies": [], "applies": ["approveFunction"] }
+}

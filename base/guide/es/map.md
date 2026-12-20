@@ -41,6 +41,8 @@ Toda conversación empieza con `pick-up`, sea cual sea la petición.
 | quitar o renombrar algo que tiene datos | `data-loss` |
 | «mi cuenta», «mis servidores», «abre este .villa», «mis respaldos», lo que solo hace la persona dueña | `operate-villapps` |
 | «quiero pedirle cosas a mi app desde el celular», lejos de la computadora | `operate-villapps` |
+| «quiero que mi IA haga cosas sin preguntarme cada vez», «aprobación automática», conectar una IA | `operate-villapps` |
+| «dime qué cambió mientras no estaba», «haz esto sola cada día», algo que la IA hace sin nadie enfrente | `operate-villapps` |
 | qué pueden ver y hacer la IA o la página | `permissions` |
 | otras personas, grupos, quién ve qué registros | `people` |
 | «que otros usen la app por la red local o por internet» | `publish` |

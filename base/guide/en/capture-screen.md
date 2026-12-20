@@ -73,6 +73,9 @@ Or group several screens under one entry (one level):
 Icons are a fixed set (`reference/menu.md`). Menus are never granted: an entry shows only when the AI may view its
 screen, so an entry for a screen the person has not shared with the AI stays hidden until they do.
 
+The person can reduce the menu to a bar of icons with the button at its top (the choice is kept per app; on a narrow window and inside
+the phone the menu stays as it is). An entry with no `icon` then shows its initials, so give each entry an icon.
+
 To fill a screen from an Excel or CSV file, declare a load (`load.md`).
 
 Save both files: the screen and its menu entry appear in the open app without restarting. A screen that should not be

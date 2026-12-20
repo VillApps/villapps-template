@@ -672,6 +672,9 @@
     "screen/invalid/tracking-hour-not-possible.json": {"instancePath": "/tracking/schedule/0/to", "keyword": "pattern"},
     "screen/invalid/tracking-schedule-empty.json": {"instancePath": "/tracking/schedule", "keyword": "minItems"},
     "screen/invalid/tracking-fifteen-slots.json": {"instancePath": "/tracking/schedule", "keyword": "maxItems"},
-    "screen/invalid/tracking-on-custom-view.json": {"instancePath": "/tracking", "keyword": "false schema"}
+    "screen/invalid/tracking-on-custom-view.json": {"instancePath": "/tracking", "keyword": "false schema"},
+    "ai-task/invalid/applies-approve-function.json": {"instancePath": "/scope/applies", "keyword": "not"},
+    "ai-task/invalid/every-under-fifteen-minutes.json": {"instancePath": "/trigger/minutes", "keyword": "minimum"},
+    "ai-task/invalid/run-over-sixty-minutes.json": {"instancePath": "/limits/run_minutes", "keyword": "maximum"}
   }
 }

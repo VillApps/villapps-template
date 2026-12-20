@@ -1,0 +1,7 @@
+{
+  "app": "project_plan",
+  "title": "Revisar a cada rato",
+  "instruction": "Revisa las tareas.",
+  "trigger": { "kind": "every", "minutes": 5 },
+  "scope": { "reads": ["app.tareas"], "writes": [], "runs": [], "notifies": [], "applies": [] }
+}

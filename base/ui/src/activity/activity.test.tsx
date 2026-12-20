@@ -431,3 +431,29 @@ describe('activity · sensitive data', () => {
     expect(within(rows()[0]!).getByText('#2')).toBeInTheDocument()
   })
 })
+
+describe('activity · what an automatic approval decided', () => {
+  it('says «Lo aprobó lo que delegaste» when an automatic approval applied the act, and «preparado por una tarea» when a task prepared it', async () => {
+    const fake = new FakeEngine()
+    fake.addAudit({
+      actor: { group: 'owner', via: 'control_channel', proposed_by: { name: 'my-ai', registered: true }, approval: { act: 'a1', by: 'delegation', delegation: 'd1' } } as never,
+      action: 'update', screen: 'app.notes', record: 5, at: '2026-11-22T17:30:00.000Z',
+    })
+    fake.addAudit({
+      actor: { group: 'owner', via: 'control_channel', proposed_by: { name: 'my-ai', registered: true, task: 't1' }, approval: { act: 'a2', by: 'task', task: 't1' } } as never,
+      action: 'update', screen: 'app.notes', record: 6, at: '2026-11-22T17:31:00.000Z',
+    })
+    fake.addAudit({
+      actor: { group: 'owner', via: 'engine_screen', proposed_by: { name: 'my-ai', registered: true }, approval: { act: 'a3', by: 'engine_screen' } } as never,
+      action: 'update', screen: 'app.notes', record: 7, at: '2026-11-22T17:32:00.000Z',
+    })
+    await openActivity(fake, 'es')
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    const [byOwner, byTask, byDelegation] = rows() as [HTMLElement, HTMLElement, HTMLElement]
+    expect(within(byDelegation).getByText('Lo aprobó lo que delegaste')).toBeInTheDocument()
+    expect(within(byTask).getByText('Lo aprobó una tarea')).toBeInTheDocument()
+    expect(within(byTask).getByText('Preparado por una tarea')).toBeInTheDocument()
+    expect(within(byDelegation).queryByText('Preparado por una tarea')).toBeNull()
+    expect(within(byOwner).queryByText(/Lo aprobó/)).toBeNull()
+  })
+})

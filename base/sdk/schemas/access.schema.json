@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/access.schema.json",
+  "title": "Reach of an access (grantAccess, changeAccess)",
+  "description": "Added within v1 (capability accesses, accesses.yaml). What an access that this VillApps grants to an account reaches: everything (every project of this VillApps, also those created later) with some actions, or a list of projects, each with its breadth. A breadth is the whole project or a list of pieces (a screen, some fields of a screen, and/or queries: what feeds a table, chart or indicator), times the actions view, create, edit, delete and export; view is always there. Actions go per screen: there is no read-only per field. What is not named is denied, also what is added later. The engine checks more than this schema (no repeated screen across pieces, fields and actions only with a screen); its refusal is 422 validation_failed, rule access_breadth_invalid, with `field` the JSON Pointer of the item.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["everything"],
+      "additionalProperties": false,
+      "properties": {
+        "everything": {
+          "type": "object",
+          "required": ["actions"],
+          "additionalProperties": false,
+          "properties": { "actions": { "$ref": "#/$defs/actions" } }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["projects"],
+      "additionalProperties": false,
+      "properties": {
+        "projects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["app", "breadth"],
+            "additionalProperties": false,
+            "properties": {
+              "app": { "$ref": "common.schema.json#/$defs/appId" },
+              "breadth": { "$ref": "#/$defs/breadth" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "actions": {
+      "description": "The actions; always with view.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "contains": { "const": "view" },
+      "items": { "$ref": "common.schema.json#/$defs/actionName" }
+    },
+    "breadth": {
+      "description": "The breadth of an access in one project: the whole project or a list of pieces, and the actions there.",
+      "type": "object",
+      "required": ["scope", "actions"],
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "oneOf": [
+            { "const": "project", "description": "The whole project, without entries from the internet nor external sources; loads and actions with code only with create and edit." },
+            {
+              "type": "object",
+              "required": ["pieces"],
+              "additionalProperties": false,
+              "properties": {
+                "pieces": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/piece" } }
+              }
+            }
+          ]
+        },
+        "actions": { "$ref": "#/$defs/actions" }
+      }
+    },
+    "piece": {
+      "description": "A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query.",
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [{ "required": ["screen"] }, { "required": ["queries"] }],
+      "properties": {
+        "screen": { "$ref": "common.schema.json#/$defs/atomId" },
+        "title": {
+          "description": "The title of `screen` (or, for a piece of queries only, the titles of its queries joined with \", \"; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "readOnly": true
+        },
+        "fields": {
+          "description": "Only these fields of the screen.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/fieldName" }
+        },
+        "queries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/atomId" }
+        },
+        "actions": { "$ref": "#/$defs/actions" }
+      }
+    }
+  }
+}

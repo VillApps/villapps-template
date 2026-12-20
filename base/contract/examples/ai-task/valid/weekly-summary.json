@@ -1,0 +1,8 @@
+{
+  "app": "project_plan",
+  "title": "Resumen semanal de tareas atrasadas",
+  "instruction": "Cada lunes revisa las tareas atrasadas y avisa al dueño con un resumen de cinco líneas.",
+  "trigger": { "kind": "every", "minutes": 10080 },
+  "scope": { "reads": ["app.tareas"], "writes": [], "runs": [], "notifies": [], "applies": [] },
+  "limits": { "run_minutes": 10, "calls": 100, "runs_per_day": 1 }
+}

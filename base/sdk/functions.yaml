@@ -104,13 +104,25 @@
 #   `file_not_regular`, `file_hard_links_refused`, `file_too_large`, `file_not_utf8`, `file_unreadable`.
 # - `ctx.notify(screen, record, {to, text})` (added within v1): only when `asks.notify` is true (else code
 #   `function_notify_not_asked`). A manual notice about that record of that capture screen (notices.yaml, manual
-#   notices) sent by the action: its sender is `function:<id>` and its name the action's title, so the owner gets it
-#   too, also when the action runs as the owner. `to` lists 1 to 50 of `owner` and `person:<account>`; `text` is up to
+#   notices) sent by the action: its sender is `function:<id>` and its name the action's title; the action is never
+#   its own recipient, so the owner of the machine gets it when `owner` is in `to`, also when the action runs as the
+#   owner (and gets nothing if `to` does not name them). `to` lists 1 to 50 of `owner` and `person:<account>`; `text` is up to
 #   140 characters. The principal must see the record (as getRecord), and each recipient gets it only if they see the
 #   screen and the record now; it goes to their notice stream and phones like any manual notice. The action is
 #   counted as its own sender: 5 requests and 50 people per minute and 200 people per day per action. It answers
 #   what happened per recipient (NoticeResults). Refusals keep the rules of `sendNotice` (`notices_off`,
 #   `notice_limit`, `notice_text_too_long`, `notice_recipients_invalid`) with their code.
+#   Added within v1: `to` also accepts `business_owner`, only from an action (`sendNotice` of a person, the AI or the
+#   page still refuses it with `notice_recipients_invalid`): the business owner of the system, the account its
+#   saved license names (`control.owner`; with no `control`, on a server the account linked to it, on a desktop
+#   nobody). They get it whether or not they are in the people list and whatever their group (they act as `admins`),
+#   on their computer and phone, counted as one person. If that account is also the machine's own, it goes as `owner`,
+#   once, even if `to` lists both. With no business owner the result is `unknown` and nobody gets it (not the owner of
+#   the machine either). The result entry echoes `business_owner`, not the account. An explicit `person:<account>` equal to
+#   the business owner's account is treated the same (as administrators, and as `owner` when it is also the machine's).
+#   Added within v1 (ai-tasks.yaml): in an action that a run of an AI task runs, `to` takes only `owner` and the accounts
+#   in the task's `notifies` (a `business_owner` who is another account must be in them); any other refuses the whole
+#   notice with `permission_denied`, rule `task_scope_denied`, and is audited.
 # - Arguments that do not fit: code `bad_arguments`.
 # - Added within v1: a `ctx.query`, `ctx.records.*`, `ctx.read` or `ctx.notify` still under way when the
 #   code is told to stop, when the run is cancelled or at its time limit ends with code `function_data_cancelled`

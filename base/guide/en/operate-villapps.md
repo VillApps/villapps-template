@@ -21,3 +21,13 @@ controls, and what is yours to do and what is theirs.
 If the person wants to ask their app for things from their phone or away from the computer, read the topic
 `villapps/remote`: it explains how to leave your own program running on the computer, reachable from the app of that
 same AI and limited to the VillApps connector.
+
+If the person wants their AI to do things without asking each time, or to connect an AI without typing its
+credential, read the topic `villapps/aprobacion-automatica`: what the owner can leave approved in advance, what is
+never applied alone, and how a bridge without a credential connects.
+
+If the person wants to know what changed in their apps while you were away, or wants something done by itself on a
+schedule or when something happens ("every Monday, send me the summary"), read the topics `villapps/cambios` and
+`villapps/tareas`: the first explains how to ask what changed since your last call, the second how to prepare a task
+that the owner approves and that VillApps runs in the background. A chat or phone AI is not woken: it asks when
+someone opens it.

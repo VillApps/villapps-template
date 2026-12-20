@@ -76,6 +76,8 @@ Los íconos son un juego fijo (`reference/menu.md`). Los menús nunca se concede
 puede ver su pantalla, así que la entrada de una pantalla que la persona no le ha compartido a la IA queda oculta hasta
 que lo haga.
 
+La persona puede reducir el menú a una barra de íconos con el botón de arriba (la elección se recuerda por app; en una ventana angosta y dentro del celular el menú sigue igual). Una entrada sin `icon` muestra entonces sus iniciales: conviene darle un ícono a cada entrada.
+
 Para llenar una pantalla desde un archivo de Excel o CSV, declara una carga (`load.md`).
 
 Guarda los dos archivos: la pantalla y su entrada de menú aparecen en la app abierta sin reiniciar. Una pantalla que no

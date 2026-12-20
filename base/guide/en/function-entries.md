@@ -52,8 +52,13 @@ person notifying from a record (`capture-screen-notices.md`):
 await ctx.notify('app.entries', created.record.id, { to: ['owner'], text: 'New computer: Ana, internet' })
 ```
 
-- `to` lists 1 to 50 of `owner` and `person:<account>`; `text` is plain text of at most 140 characters.
-- The notice **is sent by the action** (its title is the sender), so the owner receives it too, also when the action runs as the owner. The
+- `to` lists 1 to 50 of `owner`, `person:<account>` and `business_owner`; `text` is plain text of at most 140 characters.
+- `business_owner` is the way to reach the business owner of the system; the engine resolves who that is, the action never
+  needs the account. Only `ctx.notify` accepts it. Naming them with `person:<account>` is the same as `business_owner`.
+  The business owner sees every record (they act as administrators), so it is never `not_visible`. If the system has
+  none, only that entry's result is `unknown` and nothing is sent to it; the rest of `to` is still sent. If they are also
+  the machine owner, `["owner", "business_owner"]` sends one notice and both entries report `sent`.
+- The notice **is sent by the action** (its title is the sender), and the action is never its own recipient: the machine owner gets it when `owner` is in `to`, also when the action runs as the owner, and gets nothing if `to` does not name them. The
   action's group must see the record, and each person gets it only if they see that screen and that record now.
   It goes out at once to their notices and phones, like any manual notice.
 - It answers what happened per person: `{ results: [{ to, result }] }`, with `result` `sent`, `not_visible`, `self` or

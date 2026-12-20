@@ -28,6 +28,7 @@ const VIAS: Record<AuditEntry['actor']['via'], `activity.via.${AuditEntry['actor
   companion_page: 'activity.via.companion_page',
   entry: 'activity.via.entry',
   ai_window: 'activity.via.ai_window',
+  person_ai: 'activity.via.person_ai',
 }
 
 function who(entry: AuditEntry, t: Translate): string {
@@ -180,6 +181,9 @@ export function ActivityView() {
                     <span>{who(entry, t)}</span>
                     {actorDetail(entry.actor, t) ? <small className="muted activity-detail">{actorDetail(entry.actor, t)}</small> : null}
                     {entry.actor.proposed_by ? <small className="muted activity-detail">{t('undo.proposed_by', { name: entry.actor.proposed_by.name })}</small> : null}
+                    {entry.actor.proposed_by?.task ? <small className="muted activity-detail">{t('activity.prepared_by_task')}</small> : null}
+                    {entry.actor.approval?.by === 'delegation' ? <small className="muted activity-detail">{t('activity.approved_by_delegation')}</small> : null}
+                    {entry.actor.approval?.by === 'task' ? <small className="muted activity-detail">{t('activity.approved_by_task')}</small> : null}
                   </td>
                   <td>{entry.actor.via in VIAS ? t(VIAS[entry.actor.via]) : entry.actor.via}</td>
                   <td>

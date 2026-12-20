@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/ai-task.schema.json",
+  "title": "AI task (createAiTask, updateAiTask)",
+  "description": "Added within v1 (capability ai-tasks, ai-tasks.yaml). A task the AI prepares and only the owner approves: the engine launches, in the background, the AI program chosen on this machine, with only the VillApps connector and a ticket for that run, when its trigger fires, and keeps what each run did. Not an atom of an app: the engine keeps it, never a file. The instruction is data for that program, never an order to the engine: what the run may do is the scope, a positive list checked on every call (reads the trigger's screen and the ones named; writes and runs what is named; notifies the owner, and the people named; applies by itself only what is named in applies, which the engine's delegable() accepts, only operations of an app, never of permissions or of who gets in, and never approveFunction). Anything else it prepares goes to the approvals as prepared by a task, 10 at most per run. A run never uses an automatic approval of any AI client.",
+  "type": "object",
+  "required": ["app", "title", "instruction", "trigger", "scope"],
+  "additionalProperties": false,
+  "properties": {
+    "app": { "$ref": "common.schema.json#/$defs/appId" },
+    "title": {
+      "type": "string",
+      "description": "What the task does, in a few words, for the owner who approves it and for its list.",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\r\\n]+$"
+    },
+    "instruction": {
+      "type": "string",
+      "description": "What the AI program is asked to do on each run. Data for the program; the scope, not this text, bounds what it may do.",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "trigger": { "$ref": "#/$defs/trigger" },
+    "scope": { "$ref": "#/$defs/scope" },
+    "limits": { "$ref": "#/$defs/limits" }
+  },
+  "$defs": {
+    "trigger": {
+      "description": "When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "minutes"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "every" },
+            "minutes": { "type": "integer", "minimum": 15, "maximum": 527040 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "screen"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "on" },
+            "screen": { "$ref": "common.schema.json#/$defs/atomId" },
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["create", "update", "delete"] }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "entry"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "entries" },
+            "entry": { "$ref": "common.schema.json#/$defs/atomId" }
+          }
+        }
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "description": "What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs.",
+      "required": ["reads", "writes", "runs", "notifies", "applies"],
+      "additionalProperties": false,
+      "properties": {
+        "reads": {
+          "type": "array",
+          "description": "Screens it reads, besides the one of an on trigger.",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/atomId" }
+        },
+        "writes": {
+          "type": "array",
+          "description": "Screens whose records it writes.",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/atomId" }
+        },
+        "runs": {
+          "type": "array",
+          "description": "Actions with code and AI steps it runs.",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(function|ai-step):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$"
+          }
+        },
+        "notifies": {
+          "type": "array",
+          "description": "People of the app it may notify (account ids), besides the owner; their notice says it comes from a task.",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/accountId" }
+        },
+        "applies": {
+          "type": "array",
+          "description": "Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner.",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]{1,80}$" },
+          "not": { "contains": { "const": "approveFunction" } }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "description": "Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings).",
+      "additionalProperties": false,
+      "properties": {
+        "run_minutes": { "type": "integer", "minimum": 1, "maximum": 60, "default": 10 },
+        "calls": { "type": "integer", "minimum": 1, "maximum": 300, "default": 300 },
+        "runs_per_day": { "type": "integer", "minimum": 1, "maximum": 24, "default": 24 }
+      }
+    }
+  }
+}

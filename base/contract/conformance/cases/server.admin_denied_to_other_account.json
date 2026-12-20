@@ -1,8 +1,8 @@
 {
   "$schema": "../case.schema.json",
   "id": "server.admin_denied_to_other_account",
-  "title": "Only the account linked to the server administers it",
-  "description": "An admin session of another account than the one linked to the engine is refused on every /v1/admin route with admin_wrong_account; the linked account from its admin device is let in. Real admin sessions of another account are already refused at POST /v1/network/admin-sessions (proof_wrong_account), checked by the runtime probe with a second machine and the account server.",
+  "title": "Only the account linked to the server, or a live superadministrator, administers it",
+  "description": "An admin session of another account than the one linked to the engine, and that is not a live superadministrator of it (accesses.yaml, capability superadmin), is refused on every /v1/admin route with admin_wrong_account; the linked account from its admin device is let in. The account here (900002) holds no superadmin access, so every step stays valid; what a live superadministrator is let in to, and denied, is checked by the engine tests with two engines. Real admin sessions of another account are already refused at POST /v1/network/admin-sessions (proof_wrong_account), checked by the runtime probe with a second machine and the account server.",
   "requires": [
     "admin",
     "systems",

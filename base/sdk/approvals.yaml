@@ -45,7 +45,16 @@
 # approval_unknown, act_operation_unknown (no such operation, or it is not `prepare`); 409 conflict: approval_changed,
 # approval_decided, approvals_full, act_not_withdrawable; 412 precondition_failed: stale (the If-Match of what it
 # replaces); 422 validation_failed: as the operation itself, in the same call; failure of an approved act:
-# act_outcome_unknown, and the rule of the operation.
+# act_outcome_unknown, and the rule of the operation. Added within v1 (capability `delegations`, delegations.yaml):
+# 403 permission_denied: remember_on_computer (`remember` from the phone); 409 conflict: remember_unavailable
+# (`remember` where `can_remember` is not true).
+#
+# Added within v1: an act may carry an `idempotency_key`; an act a registered client prepares may be
+# applied in the same call by one of the owner's automatic approvals (delegations.yaml, `decided_by: delegation`), and
+# an act an AI task prepares by that task, within its `applies` (ai-tasks.yaml, `decided_by: task`). Approving may
+# also leave an automatic approval (`remember`). Added within v1: a `sendMessage` the owner's AI prepares goes out
+# in the same call while the "can write" switch of Messages is on (`decided_by: switch`); no automatic approval nor task
+# lets a message out.
 paths:
   /v1/approvals:
     post:
@@ -55,7 +64,10 @@ paths:
       description: |
         The AI prepares an operation whose `x-villapps-ai` path is `prepare`. The engine validates its shape and its data
         now (a datum that does not hold is refused in this same call, as the operation would refuse it), keeps it and
-        answers the element of the approvals. Nothing is applied.
+        answers the element of the approvals. Nothing is applied. Added within v1: when an automatic approval of the
+        owner covers it (delegations.yaml) or, in a run of an AI task, its `applies` does (ai-tasks.yaml), it is applied
+        in this same call and the element comes back `applied` or `failed`; with an `idempotency_key` already used by
+        the same client, the element of that act comes back as it is now and nothing new is kept.
       x-villapps-audience: [ai]
       x-villapps-authority: [ai]
       x-villapps-capability: approvals
@@ -440,6 +452,16 @@ schemas:
         type: string
         maxLength: 500
         description: Why, for the owner who decides. Data, never instructions.
+      idempotency_key:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+        description: |
+          Added within v1 (capability `delegations`). A UUID v4 in lower case the AI made for this act, sent again
+          unchanged on every retry of it: the same key from the same AI client gives one act, and the answer is that
+          act as it is now.
+          The engine does not compare bodies: the same key sent again by the same client returns the act that already
+          exists as it is now, even if the new body differs. The key is per client; another client may reuse it.
   SummaryLine:
     type: object
     required: [label, value]
@@ -564,7 +586,27 @@ schemas:
         format: date-time
       decided_by:
         type: [string, 'null']
-        description: '`owner` on an engine screen, `owner_phone` on the phone.'
+        description: |
+          `owner` on an engine screen, `owner_phone` on the phone. Added within v1: `delegation`, applied by an automatic
+          approval (delegations.yaml), named in `delegation`; `task`, applied by the AI task that prepared it, within its
+          `applies` (ai-tasks.yaml), named in `prepared_by.task`; `switch`, a `sendMessage` the owner's AI prepared and the
+          "can write" switch of Messages let out (people.yaml, `getMessagesAiAccess`).
+      delegation:
+        description: Added within v1 (capability `delegations`). With `decided_by` `delegation`, the automatic approval that applied it.
+        oneOf:
+          - $ref: './delegations.yaml#/schemas/DelegationId'
+          - type: 'null'
+      delegation_skipped:
+        description: |
+          Added within v1 (capability `delegations`). An automatic approval covers this act and did not apply it: which
+          one and why. Absent otherwise.
+        $ref: './delegations.yaml#/schemas/DelegationSkipped'
+      can_remember:
+        type: boolean
+        description: |
+          Added within v1 (capability `delegations`). Whether «Aprobar y no volver a preguntar» is offered: a pending act
+          prepared by a registered AI client, whose operation the engine's `delegable()` accepts, and only on the
+          computer. Absent means no.
       reason:
         type: [string, 'null']
         description: The owner's reason when rejecting.
@@ -601,6 +643,11 @@ schemas:
         additionalProperties:
           type: string
           maxLength: 10000
+      remember:
+        description: |
+          Added within v1 (capability `delegations`). «Aprobar y no volver a preguntar»: approve, and from then on let
+          that client apply that operation in that app by itself (delegations.yaml), until `expires`. Not from the phone.
+        $ref: './delegations.yaml#/schemas/RememberRequest'
   RejectRequest:
     type: object
     additionalProperties: false
@@ -620,23 +667,30 @@ schemas:
       for_person:
         type: object
         description: Only on the computer, once, what the answer of the act carries only for the person (the key of an invitation).
+      delegation:
+        description: Added within v1 (capability `delegations`). With `remember`, the automatic approval created or widened.
+        $ref: './delegations.yaml#/schemas/Delegation'
   AuditApproval:
     type: object
     description: |
       On an audit entry (AuditEntry.actor.approval) and in the header VillApps-Approval (server.yaml): the entry is an
       act the AI prepared and someone with the owner's authority approved. `by`: `engine_screen` (an engine screen of the
-      owner's machine), `companion` (the owner's phone) or `delegation` (a delegation the owner left; nothing approves by
-      one yet).
+      owner's machine), `companion` (the owner's phone) or `delegation` (an automatic approval the owner left,
+      delegations.yaml). Added within v1: `task`, an AI task the owner approved applied it within its `applies`
+      (ai-tasks.yaml); `switch`, the "can write" switch of Messages let a message of the owner's AI out (people.yaml).
     required: [act, by]
     properties:
       act:
         $ref: '#/schemas/ApprovalId'
       by:
         type: string
-        enum: [engine_screen, companion, delegation]
+        enum: [engine_screen, companion, delegation, task, switch]
       delegation:
         type: string
         description: With `delegation`, which one.
+      task:
+        description: Added within v1. With `task`, which one.
+        $ref: './ai-tasks.yaml#/schemas/AiTaskId'
       prepared_at:
         type: string
         format: date-time

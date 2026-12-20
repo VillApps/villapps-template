@@ -143,6 +143,7 @@ paths:
       x-villapps-capability: business-control
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: "Quitar un bloqueo del negocio"
           en: "Remove a block of the business"
@@ -244,6 +245,7 @@ paths:
       x-villapps-capability: business-entry
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: "Abrir un sistema del negocio desde esta computadora"
           en: "Open a system of the business from this computer"

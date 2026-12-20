@@ -228,7 +228,7 @@
           }
         },
         "notify": {
-          "description": "Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine and the people it names, on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest.",
+          "description": "Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine, the people it names and the business owner of the system (to: [\"business_owner\"]), on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest.",
           "type": "boolean"
         }
       }

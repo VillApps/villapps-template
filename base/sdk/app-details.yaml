@@ -139,6 +139,7 @@ paths:
       x-villapps-capability: app-details
       x-villapps-ai:
         path: prepare
+        class: [authority]
         replaces: getAppDetails
         title:
           es: Cambiar la carpeta de una app

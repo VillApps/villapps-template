@@ -94,3 +94,5 @@ For guests to see your own screens, publish the page (`publish.md`).
 
 - `people-access.md` — a group's access rule: from where and when its people enter, who sets it and what a refusal
   says.
+- `people-ai.md` — the invited people's own AI in another owner's app: the owner's switch, consent, errors and the
+  engine topic `villapps/people-ai`.

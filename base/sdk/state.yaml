@@ -52,6 +52,9 @@ schemas:
             type: [string, 'null']
           name:
             type: [string, 'null']
+          terms_pending:
+            type: boolean
+            description: true while the owner has to accept the legal texts (`terms` of `AccountState`) for sharing, inviting and entering other people's apps to work.
       engine:
         type: object
         required: [version]

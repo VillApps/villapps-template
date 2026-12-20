@@ -306,7 +306,7 @@ info:
     `GET /v1` and `GET /v1/apps` (every app).
 
     **Who did what.** Every audit entry says who acted: the group, the door (`local` or `network`), the way in
-    (`control_channel`, `app_page`, `engine_screen`, `companion` for a phone, `companion_page` for the app's page opened on a phone, `entry` for what came through an entry from the internet, with the entry in `entry` and nobody else), the person (`person`, a guest; the owner's entries say
+    (`control_channel`, `app_page`, `engine_screen`, `companion` for a phone, `companion_page` for the app's page opened on a phone, `entry` for what came through an entry from the internet, with the entry in `entry` and nobody else, and, added within v1, `person_ai` for a person's own AI), the AI task whose run wrote it (`task`, added within v1), the person (`person`, a guest; the owner's entries say
     `owner` and are shown with the linked account's name, also those written before the account was linked) and
     the AI client (`client`, with `registered` true when it sent a registered credential). Refusals (`denied`)
     and people administration (`people_*`, `group_*`, `grants_changed`, `invitation_*`, `session_closed`,
@@ -546,6 +546,14 @@ tags:
     description: The business owner's blocks and closing, asked of the account server. Added within v1 (business.yaml).
   - name: approvals
     description: What the AI prepared and waits for the owner's yes. Added within v1 (approvals.yaml).
+  - name: delegations
+    description: Automatic approvals - what the owner left for an AI client to apply without asking again, and connecting an AI client. Added within v1 (delegations.yaml).
+  - name: feed
+    description: What changed since the AI last asked, with a cursor. Added within v1 (feed.yaml).
+  - name: ai-tasks
+    description: The AI's tasks - work the owner approved for his AI to do by itself, and their runs. Added within v1 (ai-tasks.yaml).
+  - name: accesses
+    description: Accesses between VillApps - asking a contact for access, granting it with a breadth, changing and withdrawing it, and entering what was granted. Added within v1 (accesses.yaml).
   - name: engine-screens
     description: The engine's own screens before the AI, seeing and taking the person. Added within v1 (screens.yaml).
   - name: engine-state
@@ -1089,7 +1097,9 @@ paths:
         Added within v1. Whether the windows of this machine look light, dark or as the system ("Más opciones" →
         "Apariencia" → "Tema"). One per engine, for every window it shows (its own screens, its apps and other people's
         apps opened here); `system` on a new engine. Kept in the engine's own database, never in a `.villa` nor in a
-        backup. Every `WindowSession` carries it as `theme` (absent for `system`).
+        backup. Every `WindowSession` carries it as `theme` (absent for `system`). `menu` (added within v1) is
+        the menu of the engine screens, open or icons only, kept the same way and carried in every `WindowSession` as
+        `menu` (absent when open).
       x-villapps-audience: [person-trusted, ai]
       x-villapps-authority: [owner, ai]
       x-villapps-ai:
@@ -3034,12 +3044,16 @@ paths:
     $ref: './people.yaml#/paths/~1v1~1account~1recovery'
   /v1/account/reset:
     $ref: './people.yaml#/paths/~1v1~1account~1reset'
+  /v1/account/terms:
+    $ref: './people.yaml#/paths/~1v1~1account~1terms'
   /v1/account/contacts:
     $ref: './people.yaml#/paths/~1v1~1account~1contacts'
   /v1/account/contacts/{contact}/accept:
     $ref: './people.yaml#/paths/~1v1~1account~1contacts~1{contact}~1accept'
   /v1/account/contacts/{contact}:
     $ref: './people.yaml#/paths/~1v1~1account~1contacts~1{contact}'
+  /v1/account/sign-out:
+    $ref: './people.yaml#/paths/~1v1~1account~1sign-out'
   /v1/account/machines:
     $ref: './people.yaml#/paths/~1v1~1account~1machines'
   /v1/account/machines/{machine}:
@@ -3074,6 +3088,44 @@ paths:
     $ref: './people.yaml#/paths/~1v1~1messages~1conversations'
   /v1/messages/conversations/{contact}:
     $ref: './people.yaml#/paths/~1v1~1messages~1conversations~1{contact}'
+  /v1/messages/conversations/{contact}/read:
+    $ref: './people.yaml#/paths/~1v1~1messages~1conversations~1{contact}~1read'
+  /v1/messages/changes:
+    $ref: './people.yaml#/paths/~1v1~1messages~1changes'
+  /v1/messages/search:
+    $ref: './people.yaml#/paths/~1v1~1messages~1search'
+  /v1/messages/conversations/{contact}/files:
+    $ref: './people.yaml#/paths/~1v1~1messages~1conversations~1{contact}~1files'
+  /v1/messages/conversations/{contact}/requests:
+    $ref: './people.yaml#/paths/~1v1~1messages~1conversations~1{contact}~1requests'
+  /v1/messages/requests:
+    $ref: './people.yaml#/paths/~1v1~1messages~1requests'
+  /v1/messages/requests/{request}:
+    $ref: './people.yaml#/paths/~1v1~1messages~1requests~1{request}'
+  /v1/messages/requests/{request}/updates:
+    $ref: './people.yaml#/paths/~1v1~1messages~1requests~1{request}~1updates'
+  /v1/messages/requests/{request}/close:
+    $ref: './people.yaml#/paths/~1v1~1messages~1requests~1{request}~1close'
+  /v1/messages/requests/{request}/triage:
+    $ref: './people.yaml#/paths/~1v1~1messages~1requests~1{request}~1triage'
+  /v1/messages/{message}/file:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file'
+  /v1/messages/{message}/file/parts/{part}:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file~1parts~1{part}'
+  /v1/messages/{message}/file/close:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file~1close'
+  /v1/messages/{message}/file/cancel:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file~1cancel'
+  /v1/messages/{message}/file/content:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file~1content'
+  /v1/messages/{message}/file/preview:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file~1preview'
+  /v1/messages/{message}/file/image:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1file~1image'
+  /v1/messages/ai-access:
+    $ref: './people.yaml#/paths/~1v1~1messages~1ai-access'
+  /v1/messages/{message}/retry:
+    $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1retry'
   /v1/messages/{message}/invitation/open:
     $ref: './people.yaml#/paths/~1v1~1messages~1{message}~1invitation~1open'
   /v1/messages/mailbox:
@@ -3090,6 +3142,10 @@ paths:
     $ref: './people.yaml#/paths/~1v1~1remotes~1{remote}'
   /v1/remotes/{remote}/window:
     $ref: './people.yaml#/paths/~1v1~1remotes~1{remote}~1window'
+  /v1/remotes/{remote}/ai:
+    $ref: './people.yaml#/paths/~1v1~1remotes~1{remote}~1ai'
+  /v1/remotes/{remote}/apps/{app}/{path}:
+    $ref: './people.yaml#/paths/~1v1~1remotes~1{remote}~1apps~1{app}~1{path}'
   /v1/test/account:
     $ref: './people.yaml#/paths/~1v1~1test~1account'
   /v1/apps/{app}/me:
@@ -3116,6 +3172,8 @@ paths:
     $ref: './people.yaml#/paths/~1v1~1apps~1{app}~1invitation-proposals~1{proposal}~1reject'
   /v1/apps/{app}/sharing:
     $ref: './people.yaml#/paths/~1v1~1apps~1{app}~1sharing'
+  /v1/apps/{app}/sharing/people-ai:
+    $ref: './people.yaml#/paths/~1v1~1apps~1{app}~1sharing~1people-ai'
   /v1/apps/{app}/sharing/internet:
     $ref: './people.yaml#/paths/~1v1~1apps~1{app}~1sharing~1internet'
   /v1/apps/{app}/sharing/internet/proposals:
@@ -3185,6 +3243,21 @@ paths:
     $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1villa~1open~1cancel'
   /v1/servers/{server}/open/{app}:
     $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1open~1{app}'
+  # Added within v1: the accesses of another VillApps through its superadministrator row (server.yaml, capability
+  # superadmin).
+  /v1/servers/{server}/accesses:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1accesses'
+  /v1/servers/{server}/accesses/{access}:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1accesses~1{access}'
+  /v1/servers/{server}/accesses/{access}/withdraw:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1accesses~1{access}~1withdraw'
+  /v1/servers/{server}/access-requests/{request}/decline:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1access-requests~1{request}~1decline'
+  # Added within v1: building in a server's project (server.yaml, capability server-projects).
+  /v1/servers/{server}/projects/{app}/bring:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1projects~1{app}~1bring'
+  /v1/servers/{server}/projects/publish:
+    $ref: './server.yaml#/paths/~1v1~1servers~1{server}~1projects~1publish'
   /v1/network/admin-enrollments:
     $ref: './server.yaml#/paths/~1v1~1network~1admin-enrollments'
   /v1/network/admin-sessions:
@@ -3567,6 +3640,57 @@ paths:
   # Added within v1: notices on a phone (notices.yaml).
   /v1/apps/{app}/notices/phone:
     $ref: './notices.yaml#/paths/~1v1~1apps~1{app}~1notices~1phone'
+  # Added within v1: automatic approvals (delegations.yaml), the AI's changes (feed.yaml) and the AI's tasks
+  # (ai-tasks.yaml).
+  /v1/delegations:
+    $ref: './delegations.yaml#/paths/~1v1~1delegations'
+  /v1/delegations/pause:
+    $ref: './delegations.yaml#/paths/~1v1~1delegations~1pause'
+  /v1/delegations/resume:
+    $ref: './delegations.yaml#/paths/~1v1~1delegations~1resume'
+  /v1/delegations/{delegation}/pause:
+    $ref: './delegations.yaml#/paths/~1v1~1delegations~1{delegation}~1pause'
+  /v1/delegations/{delegation}/resume:
+    $ref: './delegations.yaml#/paths/~1v1~1delegations~1{delegation}~1resume'
+  /v1/delegations/{delegation}/revoke:
+    $ref: './delegations.yaml#/paths/~1v1~1delegations~1{delegation}~1revoke'
+  /v1/ai-client-requests:
+    $ref: './delegations.yaml#/paths/~1v1~1ai-client-requests'
+  /v1/ai-client-requests/claim:
+    $ref: './delegations.yaml#/paths/~1v1~1ai-client-requests~1claim'
+  /v1/feed:
+    $ref: './feed.yaml#/paths/~1v1~1feed'
+  /v1/ai-tasks:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks'
+  /v1/ai-tasks/pause:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1pause'
+  /v1/ai-tasks/resume:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1resume'
+  /v1/ai-tasks/settings:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1settings'
+  /v1/ai-tasks/{task}:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1{task}'
+  /v1/ai-tasks/{task}/pause:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1{task}~1pause'
+  /v1/ai-tasks/{task}/resume:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1{task}~1resume'
+  /v1/ai-tasks/{task}/runs:
+    $ref: './ai-tasks.yaml#/paths/~1v1~1ai-tasks~1{task}~1runs'
+  # Added within v1: accesses between VillApps (accesses.yaml).
+  /v1/accesses:
+    $ref: './accesses.yaml#/paths/~1v1~1accesses'
+  /v1/accesses/{access}:
+    $ref: './accesses.yaml#/paths/~1v1~1accesses~1{access}'
+  /v1/accesses/{access}/withdraw:
+    $ref: './accesses.yaml#/paths/~1v1~1accesses~1{access}~1withdraw'
+  /v1/access-requests:
+    $ref: './accesses.yaml#/paths/~1v1~1access-requests'
+  /v1/access-requests/{request}/decline:
+    $ref: './accesses.yaml#/paths/~1v1~1access-requests~1{request}~1decline'
+  /v1/received-accesses/{received}/accept:
+    $ref: './accesses.yaml#/paths/~1v1~1received-accesses~1{received}~1accept'
+  /v1/network/access-enrollments:
+    $ref: './accesses.yaml#/paths/~1v1~1network~1access-enrollments'
 components:
   securitySchemes:
     windowSession:
@@ -3680,7 +3804,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
-      description: conflict (with its rule, e.g. pending_change_stale, tables_not_empty, already_imported, table_busy; for people and sharing account_required, account_already_linked, account_differs, machine_removed, not_verified, is_owner, is_business_owner, group_exists, group_in_use, person_exists, person_inactive, contact_not_accepted, proposal_decided, sharing_off, sharing_needs_account, sharing_needs_tls, sharing_needs_page, firewall_not_managed, client_name_taken, proof_wrong_account, port_unavailable, no_free_port, mirror_port_busy, and service_rejected when the account exists or the account server refuses for another reason; added within v1 already_created, idempotency_key_conflict, host_previous_version, internet_needs_subscription, internet_needs_service_update, internet_already_on, internet_machine_unknown, contact_without_engine and not_a_contact; with entries.yaml entries_need_server and entry_links_full), record_referenced or atom_unavailable. Rule group_connections_busy (added within v1) means every connection the engine allows for the apps' groups stayed in use for longer than it waits (10 s); nothing was done and the same call can be retried in a moment. Rule table_busy means a table was held by a write for longer than the engine waits (5 s) while it applied a change that removes data; nothing was applied and the same call can be retried; also a record write (or batch) that crossed with another write, each waiting for the other - it was not saved and can be retried.
+      description: conflict (with its rule, e.g. pending_change_stale, tables_not_empty, already_imported, table_busy; for people and sharing account_required, account_already_linked, claim_existing_data, link_code_owned, account_switching, space_key_other_account, machine_removed, not_verified, is_owner, is_business_owner, group_exists, group_in_use, person_exists, person_inactive, contact_not_accepted, proposal_decided, sharing_off, sharing_needs_account, sharing_needs_tls, sharing_needs_page, firewall_not_managed, client_name_taken, proof_wrong_account, port_unavailable, no_free_port, mirror_port_busy, and service_rejected when the account exists or the account server refuses for another reason; added within v1 already_created, idempotency_key_conflict, host_previous_version, internet_needs_subscription, internet_needs_service_update, internet_already_on, internet_machine_unknown, contact_without_engine and not_a_contact; with entries.yaml entries_need_server and entry_links_full), record_referenced or atom_unavailable. Rule group_connections_busy (added within v1) means every connection the engine allows for the apps' groups stayed in use for longer than it waits (10 s); nothing was done and the same call can be retried in a moment. Rule table_busy means a table was held by a write for longer than the engine waits (5 s) while it applied a change that removes data; nothing was applied and the same call can be retried; also a record write (or batch) that crossed with another write, each waiting for the other - it was not saved and can be retried.
       content:
         application/json:
           schema:
@@ -3767,8 +3891,9 @@ components:
             rules folder_taken, origin_moved, nothing_to_approve, grants_on_approved, no_dev_origin, app_unavailable,
             dev_page_unreachable (added within v1);
             not_implemented (501: the operation arrives in a later engine version); people, accounts and network
-            door rules (added within v1): account_required, account_already_linked, account_differs,
-            machine_removed, terms_not_accepted, service_unreachable, service_rejected, invalid_credentials, not_verified,
+            door rules (added within v1): account_required, account_already_linked, claim_existing_data, link_code_owned, account_switching, space_key_other_account,
+            machine_removed, terms_not_accepted, terms_pending, host_terms_pending,
+            terms_version_mismatch, service_unreachable, service_rejected, invalid_credentials, not_verified,
             too_many_attempts, recovery_wait, owner_only, admins_only, is_owner, is_business_owner, business_blocked,
             business_closed, not_business_owner, business_system_unknown, business_system_here, group_name_invalid, group_reserved, group_exists,
             group_in_use, grant_group_mismatch, person_name_invalid, person_exists, person_inactive,
@@ -3806,7 +3931,7 @@ components:
             not_found 404: business_system_unknown (business.yaml: not a system of the business, or none is activated), unknown_connection (the guest's engine has no such remote app), group_not_found (a `group`
             in the request is not a group name of this app), service_rejected when the account server does not know
             the contact code or the host;
-            conflict 409: business_system_here (business.yaml: the system runs on this computer), group_connections_busy, account_required, account_already_linked, account_differs, machine_removed (the account
+            conflict 409: business_system_here (business.yaml: the system runs on this computer), group_connections_busy, account_required, account_already_linked, claim_existing_data, link_code_owned, account_switching, space_key_other_account, machine_removed (the account
             server says this computer was removed from the account from another of its computers; the engine signed
             out), not_verified, is_owner, is_business_owner (license.yaml, The business owner),
             group_exists, group_in_use, person_exists, person_inactive (issuing an invitation), contact_not_accepted,
@@ -3871,7 +3996,17 @@ components:
             (load_*) and sources.yaml (source_*); file rules load_target_not_capture, load_field_unknown,
             load_field_not_loadable, load_column_repeated, load_key_not_mapped, load_format_invalid,
             load_date_pattern_invalid, source_secret_in_file (its message never repeats the value) and
-            source_auth_needs_remote. Entries from the internet (added within v1,
+            source_auth_needs_remote. Automatic approvals, the AI's changes and the AI's tasks (added within v1): the
+            rules listed at the head of delegations.yaml, feed.yaml (cursor_invalid) and ai-tasks.yaml, and
+            remember_on_computer and remember_unavailable (approvals.yaml). The people's own AI (added within v1,
+            people.yaml, capability people-ai): audience_denied 403: person_ai_client_required (forwarding without the
+            credential of a registered AI client); permission_denied 403: person_ai_off (the owner turned it off in
+            the app or for that person), person_ai_not_consented (the person did not let their AI use that app),
+            person_ai_rate (past 120 calls a minute, 10 000 a day or 20 exports a day per person and AI client, with
+            Retry-After), and person_inactive and sharing_off as for the person. Accesses between VillApps (added
+            within v1, accesses.yaml, capability accesses): the rules listed at the head of accesses.yaml
+            (access_not_granted, access_requests_limit, access_person_exists, access_group_fixed, access_state,
+            access_unknown, access_request_unknown, access_breadth_invalid). Entries from the internet (added within v1,
             entries.yaml): conflict 409: entries_need_server and entry_links_full; permission_denied
             403: entry_row_rule; validation_failed 422: entry_record_required, entry_record_not_allowed and
             entry_uses_not_allowed; not_found 404: entry_unknown and entry_link_unknown;
@@ -4007,7 +4142,9 @@ components:
             or the message of a batch does not hold) and blueprint_correction (a correction of the owner does not hold);
             not found 404: blueprint_unknown (a process or a part that is not there); bad request 400:
             blueprint_cursor (a cursor or a `since` that cannot be read); conflict 409: blueprint_stale (the owner
-            corrected over a version that is no longer the latest). New
+            corrected over a version that is no longer the latest). Entry (added within v1, people.yaml): conflict 409:
+            sign_in_required (the engine asks to sign in with the account first; only the operations of the entry
+            answer). New
             rules may be added within v1.
           pattern: '^[a-z][A-Za-z_ ]{0,62}$'
         message:
@@ -4083,7 +4220,7 @@ components:
               type: string
         capabilities:
           type: array
-          description: Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). Added within v1 - messages-panel (the `messages` panel of openPanel - the messages screen of this machine shown inside the window of an app; the capability `messages` alone does not tell it). It is announced only to a page shown in a window of this engine, and a guest's mirror answers with the guest's own engine's value, whatever the host announced.
+          description: Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). Added within v1 (delegations.yaml, feed.yaml and ai-tasks.yaml) - delegations (automatic approvals, approving with remember, idempotency_key on prepareAct, and connecting an AI client with a nonce), feed (listChanges, what changed since a cursor) and ai-tasks (the AI's tasks, their runs and the header VillApps-Task-Ticket). Added within v1 (people.yaml) - people-ai (the people's own AI - setPeopleAi, setRemoteAppAi, forwardRemoteAppGet and the rest, VillApps-Via person_ai, people_ai in getSharing, ai in a person, remote_apps in an AI client). Added within v1 (accesses.yaml) - accesses (accesses between VillApps - asking, granting with a breadth, changing, withdrawing, accepting and enrollAccess on the network door, and kind in a group). Added within v1 (accesses.yaml and server.yaml) - superadmin (the superadministrator of a whole VillApps - superadmin and confirm in grantAccess and changeAccess, superadmin in Access and ReceivedAccess, kind and access in Server, and the admin session of a superadministrator) and server-projects (bringServerProject, publishServerProject and expected in confirmVilla). Added within v1 - messages-panel (the `messages` panel of openPanel - the messages screen of this machine shown inside the window of an app; the capability `messages` alone does not tell it). It is announced only to a page shown in a window of this engine, and a guest's mirror answers with the guest's own engine's value, whatever the host announced.
           items:
             type: string
         field_types:
@@ -4134,6 +4271,13 @@ components:
         store:
           description: Added within v1 (capability sealed-store). How the engine keeps what is its own. Absent from an engine that does not seal.
           $ref: './keeping.yaml#/schemas/StoreState'
+        space:
+          description: Added within v1. Which account's space is open now, as a random id that says nothing about the account. A client that remembers anything between requests forgets it when this changes. Absent from earlier engines.
+          type: string
+          pattern: '^[0-9a-f]{16}$'
+        entry:
+          description: Added within v1 (capability account, people.yaml). Whether the engine lets anyone through without signing in with the account. Absent while the entry rule is not in force in the open space, and from earlier engines.
+          $ref: './people.yaml#/schemas/SignInState'
     WindowSession:
       type: object
       description: |
@@ -4141,7 +4285,9 @@ components:
         `attachAppWindow`; an engine screen from the engine that launched it). The page sends `token` as
         `Authorization: Bearer <token>` to `door`. `app` is absent on an engine screen that belongs to no app (home,
         account, other people's apps, AI clients). `theme` (added within v1) is the look the person chose for this
-        machine's windows, absent when they follow the system: the page applies it before painting.
+        machine's windows, absent when they follow the system: the page applies it before painting. `menu` (added
+        within v1) is `icons` when the person chose the icon-only menu of the engine screens, absent when the menu is
+        open: it never changes the native frame of the window.
       required: [door, token]
       properties:
         door:
@@ -4159,6 +4305,8 @@ components:
           description: Added within v1. Present and `true` on an engine screen shown inside the window of `app` (see `backToApp`); that screen shows «back to ‹app›» and the block of that app, not the general entries (the `messages` screen belongs to the machine and shows «back to ‹app›» alone; the screen of an app of one of this engine's servers, see `openPanel`, shows «back to ‹app›» alone).
         theme:
           $ref: '#/components/schemas/WindowTheme'
+        menu:
+          $ref: '#/components/schemas/WindowMenu'
     AppWindowScreen:
       type: object
       description: Added within v1. Data of the `screen` event of `attachAppWindow`.
@@ -4183,18 +4331,33 @@ components:
         Added within v1. The look the person chose for this machine's windows (`getAppearance`). Absent from a
         `WindowSession` when the windows follow the system.
       enum: [light, dark]
+    WindowMenu:
+      type: string
+      description: |
+        Added within v1. The menu the person chose for the engine screens of this machine, as a
+        `WindowSession` carries it: only `icons`; absent when the menu is open.
+      enum: [icons]
+    MenuChoice:
+      type: string
+      description: Added within v1. The menu of the engine screens, open (with names) or icons only; `open` on a new engine.
+      enum: [open, icons]
     ThemeChoice:
       type: string
       description: Added within v1. Light, dark or as the system; `system` on a new engine.
       enum: [light, dark, system]
     Appearance:
       type: object
-      description: Added within v1. The look of this machine's VillApps windows.
+      description: |
+        Added within v1. The look of this machine's VillApps windows. `menu` (added within v1) is the menu of
+        the engine screens: `getAppearance` always carries it; in `setAppearance` an absent `menu` leaves it as it was
+        (so a change of theme alone does not touch it).
       required: [theme]
       additionalProperties: false
       properties:
         theme:
           $ref: '#/components/schemas/ThemeChoice'
+        menu:
+          $ref: '#/components/schemas/MenuChoice'
     DevOrigin:
       type: string
       description: Loopback origin of the template's development server, scheme, host and port, without path.
@@ -4701,8 +4864,8 @@ components:
               type: string
               description: Name the AI declared (MCP client name or VillApps-Client header), or the registered name of its client.
             via:
-              enum: [control_channel, app_page, engine_screen, companion, companion_page, entry, ai_window]
-              description: Door the write came through. Added within v1 - ai_window, the AI's own window (ai-window.yaml), where the AI operates a page or an engine screen with its own reach; `name` is the AI client and, opened as another person, `person` is that person. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
+              enum: [control_channel, app_page, engine_screen, companion, companion_page, entry, ai_window, person_ai]
+              description: Door the write came through. Added within v1 - person_ai, a person's own AI from that person's own computer (people.yaml, capability people-ai), with the person in `person` and the AI client in `client`; it acts with the person's group cut by the ai group's. Added within v1 - ai_window, the AI's own window (ai-window.yaml), where the AI operates a page or an engine screen with its own reach; `name` is the AI client and, opened as another person, `person` is that person. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
             door:
               enum: [local, network]
               description: local (control channel and window door of this machine) or network (a guest). Added within v1; entries written before have no door and were local.
@@ -4710,8 +4873,11 @@ components:
               description: The guest who acted, or for the owner's entries the linked account (`name` as in `getMe`, never the e-mail), put in when read, also on entries written before the account was linked; absent for the AI and for the owner without an account. Added within v1.
               $ref: './people.yaml#/schemas/PersonRef'
             client:
-              description: The AI client that acted (control channel only). Added within v1.
+              description: The AI client that acted (control channel only; added within v1, also a person's own AI, via person_ai). Added within v1.
               $ref: './people.yaml#/schemas/ClientRef'
+            task:
+              description: The AI task (its id) whose run made this entry, with the AI's grants within the task's scope (ai-tasks.yaml). Added within v1; absent otherwise.
+              $ref: './ai-tasks.yaml#/schemas/AiTaskId'
             function:
               description: The action with code (its id) whose run made this entry, with the permissions of the person or AI the entry names (functions.yaml). Added within v1; absent otherwise.
               $ref: './schemas/common.schema.json#/$defs/atomId'
@@ -4730,7 +4896,7 @@ components:
             - $ref: './schemas/common.schema.json#/$defs/atomId'
             - type: 'null'
         action:
-          enum: [create, update, delete, import, change_pending, change_confirmed, change_rejected, change_withdrawn, trash_purged, trash_restored, denied, people_added, people_updated, people_regrouped, people_removed, group_created, group_updated, group_deleted, grants_changed, group_access_changed, invitation_issued, invitation_proposed, invitation_rejected, device_enrolled, device_closed, session_closed, page_published, sharing_on, sharing_off, account_linked, account_unlinked, ai_client_registered, ai_client_removed, network_renewed, instance_created, system_updated, system_update_failed, villa_opened, backup_restored, ai_step, layout_set, layout_reset, brand_set, brand_reset, internet_proposed, internet_proposal_rejected, internet_on, internet_off, license_activated, license_changed, license_seats, own_layer_set, own_layer_removed, load, production_closed, works_requested, works_request_rejected, works_opened, undo_requested, undo_request_rejected, entry_link_created, entry_link_revoked, entry_rejected, retire, read, print, purge, audit_sealed, audit_restored, audit_tampered, audit_anchor_reset, log_changed, map_set, ai_criterion_set, live_requested, live_done, live_declined, live_expired, tracking_started, tracking_swept, tracking_retention_set, switches_set, act_prepared, act_rejected, act_expired, act_withdrawn, act_failed]
+          enum: [create, update, delete, import, change_pending, change_confirmed, change_rejected, change_withdrawn, trash_purged, trash_restored, denied, people_added, people_updated, people_regrouped, people_removed, group_created, group_updated, group_deleted, grants_changed, group_access_changed, people_ai_changed, access_granted, access_changed, access_withdrawn, invitation_issued, invitation_proposed, invitation_rejected, device_enrolled, device_closed, session_closed, page_published, sharing_on, sharing_off, account_linked, account_unlinked, ai_client_registered, ai_client_removed, network_renewed, instance_created, system_updated, system_update_failed, villa_opened, backup_restored, ai_step, layout_set, layout_reset, brand_set, brand_reset, internet_proposed, internet_proposal_rejected, internet_on, internet_off, license_activated, license_changed, license_seats, own_layer_set, own_layer_removed, load, production_closed, works_requested, works_request_rejected, works_opened, undo_requested, undo_request_rejected, entry_link_created, entry_link_revoked, entry_rejected, retire, read, print, purge, audit_sealed, audit_restored, audit_tampered, audit_anchor_reset, log_changed, map_set, ai_criterion_set, live_requested, live_done, live_declined, live_expired, tracking_started, tracking_swept, tracking_retention_set, switches_set, act_prepared, act_rejected, act_expired, act_withdrawn, act_failed]
           description: |
             import is the single entry an import leaves (its after holds the folder and the counts per screen).
             The `change_*` and `trash_purged` entries record the life of a pending change (a change waiting for the
@@ -4788,6 +4954,13 @@ components:
             none). Only the owner and admins read it, on engine screens.
             Added within v1 (people.yaml): `group_access_changed`, the access rule of a group changed;
             `screen` and `record` null, the group in `group`.
+            Added within v1 (people.yaml, capability `people-ai`): `people_ai_changed`, the owner changed the people's AI
+            switch or its exceptions in this app (`setPeopleAi`); `screen` and `record` null, `after` with `@active` (the
+            switch) and `@except`, the account ids of the exceptions joined by commas (no names); an administration entry.
+            Added within v1 (accesses.yaml, capability `accesses`): `access_granted`, `access_changed` and
+            `access_withdrawn`, an access of this VillApps started reaching this app, changed its breadth here or stopped
+            reaching it; `screen` and `record` null, `after` with `@access` (the access id) and `@account` (the account
+            that received it); an administration entry.
             Added within v1 (approvals.yaml): `act_prepared`, `act_rejected`, `act_expired`,
             `act_withdrawn` and `act_failed`, the life of an act the AI prepared for this app (`after` holds `@act`,
             `@operation` and, when it failed, `@rule`; `screen` and `record` null). The applied act writes its own entry,

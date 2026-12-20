@@ -35,6 +35,8 @@
  { "page": "data-loss", "en": "removing or renaming something that holds data", "es": "quitar o renombrar algo que tiene datos" },
  { "page": "operate-villapps", "en": "\"my account\", \"my servers\", \"open this .villa\", \"my backups\", what only the owner does", "es": "«mi cuenta», «mis servidores», «abre este .villa», «mis respaldos», lo que solo hace la persona dueña" },
  { "page": "operate-villapps", "en": "\"I want to ask my app for things from my phone\", away from the computer", "es": "«quiero pedirle cosas a mi app desde el celular», lejos de la computadora" },
+ { "page": "operate-villapps", "en": "\"I want my AI to do things without asking me each time\", \"automatic approval\", connecting an AI", "es": "«quiero que mi IA haga cosas sin preguntarme cada vez», «aprobación automática», conectar una IA" },
+ { "page": "operate-villapps", "en": "\"tell me what changed while I was away\", \"do this by yourself every day\", something the AI does with nobody in front", "es": "«dime qué cambió mientras no estaba», «haz esto sola cada día», algo que la IA hace sin nadie enfrente" },
  { "page": "permissions", "en": "what the AI or the page may see and do", "es": "qué pueden ver y hacer la IA o la página" },
  { "page": "people", "en": "other people, groups, who may see which records", "es": "otras personas, grupos, quién ve qué registros" },
  { "page": "publish", "en": "\"let others use the app on the local network or the internet\"", "es": "«que otros usen la app por la red local o por internet»" },

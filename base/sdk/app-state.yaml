@@ -218,6 +218,7 @@ paths:
       x-villapps-capability: production
       x-villapps-ai:
         path: prepare
+        class: [authority]
         title:
           es: Volver la app a obras
           en: Take the app back to works

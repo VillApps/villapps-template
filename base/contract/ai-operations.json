@@ -3,6 +3,76 @@
   "operations": [
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Accept an access",
+          "es": "Aceptar un acceso"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "accesses",
+      "file": "accesses.yaml",
+      "id": "acceptAccess",
+      "method": "POST",
+      "path": "/v1/received-accesses/{received}/accept",
+      "summary": "Accept an access another VillApps granted without being asked"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "phone": false,
+        "title": {
+          "en": "Accept the VillApps Terms and License",
+          "es": "Aceptar los Términos y la Licencia de uso de VillApps"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "account",
+      "example": {
+        "version": "1.5"
+      },
+      "file": "people.yaml",
+      "id": "acceptAccountTerms",
+      "method": "POST",
+      "path": "/v1/account/terms",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "description": "The version of the texts that was shown.",
+            "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "summary": "Accept the Terms of Service and the License in force"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Accept a contact",
@@ -118,6 +188,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Add a person to the app",
@@ -264,6 +337,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Remove a phone from this server",
@@ -287,6 +363,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "phone": false,
         "secret_out": [
@@ -314,6 +393,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "phone": false,
         "title": {
@@ -686,6 +768,43 @@
         "path": "do"
       },
       "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "body_required": false,
+      "body_schema": {
+        "$defs": {
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as": {
+            "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+          }
+        },
+        "type": "object"
+      },
+      "capability": "server-projects",
+      "example": {},
+      "file": "server.yaml",
+      "id": "bringServerProject",
+      "method": "POST",
+      "path": "/v1/servers/{server}/projects/{app}/bring",
+      "summary": "Bring a project of a server as a work copy without its data (owner side)"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
         "person",
         "person-trusted",
         "ai",
@@ -766,6 +885,24 @@
     },
     {
       "ai": {
+        "path": "none",
+        "reason": "Stopping a file that is on its way is the person's; the AI only reads messages."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "cancelMessageFile",
+      "method": "POST",
+      "path": "/v1/messages/{message}/file/cancel",
+      "summary": "Stop sending a file that was not delivered"
+    },
+    {
+      "ai": {
         "path": "prepare",
         "title": {
           "en": "Close the open QR",
@@ -830,6 +967,383 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Change an access",
+          "es": "Cambiar un acceso"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "accesses",
+      "example": {
+        "reach": {
+          "everything": {
+            "actions": [
+              "view"
+            ]
+          }
+        }
+      },
+      "file": "accesses.yaml",
+      "id": "changeAccess",
+      "method": "PUT",
+      "path": "/v1/accesses/{access}",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "accesses_yaml_schemas_Superadmin": {
+            "default": false,
+            "description": "Added within v1 (capability `superadmin`). A superadministrator: `reach` must be everything with every action and\n`confirm` the email of the account that receives it; only the owner on an engine screen of this computer. Left\nout, `false`.\n",
+            "type": "boolean"
+          },
+          "accesses_yaml_schemas_SuperadminConfirm": {
+            "description": "Added within v1 (capability `superadmin`). With `superadmin: true`, the email of the account that receives it,\nwritten by the owner on the screen that says what it can do, that the owner can withdraw it and what VillApps does\nnot prevent (`400 bad_request`, rule `access_superadmin_confirmation`, otherwise). Read only then; never stored.\n",
+            "maxLength": 320,
+            "minLength": 1,
+            "type": "string"
+          },
+          "schemas_access_schema_json": {
+            "$defs": {
+              "actions": {
+                "contains": {
+                  "const": "view"
+                },
+                "description": "The actions; always with view.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_actionName"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "breadth": {
+                "additionalProperties": false,
+                "description": "The breadth of an access in one project: the whole project or a list of pieces, and the actions there.",
+                "properties": {
+                  "actions": {
+                    "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "const": "project",
+                        "description": "The whole project, without entries from the internet nor external sources; loads and actions with code only with create and edit."
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "pieces": {
+                            "items": {
+                              "$ref": "#/$defs/schemas_access_schema_json__defs_piece"
+                            },
+                            "maxItems": 100,
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "pieces"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "scope",
+                  "actions"
+                ],
+                "type": "object"
+              },
+              "piece": {
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "screen"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "queries"
+                    ]
+                  }
+                ],
+                "description": "A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query.",
+                "properties": {
+                  "actions": {
+                    "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+                  },
+                  "fields": {
+                    "description": "Only these fields of the screen.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_fieldName"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "queries": {
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "screen": {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                  },
+                  "title": {
+                    "description": "The title of `screen` (or, for a piece of queries only, the titles of its queries joined with \", \"; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "description": "Added within v1 (capability accesses, accesses.yaml). What an access that this VillApps grants to an account reaches: everything (every project of this VillApps, also those created later) with some actions, or a list of projects, each with its breadth. A breadth is the whole project or a list of pieces (a screen, some fields of a screen, and/or queries: what feeds a table, chart or indicator), times the actions view, create, edit, delete and export; view is always there. Actions go per screen: there is no read-only per field. What is not named is denied, also what is added later. The engine checks more than this schema (no repeated screen across pieces, fields and actions only with a screen); its refusal is 422 validation_failed, rule access_breadth_invalid, with `field` the JSON Pointer of the item.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "everything": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actions": {
+                        "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+                      }
+                    },
+                    "required": [
+                      "actions"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "everything"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "projects": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "app": {
+                          "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+                        },
+                        "breadth": {
+                          "$ref": "#/$defs/schemas_access_schema_json__defs_breadth"
+                        }
+                      },
+                      "required": [
+                        "app",
+                        "breadth"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "projects"
+                ],
+                "type": "object"
+              }
+            ],
+            "title": "Reach of an access (grantAccess, changeAccess)"
+          },
+          "schemas_access_schema_json__defs_actions": {
+            "contains": {
+              "const": "view"
+            },
+            "description": "The actions; always with view.",
+            "items": {
+              "$ref": "#/$defs/schemas_common_schema_json__defs_actionName"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "schemas_access_schema_json__defs_breadth": {
+            "additionalProperties": false,
+            "description": "The breadth of an access in one project: the whole project or a list of pieces, and the actions there.",
+            "properties": {
+              "actions": {
+                "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+              },
+              "scope": {
+                "oneOf": [
+                  {
+                    "const": "project",
+                    "description": "The whole project, without entries from the internet nor external sources; loads and actions with code only with create and edit."
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "pieces": {
+                        "items": {
+                          "$ref": "#/$defs/schemas_access_schema_json__defs_piece"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "pieces"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "scope",
+              "actions"
+            ],
+            "type": "object"
+          },
+          "schemas_access_schema_json__defs_piece": {
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "screen"
+                ]
+              },
+              {
+                "required": [
+                  "queries"
+                ]
+              }
+            ],
+            "description": "A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query.",
+            "properties": {
+              "actions": {
+                "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+              },
+              "fields": {
+                "description": "Only these fields of the screen.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_fieldName"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "queries": {
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "screen": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+              },
+              "title": {
+                "description": "The title of `screen` (or, for a piece of queries only, the titles of its queries joined with \", \"; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored.",
+                "maxLength": 200,
+                "minLength": 1,
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "schemas_common_schema_json__defs_actionName": {
+            "description": "Built-in actions of a screen. A custom screen (view: custom) only has \"view\" and, added within v1, \"export\". Added within v1 (capability exports): \"export\", taking data out of the app as a file (CSV, XLSX, PDF or paper), apart from viewing it, on capture and custom screens. It is never granted by granting the app or the screen: only a grant of the action itself gives it. owner and admins always have it, also on their app pages; what ai was granted or denied of it decides nothing, and the AI never exports.",
+            "enum": [
+              "view",
+              "create",
+              "edit",
+              "delete",
+              "export"
+            ]
+          },
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_atomId": {
+            "description": "Stable atom identifier \"<origin>.<name>\", independent of the title. The origin must match the folder the file lives in (base/, app/ or, added within v1, own/ of the own folder of an instance) and the name must match the file or folder name.",
+            "pattern": "^[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_fieldName": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_name"
+              },
+              {
+                "not": {
+                  "enum": [
+                    "id",
+                    "created_at",
+                    "updated_at",
+                    "created_by",
+                    "updated_by"
+                  ]
+                }
+              }
+            ],
+            "description": "Field name. The engine-owned column names are reserved."
+          },
+          "schemas_common_schema_json__defs_name": {
+            "description": "A user-chosen name for a field, column, table or parameter, in the user's own language. Lower-case ASCII letters, digits and underscores.",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "$ref": "#/$defs/accesses_yaml_schemas_SuperadminConfirm"
+          },
+          "reach": {
+            "$ref": "#/$defs/schemas_access_schema_json"
+          },
+          "superadmin": {
+            "$ref": "#/$defs/accesses_yaml_schemas_Superadmin"
+          }
+        },
+        "required": [
+          "reach"
+        ],
+        "type": "object"
+      },
+      "summary": "Change the reach of an access this VillApps granted"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "replaces": "getAppDetails",
         "title": {
@@ -1083,6 +1597,24 @@
     },
     {
       "ai": {
+        "path": "none",
+        "reason": "The bridge claims its own credential; it is never a tool and never reaches the AI."
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "claimAiClientCredential",
+      "method": "POST",
+      "path": "/v1/ai-client-requests/claim",
+      "summary": "The bridge claims, once, the credential of the client the owner connected"
+    },
+    {
+      "ai": {
         "path": "do"
       },
       "audiences": [
@@ -1118,6 +1650,70 @@
       "method": "DELETE",
       "path": "/v1/apps/{app}/devices/{device}",
       "summary": "Close a device (its credential stops working)"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "Attaching a file is the person's, from a screen of this computer; the AI does not send files in messages."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "closeMessageFile",
+      "method": "POST",
+      "path": "/v1/messages/{message}/file/close",
+      "summary": "Send a file whose parts are all uploaded"
+    },
+    {
+      "ai": {
+        "path": "prepare",
+        "title": {
+          "en": "Answer and close a request, or reject it",
+          "es": "Responder y cerrar una solicitud, o rechazarla"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "example": {
+        "outcome": "attended"
+      },
+      "file": "people.yaml",
+      "id": "closeMessageRequest",
+      "method": "POST",
+      "path": "/v1/messages/requests/{request}/close",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "enum": [
+              "attended",
+              "rejected"
+            ]
+          },
+          "text": {
+            "description": "The answer; required when `outcome` is `attended`.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "summary": "Answer and close a received request, or reject it"
     },
     {
       "ai": {
@@ -1570,6 +2166,425 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Create an AI task",
+          "es": "Crear una tarea de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "example": {
+        "app": "a",
+        "instruction": "example",
+        "scope": {
+          "applies": [],
+          "notifies": [],
+          "reads": [],
+          "runs": [],
+          "writes": []
+        },
+        "title": "a",
+        "trigger": {
+          "kind": "every",
+          "minutes": 15
+        }
+      },
+      "file": "ai-tasks.yaml",
+      "id": "createAiTask",
+      "method": "POST",
+      "path": "/v1/ai-tasks",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "schemas_ai-task_schema_json": {
+            "$defs": {
+              "limits": {
+                "additionalProperties": false,
+                "description": "Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings).",
+                "properties": {
+                  "calls": {
+                    "default": 300,
+                    "maximum": 300,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "run_minutes": {
+                    "default": 10,
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "runs_per_day": {
+                    "default": 24,
+                    "maximum": 24,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "scope": {
+                "additionalProperties": false,
+                "description": "What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs.",
+                "properties": {
+                  "applies": {
+                    "description": "Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner.",
+                    "items": {
+                      "pattern": "^[a-z][A-Za-z0-9]{1,80}$",
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "not": {
+                      "contains": {
+                        "const": "approveFunction"
+                      }
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "notifies": {
+                    "description": "People of the app it may notify (account ids), besides the owner; their notice says it comes from a task.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "reads": {
+                    "description": "Screens it reads, besides the one of an on trigger.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "runs": {
+                    "description": "Actions with code and AI steps it runs.",
+                    "items": {
+                      "pattern": "^(function|ai-step):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "writes": {
+                    "description": "Screens whose records it writes.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "reads",
+                  "writes",
+                  "runs",
+                  "notifies",
+                  "applies"
+                ],
+                "type": "object"
+              },
+              "trigger": {
+                "description": "When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task.",
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "every"
+                      },
+                      "minutes": {
+                        "maximum": 527040,
+                        "minimum": 15,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "minutes"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actions": {
+                        "items": {
+                          "enum": [
+                            "create",
+                            "update",
+                            "delete"
+                          ]
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": true
+                      },
+                      "kind": {
+                        "const": "on"
+                      },
+                      "screen": {
+                        "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "screen"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "entry": {
+                        "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                      },
+                      "kind": {
+                        "const": "entries"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "entry"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "description": "Added within v1 (capability ai-tasks, ai-tasks.yaml). A task the AI prepares and only the owner approves: the engine launches, in the background, the AI program chosen on this machine, with only the VillApps connector and a ticket for that run, when its trigger fires, and keeps what each run did. Not an atom of an app: the engine keeps it, never a file. The instruction is data for that program, never an order to the engine: what the run may do is the scope, a positive list checked on every call (reads the trigger's screen and the ones named; writes and runs what is named; notifies the owner, and the people named; applies by itself only what is named in applies, which the engine's delegable() accepts, only operations of an app, never of permissions or of who gets in, and never approveFunction). Anything else it prepares goes to the approvals as prepared by a task, 10 at most per run. A run never uses an automatic approval of any AI client.",
+            "properties": {
+              "app": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+              },
+              "instruction": {
+                "description": "What the AI program is asked to do on each run. Data for the program; the scope, not this text, bounds what it may do.",
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "limits": {
+                "$ref": "#/$defs/schemas_ai-task_schema_json__defs_limits"
+              },
+              "scope": {
+                "$ref": "#/$defs/schemas_ai-task_schema_json__defs_scope"
+              },
+              "title": {
+                "description": "What the task does, in a few words, for the owner who approves it and for its list.",
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\r\\n]+$",
+                "type": "string"
+              },
+              "trigger": {
+                "$ref": "#/$defs/schemas_ai-task_schema_json__defs_trigger"
+              }
+            },
+            "required": [
+              "app",
+              "title",
+              "instruction",
+              "trigger",
+              "scope"
+            ],
+            "title": "AI task (createAiTask, updateAiTask)",
+            "type": "object"
+          },
+          "schemas_ai-task_schema_json__defs_limits": {
+            "additionalProperties": false,
+            "description": "Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings).",
+            "properties": {
+              "calls": {
+                "default": 300,
+                "maximum": 300,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "run_minutes": {
+                "default": 10,
+                "maximum": 60,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "runs_per_day": {
+                "default": 24,
+                "maximum": 24,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "schemas_ai-task_schema_json__defs_scope": {
+            "additionalProperties": false,
+            "description": "What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs.",
+            "properties": {
+              "applies": {
+                "description": "Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner.",
+                "items": {
+                  "pattern": "^[a-z][A-Za-z0-9]{1,80}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "not": {
+                  "contains": {
+                    "const": "approveFunction"
+                  }
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "notifies": {
+                "description": "People of the app it may notify (account ids), besides the owner; their notice says it comes from a task.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+                },
+                "maxItems": 20,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "reads": {
+                "description": "Screens it reads, besides the one of an on trigger.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                },
+                "maxItems": 50,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "runs": {
+                "description": "Actions with code and AI steps it runs.",
+                "items": {
+                  "pattern": "^(function|ai-step):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "writes": {
+                "description": "Screens whose records it writes.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                },
+                "maxItems": 50,
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "reads",
+              "writes",
+              "runs",
+              "notifies",
+              "applies"
+            ],
+            "type": "object"
+          },
+          "schemas_ai-task_schema_json__defs_trigger": {
+            "description": "When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "every"
+                  },
+                  "minutes": {
+                    "maximum": 527040,
+                    "minimum": 15,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "minutes"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "actions": {
+                    "items": {
+                      "enum": [
+                        "create",
+                        "update",
+                        "delete"
+                      ]
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "kind": {
+                    "const": "on"
+                  },
+                  "screen": {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "screen"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "entry": {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                  },
+                  "kind": {
+                    "const": "entries"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entry"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_atomId": {
+            "description": "Stable atom identifier \"<origin>.<name>\", independent of the title. The origin must match the folder the file lives in (base/, app/ or, added within v1, own/ of the own folder of an instance) and the name must match the file or folder name.",
+            "pattern": "^[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/schemas_ai-task_schema_json"
+      },
+      "summary": "A task the AI runs by itself"
+    },
+    {
+      "ai": {
         "path": "do"
       },
       "audiences": [
@@ -1591,6 +2606,104 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Create an automatic approval",
+          "es": "Crear una aprobación automática"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "example": {
+        "app": "project_plan",
+        "client": 3,
+        "expires": "week",
+        "operations": [
+          "setBrand",
+          "restoreTrash"
+        ]
+      },
+      "file": "delegations.yaml",
+      "id": "createDelegation",
+      "method": "POST",
+      "path": "/v1/delegations",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "delegations_yaml_schemas_DelegationDraft": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "description": "One app, or null for all the owner's apps.",
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "client": {
+                "description": "The registered AI client (its id, listAiClients).",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "expires": {
+                "$ref": "#/$defs/delegations_yaml_schemas_DelegationExpiry"
+              },
+              "operations": {
+                "description": "The operationIds, an explicit list; \"mark all\" sends the ones of that day.",
+                "items": {
+                  "pattern": "^[a-z][A-Za-z0-9]{1,80}$",
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "client",
+              "app",
+              "operations"
+            ],
+            "type": "object"
+          },
+          "delegations_yaml_schemas_DelegationExpiry": {
+            "description": "1 day, 1 week or 1 month from its creation, or while it is used (it ends after 60 days without use).",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "while_used"
+            ],
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/delegations_yaml_schemas_DelegationDraft"
+      },
+      "summary": "Leave a list of operations for an AI client to apply without asking again"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "secret_out": [
           "/url"
@@ -1827,6 +2940,72 @@
       "method": "POST",
       "path": "/v1/admin/systems/{system}/instances",
       "summary": "Create an instance of an installed system"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "Attaching a file is the person's, from a screen of this computer; the AI does not send files in messages."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "createMessageFile",
+      "method": "POST",
+      "path": "/v1/messages/conversations/{contact}/files",
+      "summary": "Start uploading a file to send to a contact"
+    },
+    {
+      "ai": {
+        "path": "prepare",
+        "title": {
+          "en": "Send a request to a contact",
+          "es": "Enviar una solicitud a un contacto"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "example": {
+        "what": "example",
+        "what_for": "example"
+      },
+      "file": "people.yaml",
+      "id": "createMessageRequest",
+      "method": "POST",
+      "path": "/v1/messages/conversations/{contact}/requests",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "description": "What is needed.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "what_for": {
+            "description": "What it is for.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "what_for"
+        ],
+        "type": "object"
+      },
+      "summary": "Ask a contact for something, as a request with its folio"
     },
     {
       "ai": {
@@ -2237,6 +3416,27 @@
     },
     {
       "ai": {
+        "path": "prepare",
+        "title": {
+          "en": "Decline a request for access",
+          "es": "Rechazar una solicitud de acceso"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "accesses",
+      "file": "accesses.yaml",
+      "id": "declineAccessRequest",
+      "method": "POST",
+      "path": "/v1/access-requests/{request}/decline",
+      "summary": "Decline a request for access this VillApps received"
+    },
+    {
+      "ai": {
         "path": "none",
         "reason": "The target person answers a request the AI made, on their own phone or screen: the AI is the one asking and cannot answer for them."
       },
@@ -2255,6 +3455,55 @@
       "method": "POST",
       "path": "/v1/apps/{app}/live-requests/{id}/decline",
       "summary": "The target declines a request"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Delete an AI task",
+          "es": "Borrar una tarea de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "deleteAiTask",
+      "method": "DELETE",
+      "path": "/v1/ai-tasks/{task}",
+      "summary": "Delete an AI task and its runs"
+    },
+    {
+      "ai": {
+        "class": [
+          "irreversible"
+        ],
+        "path": "prepare",
+        "phone": false,
+        "title": {
+          "en": "Delete a conversation from this computer",
+          "es": "Borrar una conversación de esta computadora"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "deleteConversation",
+      "method": "DELETE",
+      "path": "/v1/messages/conversations/{contact}",
+      "summary": "Delete the conversation with a contact from this computer"
     },
     {
       "ai": {
@@ -2431,6 +3680,24 @@
       "method": "POST",
       "path": "/v1/apps/{app}/sources/{source}/disconnect",
       "summary": "Disconnect a source and delete its key"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "A network entry route a device calls without a session."
+      },
+      "audiences": [
+        "network"
+      ],
+      "authority": [
+        "anyone"
+      ],
+      "capability": "accesses",
+      "file": "accesses.yaml",
+      "id": "enrollAccess",
+      "method": "POST",
+      "path": "/v1/network/access-enrollments",
+      "summary": "An account with an access enters one project of this VillApps (network door, no session)"
     },
     {
       "ai": {
@@ -3048,6 +4315,197 @@
     },
     {
       "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "people-ai",
+      "file": "people.yaml",
+      "id": "forwardRemoteAppDelete",
+      "method": "DELETE",
+      "path": "/v1/remotes/{remote}/apps/{app}/{path}",
+      "summary": "The person's own AI deletes something of a remote app (guest side, forwarded)"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "people-ai",
+      "file": "people.yaml",
+      "id": "forwardRemoteAppGet",
+      "method": "GET",
+      "path": "/v1/remotes/{remote}/apps/{app}/{path}",
+      "summary": "The person's own AI reads a remote app (guest side, forwarded)"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "body_required": false,
+      "body_schema": {
+        "type": "object"
+      },
+      "capability": "people-ai",
+      "example": {},
+      "file": "people.yaml",
+      "id": "forwardRemoteAppPatch",
+      "method": "PATCH",
+      "path": "/v1/remotes/{remote}/apps/{app}/{path}",
+      "summary": "The person's own AI changes something of a remote app (guest side, forwarded)"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "body_required": false,
+      "body_schema": {
+        "type": "object"
+      },
+      "capability": "people-ai",
+      "example": {},
+      "file": "people.yaml",
+      "id": "forwardRemoteAppPost",
+      "method": "POST",
+      "path": "/v1/remotes/{remote}/apps/{app}/{path}",
+      "summary": "The person's own AI acts on a remote app (guest side, forwarded)"
+    },
+    {
+      "ai": {
+        "path": "do"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "body_required": false,
+      "body_schema": {
+        "type": "object"
+      },
+      "capability": "people-ai",
+      "example": {},
+      "file": "people.yaml",
+      "id": "forwardRemoteAppPut",
+      "method": "PUT",
+      "path": "/v1/remotes/{remote}/apps/{app}/{path}",
+      "summary": "The person's own AI replaces something of a remote app (guest side, forwarded)"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "The AI prepares `changeAccess` with the target `{\"kind\": \"server\", \"server\": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "superadmin",
+      "file": "server.yaml",
+      "id": "forwardServerAccessChange",
+      "method": "PUT",
+      "path": "/v1/servers/{server}/accesses/{access}",
+      "summary": "Change an access of another VillApps this account administers (forwarded)"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "The AI prepares `grantAccess` with the target `{\"kind\": \"server\", \"server\": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "superadmin",
+      "file": "server.yaml",
+      "id": "forwardServerAccessGrant",
+      "method": "POST",
+      "path": "/v1/servers/{server}/accesses",
+      "summary": "Grant an access in another VillApps this account administers (forwarded)"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "The AI prepares `declineAccessRequest` with the target `{\"kind\": \"server\", \"server\": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "superadmin",
+      "file": "server.yaml",
+      "id": "forwardServerAccessRequestDecline",
+      "method": "POST",
+      "path": "/v1/servers/{server}/access-requests/{request}/decline",
+      "summary": "Decline an access request received by another VillApps this account administers (forwarded)"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "The AI prepares `withdrawAccess` with the target `{\"kind\": \"server\", \"server\": …}` (approvals.yaml); a person approves it on this engine and nothing towards a superadministrator row is approved automatically."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "superadmin",
+      "file": "server.yaml",
+      "id": "forwardServerAccessWithdraw",
+      "method": "POST",
+      "path": "/v1/servers/{server}/accesses/{access}/withdraw",
+      "summary": "Withdraw an access of another VillApps this account administers (forwarded)"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "superadmin",
+      "file": "server.yaml",
+      "id": "forwardServerAccessesGet",
+      "method": "GET",
+      "path": "/v1/servers/{server}/accesses",
+      "summary": "The accesses of another VillApps this account administers (forwarded)"
+    },
+    {
+      "ai": {
         "path": "see"
       },
       "audiences": [
@@ -3438,6 +4896,25 @@
       "method": "GET",
       "path": "/v1/ai-steps/settings",
       "summary": "Which AI resolves the steps of every app on this engine"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "getAiTask",
+      "method": "GET",
+      "path": "/v1/ai-tasks/{task}",
+      "summary": "One AI task"
     },
     {
       "ai": {
@@ -4118,6 +5595,63 @@
         "owner",
         "ai"
       ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "getMessageFile",
+      "method": "GET",
+      "path": "/v1/messages/{message}/file",
+      "summary": "The file of a message, without its bytes"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "getMessageRequest",
+      "method": "GET",
+      "path": "/v1/messages/requests/{request}",
+      "summary": "One request, with its updates, its answer and what mentions it"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "getMessagesAiAccess",
+      "method": "GET",
+      "path": "/v1/messages/ai-access",
+      "summary": "What the owner lets the AI do with the messages"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
       "capability": "business-control",
       "file": "business.yaml",
       "id": "getMyBusiness",
@@ -4576,6 +6110,419 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Grant an access",
+          "es": "Otorgar un acceso"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "accesses",
+      "example": {
+        "account": "1",
+        "reach": {
+          "everything": {
+            "actions": [
+              "view"
+            ]
+          }
+        }
+      },
+      "file": "accesses.yaml",
+      "id": "grantAccess",
+      "method": "POST",
+      "path": "/v1/accesses",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "accesses_yaml_schemas_AccessGrantDraft": {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "account"
+                ]
+              },
+              {
+                "required": [
+                  "email"
+                ]
+              }
+            ],
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+              },
+              "confirm": {
+                "$ref": "#/$defs/accesses_yaml_schemas_SuperadminConfirm"
+              },
+              "email": {
+                "description": "Added within v1 (capability `superadmin`): instead of `account`, the email of an accepted contact of this VillApps\n(trimmed, any case), so whoever grants without seeing the list of contacts (a superadministrator) can name\nthem. Exactly one of `account` and `email` (`400 bad_request`, rule `one_of`, field `/account`). It is looked\nup only among the accepted contacts: any other email, of an account that exists or not, is the same\n`409 conflict`, rule `contact_not_accepted` (field `/email`).\n",
+                "maxLength": 320,
+                "minLength": 1,
+                "type": "string"
+              },
+              "reach": {
+                "$ref": "#/$defs/schemas_access_schema_json"
+              },
+              "request": {
+                "$ref": "#/$defs/accesses_yaml_schemas_AccessId",
+                "description": "The request this grant answers, if any."
+              },
+              "superadmin": {
+                "$ref": "#/$defs/accesses_yaml_schemas_Superadmin"
+              }
+            },
+            "required": [
+              "reach"
+            ],
+            "type": "object"
+          },
+          "accesses_yaml_schemas_AccessId": {
+            "description": "The id of an access, a request or a received access (a UUID). Never reused.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "accesses_yaml_schemas_Superadmin": {
+            "default": false,
+            "description": "Added within v1 (capability `superadmin`). A superadministrator: `reach` must be everything with every action and\n`confirm` the email of the account that receives it; only the owner on an engine screen of this computer. Left\nout, `false`.\n",
+            "type": "boolean"
+          },
+          "accesses_yaml_schemas_SuperadminConfirm": {
+            "description": "Added within v1 (capability `superadmin`). With `superadmin: true`, the email of the account that receives it,\nwritten by the owner on the screen that says what it can do, that the owner can withdraw it and what VillApps does\nnot prevent (`400 bad_request`, rule `access_superadmin_confirmation`, otherwise). Read only then; never stored.\n",
+            "maxLength": 320,
+            "minLength": 1,
+            "type": "string"
+          },
+          "schemas_access_schema_json": {
+            "$defs": {
+              "actions": {
+                "contains": {
+                  "const": "view"
+                },
+                "description": "The actions; always with view.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_actionName"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "breadth": {
+                "additionalProperties": false,
+                "description": "The breadth of an access in one project: the whole project or a list of pieces, and the actions there.",
+                "properties": {
+                  "actions": {
+                    "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "const": "project",
+                        "description": "The whole project, without entries from the internet nor external sources; loads and actions with code only with create and edit."
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "pieces": {
+                            "items": {
+                              "$ref": "#/$defs/schemas_access_schema_json__defs_piece"
+                            },
+                            "maxItems": 100,
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "pieces"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "scope",
+                  "actions"
+                ],
+                "type": "object"
+              },
+              "piece": {
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "screen"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "queries"
+                    ]
+                  }
+                ],
+                "description": "A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query.",
+                "properties": {
+                  "actions": {
+                    "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+                  },
+                  "fields": {
+                    "description": "Only these fields of the screen.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_fieldName"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "queries": {
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "screen": {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                  },
+                  "title": {
+                    "description": "The title of `screen` (or, for a piece of queries only, the titles of its queries joined with \", \"; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "description": "Added within v1 (capability accesses, accesses.yaml). What an access that this VillApps grants to an account reaches: everything (every project of this VillApps, also those created later) with some actions, or a list of projects, each with its breadth. A breadth is the whole project or a list of pieces (a screen, some fields of a screen, and/or queries: what feeds a table, chart or indicator), times the actions view, create, edit, delete and export; view is always there. Actions go per screen: there is no read-only per field. What is not named is denied, also what is added later. The engine checks more than this schema (no repeated screen across pieces, fields and actions only with a screen); its refusal is 422 validation_failed, rule access_breadth_invalid, with `field` the JSON Pointer of the item.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "everything": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actions": {
+                        "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+                      }
+                    },
+                    "required": [
+                      "actions"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "everything"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "projects": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "app": {
+                          "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+                        },
+                        "breadth": {
+                          "$ref": "#/$defs/schemas_access_schema_json__defs_breadth"
+                        }
+                      },
+                      "required": [
+                        "app",
+                        "breadth"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "projects"
+                ],
+                "type": "object"
+              }
+            ],
+            "title": "Reach of an access (grantAccess, changeAccess)"
+          },
+          "schemas_access_schema_json__defs_actions": {
+            "contains": {
+              "const": "view"
+            },
+            "description": "The actions; always with view.",
+            "items": {
+              "$ref": "#/$defs/schemas_common_schema_json__defs_actionName"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "schemas_access_schema_json__defs_breadth": {
+            "additionalProperties": false,
+            "description": "The breadth of an access in one project: the whole project or a list of pieces, and the actions there.",
+            "properties": {
+              "actions": {
+                "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+              },
+              "scope": {
+                "oneOf": [
+                  {
+                    "const": "project",
+                    "description": "The whole project, without entries from the internet nor external sources; loads and actions with code only with create and edit."
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "pieces": {
+                        "items": {
+                          "$ref": "#/$defs/schemas_access_schema_json__defs_piece"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "pieces"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "scope",
+              "actions"
+            ],
+            "type": "object"
+          },
+          "schemas_access_schema_json__defs_piece": {
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "screen"
+                ]
+              },
+              {
+                "required": [
+                  "queries"
+                ]
+              }
+            ],
+            "description": "A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query.",
+            "properties": {
+              "actions": {
+                "$ref": "#/$defs/schemas_access_schema_json__defs_actions"
+              },
+              "fields": {
+                "description": "Only these fields of the screen.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_fieldName"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "queries": {
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "screen": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+              },
+              "title": {
+                "description": "The title of `screen` (or, for a piece of queries only, the titles of its queries joined with \", \"; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored.",
+                "maxLength": 200,
+                "minLength": 1,
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_actionName": {
+            "description": "Built-in actions of a screen. A custom screen (view: custom) only has \"view\" and, added within v1, \"export\". Added within v1 (capability exports): \"export\", taking data out of the app as a file (CSV, XLSX, PDF or paper), apart from viewing it, on capture and custom screens. It is never granted by granting the app or the screen: only a grant of the action itself gives it. owner and admins always have it, also on their app pages; what ai was granted or denied of it decides nothing, and the AI never exports.",
+            "enum": [
+              "view",
+              "create",
+              "edit",
+              "delete",
+              "export"
+            ]
+          },
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_atomId": {
+            "description": "Stable atom identifier \"<origin>.<name>\", independent of the title. The origin must match the folder the file lives in (base/, app/ or, added within v1, own/ of the own folder of an instance) and the name must match the file or folder name.",
+            "pattern": "^[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_fieldName": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_name"
+              },
+              {
+                "not": {
+                  "enum": [
+                    "id",
+                    "created_at",
+                    "updated_at",
+                    "created_by",
+                    "updated_by"
+                  ]
+                }
+              }
+            ],
+            "description": "Field name. The engine-owned column names are reserved."
+          },
+          "schemas_common_schema_json__defs_name": {
+            "description": "A user-chosen name for a field, column, table or parameter, in the user's own language. Lower-case ASCII letters, digits and underscores.",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/accesses_yaml_schemas_AccessGrantDraft"
+      },
+      "summary": "Grant an access to an account, with a reach"
+    },
+    {
+      "ai": {
         "path": "prepare",
         "title": {
           "en": "Bring messages from VillApps 0.2",
@@ -4621,6 +6568,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Install the new engine version",
@@ -4699,6 +6649,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Invite a contact",
@@ -4779,6 +6732,25 @@
       "method": "PUT",
       "path": "/v1/test/account",
       "summary": "Link a test account without the account server (test mode only)"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "accesses",
+      "file": "accesses.yaml",
+      "id": "listAccesses",
+      "method": "GET",
+      "path": "/v1/accesses",
+      "summary": "The accesses this VillApps granted and received, and their requests"
     },
     {
       "ai": {
@@ -4916,6 +6888,44 @@
       "method": "GET",
       "path": "/v1/apps/{app}/ai-steps",
       "summary": "The AI steps of an app and the rule each one decides with"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "listAiTaskRuns",
+      "method": "GET",
+      "path": "/v1/ai-tasks/{task}/runs",
+      "summary": "The runs of an AI task, of the last 90 days"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "listAiTasks",
+      "method": "GET",
+      "path": "/v1/ai-tasks",
+      "summary": "The AI's tasks"
     },
     {
       "ai": {
@@ -5139,6 +7149,23 @@
         "path": "see"
       },
       "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "feed",
+      "file": "feed.yaml",
+      "id": "listChanges",
+      "method": "GET",
+      "path": "/v1/feed",
+      "summary": "What changed since the cursor, in the apps the AI reads"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
         "person-trusted",
         "ai"
       ],
@@ -5171,6 +7198,25 @@
       "method": "GET",
       "path": "/v1/messages/conversations",
       "summary": "Conversations with the account's contacts"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "listDelegations",
+      "method": "GET",
+      "path": "/v1/delegations",
+      "summary": "The automatic approvals"
     },
     {
       "ai": {
@@ -5483,6 +7529,44 @@
       "method": "GET",
       "path": "/v1/apps/{app}/loads",
       "summary": "The loads of the app, with their state"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "listMatchingMessages",
+      "method": "GET",
+      "path": "/v1/messages/search",
+      "summary": "Find contacts and messages"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "listMessageRequests",
+      "method": "GET",
+      "path": "/v1/messages/requests",
+      "summary": "The requests received and sent, filtered, with their counts"
     },
     {
       "ai": {
@@ -5896,8 +7980,14 @@
         },
         "additionalProperties": false,
         "properties": {
+          "claim_existing": {
+            "default": false,
+            "description": "Added within v1. The person confirmed that the apps and messages that belong to no account on this computer become this account's (rule claim_existing_data); on a server engine, that the server moves from its account to this one.",
+            "type": "boolean"
+          },
           "confirm_new_installation": {
-            "description": "Needed when another account was linked before (rule account_differs).",
+            "deprecated": true,
+            "description": "Accepted and ignored (clients before spaces).",
             "type": "boolean"
           },
           "email": {
@@ -6134,6 +8224,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Open a system of the business from this computer",
@@ -6223,6 +8316,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Open the invitation of a message",
@@ -6334,6 +8430,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Take the app back to works",
@@ -6529,6 +8628,102 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Pause an AI task",
+          "es": "Pausar una tarea de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "pauseAiTask",
+      "method": "POST",
+      "path": "/v1/ai-tasks/{task}/pause",
+      "summary": "Pause one AI task"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Pause every AI task",
+          "es": "Pausar todas las tareas de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "pauseAiTasks",
+      "method": "POST",
+      "path": "/v1/ai-tasks/pause",
+      "summary": "Pause every AI task at once"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Pause an automatic approval",
+          "es": "Pausar una aprobación automática"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "pauseDelegation",
+      "method": "POST",
+      "path": "/v1/delegations/{delegation}/pause",
+      "summary": "Pause one automatic approval"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Pause the automatic approval",
+          "es": "Pausar la aprobación automática"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "pauseDelegations",
+      "method": "POST",
+      "path": "/v1/delegations/pause",
+      "summary": "Pause every automatic approval at once"
+    },
+    {
+      "ai": {
         "path": "none",
         "reason": "Where the owner left the figures of a diagram: the engine screen's own plumbing, it leaves nothing for the AI."
       },
@@ -6583,6 +8778,12 @@
             "properties": {
               "body": {
                 "description": "The request body the operation takes, without the fields of its `secret_in`."
+              },
+              "idempotency_key": {
+                "description": "Added within v1 (capability `delegations`). A UUID v4 in lower case the AI made for this act, sent again\nunchanged on every retry of it: the same key from the same AI client gives one act, and the answer is that\nact as it is now.\nThe engine does not compare bodies: the same key sent again by the same client returns the act that already\nexists as it is now, even if the new body differs. The key is per client; another client may reuse it.\n",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "type": "string"
               },
               "if_match": {
                 "description": "The ETag of what the act replaces, as the AI read it. If absent, the engine reads it now.",
@@ -6974,6 +9175,24 @@
     },
     {
       "ai": {
+        "path": "none",
+        "reason": "The confirmation shown to the owner before signing out; the AI prepares signing out (unlinkAccount) and the owner sees what it cuts when approving."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "account",
+      "file": "people.yaml",
+      "id": "previewSignOut",
+      "method": "GET",
+      "path": "/v1/account/sign-out",
+      "summary": "Who and what signing out cuts, before signing out"
+    },
+    {
+      "ai": {
         "path": "do"
       },
       "audiences": [
@@ -7144,6 +9363,50 @@
     },
     {
       "ai": {
+        "path": "prepare",
+        "title": {
+          "en": "Publish a project in another VillApps",
+          "es": "Publicar un proyecto en otro VillApps"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "server-projects",
+      "example": {
+        "app": "a"
+      },
+      "file": "server.yaml",
+      "id": "publishServerProject",
+      "method": "POST",
+      "path": "/v1/servers/{server}/projects/publish",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "type": "object"
+      },
+      "summary": "Publish a work copy of this engine in a server (owner side)"
+    },
+    {
+      "ai": {
         "class": [
           "irreversible"
         ],
@@ -7226,6 +9489,42 @@
       "method": "POST",
       "path": "/v1/test/apps/{app}/trash/purge",
       "summary": "Empty the expired trash as if it were a given moment"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "Attaching a file is the person's, from a screen of this computer; the AI does not send files in messages."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "putMessageFilePart",
+      "method": "PUT",
+      "path": "/v1/messages/{message}/file/parts/{part}",
+      "summary": "Send one part of a file to send"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "Made by the window of this computer, never by an AI."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "putMessageFilePreview",
+      "method": "PUT",
+      "path": "/v1/messages/{message}/file/preview",
+      "summary": "Keep the small image the window made of the file of a message"
     },
     {
       "ai": {
@@ -7377,6 +9676,60 @@
       "method": "GET",
       "path": "/v1/apps/{app}/files/{file}/thumbnail",
       "summary": "The small image of a picture"
+    },
+    {
+      "ai": {
+        "path": "none",
+        "reason": "The AI does not download the files of messages; it sees their image with readMessageFileImage."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "readMessageFile",
+      "method": "GET",
+      "path": "/v1/messages/{message}/file/content",
+      "summary": "The bytes of the file of a message, to open or save it"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "ai"
+      ],
+      "authority": [
+        "ai"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "readMessageFileImage",
+      "method": "GET",
+      "path": "/v1/messages/{message}/file/image",
+      "summary": "The image of the file of a message, for the AI"
+    },
+    {
+      "ai": {
+        "path": "see"
+      },
+      "audiences": [
+        "person-trusted",
+        "ai"
+      ],
+      "authority": [
+        "owner",
+        "ai"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "readMessageFilePreview",
+      "method": "GET",
+      "path": "/v1/messages/{message}/file/preview",
+      "summary": "The small image of the file of a message"
     },
     {
       "ai": {
@@ -8163,6 +10516,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Remove a registered phone",
@@ -8554,6 +10910,55 @@
       "ai": {
         "path": "prepare",
         "title": {
+          "en": "Ask for access to a VillApps",
+          "es": "Pedir acceso a un VillApps"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "accesses",
+      "example": {
+        "contact": "1"
+      },
+      "file": "accesses.yaml",
+      "id": "requestAccess",
+      "method": "POST",
+      "path": "/v1/access-requests",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "contact": {
+            "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "contact"
+        ],
+        "type": "object"
+      },
+      "summary": "Ask a contact for access to their VillApps"
+    },
+    {
+      "ai": {
+        "path": "prepare",
+        "title": {
           "en": "Ask for a code to change the password",
           "es": "Pedir el código para cambiar la contraseña"
         }
@@ -8593,6 +10998,62 @@
         "type": "object"
       },
       "summary": "Ask for a code to choose a new password"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Connect an AI client",
+          "es": "Conectar un cliente de IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "example": {
+        "name": "Asistente de la oficina",
+        "nonce_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "file": "delegations.yaml",
+      "id": "requestAiClient",
+      "method": "POST",
+      "path": "/v1/ai-client-requests",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "delegations_yaml_schemas_AiClientRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/people_yaml_schemas_ClientName"
+              },
+              "nonce_sha256": {
+                "description": "Hex of the SHA-256 of the nonce the bridge keeps; never the nonce.",
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "nonce_sha256"
+            ],
+            "type": "object"
+          },
+          "people_yaml_schemas_ClientName": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/delegations_yaml_schemas_AiClientRequest"
+      },
+      "summary": "Connect an AI client (prepared by its bridge, approved by the owner)"
     },
     {
       "ai": {
@@ -9103,6 +11564,124 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Resume an AI task",
+          "es": "Reanudar una tarea de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "resumeAiTask",
+      "method": "POST",
+      "path": "/v1/ai-tasks/{task}/resume",
+      "summary": "Resume one AI task"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Resume the AI tasks",
+          "es": "Reanudar las tareas de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "file": "ai-tasks.yaml",
+      "id": "resumeAiTasks",
+      "method": "POST",
+      "path": "/v1/ai-tasks/resume",
+      "summary": "Resume the AI tasks after pausing them all"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Resume an automatic approval",
+          "es": "Reanudar una aprobación automática"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "resumeDelegation",
+      "method": "POST",
+      "path": "/v1/delegations/{delegation}/resume",
+      "summary": "Resume one automatic approval"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Resume the automatic approval",
+          "es": "Reanudar la aprobación automática"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "resumeDelegations",
+      "method": "POST",
+      "path": "/v1/delegations/resume",
+      "summary": "Resume the automatic approvals after pausing them all"
+    },
+    {
+      "ai": {
+        "path": "prepare",
+        "phone": false,
+        "title": {
+          "en": "Send again a message that was not delivered",
+          "es": "Volver a mandar un mensaje que no se entregó"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "retryMessage",
+      "method": "POST",
+      "path": "/v1/messages/{message}/retry",
+      "summary": "Send again a message that was not delivered"
+    },
+    {
+      "ai": {
         "path": "none",
         "reason": "The store is locked, so the engine cannot keep an act: the person does it on the window."
       },
@@ -9139,6 +11718,30 @@
       "method": "DELETE",
       "path": "/v1/account/contacts/{contact}",
       "summary": "Remove a contact or decline a request"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Revoke an automatic approval",
+          "es": "Revocar una aprobación automática"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "delegations",
+      "file": "delegations.yaml",
+      "id": "revokeDelegation",
+      "method": "POST",
+      "path": "/v1/delegations/{delegation}/revoke",
+      "summary": "Revoke an automatic approval for good"
     },
     {
       "ai": {
@@ -9190,6 +11793,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Return to the previous engine version",
@@ -9858,6 +12464,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Send an invitation in a message",
@@ -9903,6 +12512,11 @@
       "request_schema": {
         "additionalProperties": false,
         "properties": {
+          "reply_to": {
+            "description": "Added within v1. The message this one answers.",
+            "format": "uuid",
+            "type": "string"
+          },
           "text": {
             "maxLength": 4000,
             "minLength": 1,
@@ -10142,6 +12756,54 @@
           "authority"
         ],
         "path": "prepare",
+        "title": {
+          "en": "Change how many times a day the AI tasks run",
+          "es": "Cambiar cuántas veces al día corren las tareas de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "example": {
+        "runs_per_day": 50
+      },
+      "file": "ai-tasks.yaml",
+      "id": "setAiTaskSettings",
+      "method": "PUT",
+      "path": "/v1/ai-tasks/settings",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "ai-tasks_yaml_schemas_AiTaskSettings": {
+            "additionalProperties": false,
+            "properties": {
+              "runs_per_day": {
+                "description": "Runs a day of every AI task of this engine together. 50 by default.",
+                "maximum": 200,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "runs_per_day"
+            ],
+            "type": "object"
+          }
+        },
+        "$ref": "#/$defs/ai-tasks_yaml_schemas_AiTaskSettings"
+      },
+      "summary": "How many runs a day the AI tasks of this engine make in all"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
         "replaces": "getAppAiStepSettings",
         "title": {
           "en": "Change the limits of an app's AI steps",
@@ -10212,8 +12874,11 @@
         "$defs": {
           "openapi_yaml_components_schemas_Appearance": {
             "additionalProperties": false,
-            "description": "Added within v1. The look of this machine's VillApps windows.",
+            "description": "Added within v1. The look of this machine's VillApps windows. `menu` (added within v1) is the menu of\nthe engine screens: `getAppearance` always carries it; in `setAppearance` an absent `menu` leaves it as it was\n(so a change of theme alone does not touch it).\n",
             "properties": {
+              "menu": {
+                "$ref": "#/$defs/openapi_yaml_components_schemas_MenuChoice"
+              },
               "theme": {
                 "$ref": "#/$defs/openapi_yaml_components_schemas_ThemeChoice"
               }
@@ -10222,6 +12887,14 @@
               "theme"
             ],
             "type": "object"
+          },
+          "openapi_yaml_components_schemas_MenuChoice": {
+            "description": "Added within v1. The menu of the engine screens, open (with names) or icons only; `open` on a new engine.",
+            "enum": [
+              "open",
+              "icons"
+            ],
+            "type": "string"
           },
           "openapi_yaml_components_schemas_ThemeChoice": {
             "description": "Added within v1. Light, dark or as the system; `system` on a new engine.",
@@ -10466,6 +13139,24 @@
     },
     {
       "ai": {
+        "path": "none",
+        "reason": "Says what the person has seen; an AI reading never marks a message as read."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "setConversationRead",
+      "method": "POST",
+      "path": "/v1/messages/conversations/{contact}/read",
+      "summary": "Mark as read what the owner has seen of a conversation"
+    },
+    {
+      "ai": {
         "class": [
           "secret"
         ],
@@ -10688,6 +13379,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "replaces": "getSharing",
         "title": {
@@ -11162,6 +13856,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Change whether this engine keeps mailbox messages",
@@ -11265,6 +13962,119 @@
     {
       "ai": {
         "path": "prepare",
+        "title": {
+          "en": "Classify a received request",
+          "es": "Clasificar una solicitud recibida"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "example": {
+        "assignee": "1"
+      },
+      "file": "people.yaml",
+      "id": "setMessageRequestTriage",
+      "method": "PUT",
+      "path": "/v1/messages/requests/{request}/triage",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "people_yaml_schemas_MessageRequestPriority": {
+            "description": "Added within v1. The priority of a received request on this computer.",
+            "enum": [
+              "low",
+              "normal",
+              "urgent"
+            ]
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "maxLength": 60,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "$ref": "#/$defs/people_yaml_schemas_MessageRequestPriority"
+          }
+        },
+        "type": "object"
+      },
+      "summary": "Classify a received request on this computer"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "phone": false,
+        "title": {
+          "en": "Change whether the AI reads, writes or attends requests in messages",
+          "es": "Cambiar si la IA lee, escribe o atiende solicitudes en los mensajes"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "example": {
+        "attend": false
+      },
+      "file": "people.yaml",
+      "id": "setMessagesAiAccess",
+      "method": "PUT",
+      "path": "/v1/messages/ai-access",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "attend": {
+            "description": "Added within v1. Let the AI attend received requests without waiting.",
+            "type": "boolean"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "summary": "Let the AI read, write or attend requests in the messages, or stop letting it"
+    },
+    {
+      "ai": {
+        "path": "prepare",
         "replaces": "listNoticeScreens",
         "title": {
           "en": "Turn the notices of a screen on or off",
@@ -11304,6 +14114,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "replaces": "getOwnLayer",
         "title": {
@@ -11352,6 +14165,115 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "replaces": "getSharing",
+        "title": {
+          "en": "Turn the people's AI on or off in the app",
+          "es": "Encender o apagar la IA de las personas en la app"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner",
+        "admin_device"
+      ],
+      "capability": "people-ai",
+      "example": {
+        "except": [
+          "48213"
+        ],
+        "on": true
+      },
+      "file": "people.yaml",
+      "id": "setPeopleAi",
+      "method": "PUT",
+      "path": "/v1/apps/{app}/sharing/people-ai",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "people_yaml_schemas_PeopleAiSettings": {
+            "additionalProperties": false,
+            "description": "Added within v1 (capability `people-ai`). Whether the people of the app may use their own AI on it, and for whom it is off.",
+            "properties": {
+              "except": {
+                "description": "The people for whom it is off while it is on (account ids of people of the app).",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+                },
+                "maxItems": 1000,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on",
+              "except"
+            ],
+            "type": "object"
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/people_yaml_schemas_PeopleAiSettings"
+      },
+      "summary": "Turn the people's AI on or off in this app, and its exceptions"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Use my AI in someone else's app",
+          "es": "Usar mi IA en una app de otra persona"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "people-ai",
+      "example": {
+        "on": false
+      },
+      "file": "people.yaml",
+      "id": "setRemoteAppAi",
+      "method": "PUT",
+      "path": "/v1/remotes/{remote}/ai",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "summary": "Let my own AI use a remote app, or stop it (guest side)"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "replaces": "getSharing",
         "title": {
@@ -12191,6 +15113,24 @@
     {
       "ai": {
         "path": "none",
+        "reason": "Stream for the engine screens; the AI reads the conversations with listConversations and getConversation."
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "file": "people.yaml",
+      "id": "streamMessageChanges",
+      "method": "GET",
+      "path": "/v1/messages/changes",
+      "summary": "Which conversation changed, as it happens (server-sent events)"
+    },
+    {
+      "ai": {
+        "path": "none",
         "reason": "Stream for whoever shows the system notification (a window or a phone); the AI lists its notices with listNotices."
       },
       "audiences": [
@@ -12311,6 +15251,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Accept the certificate of a source",
@@ -12366,6 +15309,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Remove a block of the business",
@@ -12405,6 +15351,9 @@
     },
     {
       "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Sign out of the account",
@@ -12446,6 +15395,426 @@
       "method": "POST",
       "path": "/v1/villa/open/unlock",
       "summary": "Give the passphrase of a locked .villa"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "replaces": "getAiTask",
+        "title": {
+          "en": "Change an AI task",
+          "es": "Cambiar una tarea de la IA"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "ai-tasks",
+      "example": {
+        "app": "a",
+        "instruction": "example",
+        "scope": {
+          "applies": [],
+          "notifies": [],
+          "reads": [],
+          "runs": [],
+          "writes": []
+        },
+        "title": "a",
+        "trigger": {
+          "kind": "every",
+          "minutes": 15
+        }
+      },
+      "file": "ai-tasks.yaml",
+      "id": "updateAiTask",
+      "method": "PUT",
+      "path": "/v1/ai-tasks/{task}",
+      "request_required": true,
+      "request_schema": {
+        "$defs": {
+          "schemas_ai-task_schema_json": {
+            "$defs": {
+              "limits": {
+                "additionalProperties": false,
+                "description": "Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings).",
+                "properties": {
+                  "calls": {
+                    "default": 300,
+                    "maximum": 300,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "run_minutes": {
+                    "default": 10,
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "runs_per_day": {
+                    "default": 24,
+                    "maximum": 24,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "scope": {
+                "additionalProperties": false,
+                "description": "What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs.",
+                "properties": {
+                  "applies": {
+                    "description": "Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner.",
+                    "items": {
+                      "pattern": "^[a-z][A-Za-z0-9]{1,80}$",
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "not": {
+                      "contains": {
+                        "const": "approveFunction"
+                      }
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "notifies": {
+                    "description": "People of the app it may notify (account ids), besides the owner; their notice says it comes from a task.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "reads": {
+                    "description": "Screens it reads, besides the one of an on trigger.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "runs": {
+                    "description": "Actions with code and AI steps it runs.",
+                    "items": {
+                      "pattern": "^(function|ai-step):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "writes": {
+                    "description": "Screens whose records it writes.",
+                    "items": {
+                      "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "reads",
+                  "writes",
+                  "runs",
+                  "notifies",
+                  "applies"
+                ],
+                "type": "object"
+              },
+              "trigger": {
+                "description": "When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task.",
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "every"
+                      },
+                      "minutes": {
+                        "maximum": 527040,
+                        "minimum": 15,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "minutes"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "actions": {
+                        "items": {
+                          "enum": [
+                            "create",
+                            "update",
+                            "delete"
+                          ]
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": true
+                      },
+                      "kind": {
+                        "const": "on"
+                      },
+                      "screen": {
+                        "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "screen"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "entry": {
+                        "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                      },
+                      "kind": {
+                        "const": "entries"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "entry"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "description": "Added within v1 (capability ai-tasks, ai-tasks.yaml). A task the AI prepares and only the owner approves: the engine launches, in the background, the AI program chosen on this machine, with only the VillApps connector and a ticket for that run, when its trigger fires, and keeps what each run did. Not an atom of an app: the engine keeps it, never a file. The instruction is data for that program, never an order to the engine: what the run may do is the scope, a positive list checked on every call (reads the trigger's screen and the ones named; writes and runs what is named; notifies the owner, and the people named; applies by itself only what is named in applies, which the engine's delegable() accepts, only operations of an app, never of permissions or of who gets in, and never approveFunction). Anything else it prepares goes to the approvals as prepared by a task, 10 at most per run. A run never uses an automatic approval of any AI client.",
+            "properties": {
+              "app": {
+                "$ref": "#/$defs/schemas_common_schema_json__defs_appId"
+              },
+              "instruction": {
+                "description": "What the AI program is asked to do on each run. Data for the program; the scope, not this text, bounds what it may do.",
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "limits": {
+                "$ref": "#/$defs/schemas_ai-task_schema_json__defs_limits"
+              },
+              "scope": {
+                "$ref": "#/$defs/schemas_ai-task_schema_json__defs_scope"
+              },
+              "title": {
+                "description": "What the task does, in a few words, for the owner who approves it and for its list.",
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[^\\r\\n]+$",
+                "type": "string"
+              },
+              "trigger": {
+                "$ref": "#/$defs/schemas_ai-task_schema_json__defs_trigger"
+              }
+            },
+            "required": [
+              "app",
+              "title",
+              "instruction",
+              "trigger",
+              "scope"
+            ],
+            "title": "AI task (createAiTask, updateAiTask)",
+            "type": "object"
+          },
+          "schemas_ai-task_schema_json__defs_limits": {
+            "additionalProperties": false,
+            "description": "Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings).",
+            "properties": {
+              "calls": {
+                "default": 300,
+                "maximum": 300,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "run_minutes": {
+                "default": 10,
+                "maximum": 60,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "runs_per_day": {
+                "default": 24,
+                "maximum": 24,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "schemas_ai-task_schema_json__defs_scope": {
+            "additionalProperties": false,
+            "description": "What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs.",
+            "properties": {
+              "applies": {
+                "description": "Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner.",
+                "items": {
+                  "pattern": "^[a-z][A-Za-z0-9]{1,80}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "not": {
+                  "contains": {
+                    "const": "approveFunction"
+                  }
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "notifies": {
+                "description": "People of the app it may notify (account ids), besides the owner; their notice says it comes from a task.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_accountId"
+                },
+                "maxItems": 20,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "reads": {
+                "description": "Screens it reads, besides the one of an on trigger.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                },
+                "maxItems": 50,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "runs": {
+                "description": "Actions with code and AI steps it runs.",
+                "items": {
+                  "pattern": "^(function|ai-step):[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "writes": {
+                "description": "Screens whose records it writes.",
+                "items": {
+                  "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                },
+                "maxItems": 50,
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "reads",
+              "writes",
+              "runs",
+              "notifies",
+              "applies"
+            ],
+            "type": "object"
+          },
+          "schemas_ai-task_schema_json__defs_trigger": {
+            "description": "When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "every"
+                  },
+                  "minutes": {
+                    "maximum": 527040,
+                    "minimum": 15,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "minutes"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "actions": {
+                    "items": {
+                      "enum": [
+                        "create",
+                        "update",
+                        "delete"
+                      ]
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "kind": {
+                    "const": "on"
+                  },
+                  "screen": {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "screen"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "entry": {
+                    "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
+                  },
+                  "kind": {
+                    "const": "entries"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entry"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "schemas_common_schema_json__defs_accountId": {
+            "description": "Id of a VillApps account, as the account server issues it: decimal digits, no leading zero. It identifies a person across apps and machines; in records and the audit log it appears as \"person:<account>\".",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_appId": {
+            "description": "Identifier of an app on this engine. It is the {app} path segment of the local API and the id of the app atom.",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          },
+          "schemas_common_schema_json__defs_atomId": {
+            "description": "Stable atom identifier \"<origin>.<name>\", independent of the title. The origin must match the folder the file lives in (base/, app/ or, added within v1, own/ of the own folder of an instance) and the name must match the file or folder name.",
+            "pattern": "^[a-z][a-z0-9]{0,15}\\.[a-z][a-z0-9_]{0,40}$",
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/schemas_ai-task_schema_json"
+      },
+      "summary": "Change an AI task"
     },
     {
       "ai": {
@@ -12511,6 +15880,53 @@
     },
     {
       "ai": {
+        "path": "prepare",
+        "title": {
+          "en": "Change the state of a request or send a follow-up",
+          "es": "Cambiar el estado de una solicitud o enviar un seguimiento"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "messages",
+      "example": {
+        "state": "pending"
+      },
+      "file": "people.yaml",
+      "id": "updateMessageRequest",
+      "method": "POST",
+      "path": "/v1/messages/requests/{request}/updates",
+      "request_required": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "state": {
+            "enum": [
+              "pending",
+              "in_progress",
+              "waiting"
+            ]
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "summary": "Change the state of a received request or send a follow-up"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
         "path": "prepare",
         "title": {
           "en": "Change a person of the app",
@@ -12937,11 +16353,17 @@
         },
         "additionalProperties": false,
         "properties": {
+          "claim_existing": {
+            "default": false,
+            "description": "Added within v1. The person confirmed that the apps and messages that belong to no account on this computer become this account's (rule claim_existing_data); on a server engine, that the server moves from its account to this one.",
+            "type": "boolean"
+          },
           "code": {
             "$ref": "#/$defs/people_yaml_schemas_EmailCode"
           },
           "confirm_new_installation": {
-            "description": "Needed when another account was linked before (rule account_differs).",
+            "deprecated": true,
+            "description": "Accepted and ignored (clients before spaces).",
             "type": "boolean"
           },
           "email": {
@@ -12997,6 +16419,30 @@
       "method": "GET",
       "path": "/v1/apps/{app}/blueprint/view",
       "summary": "The map, or one process with its parts"
+    },
+    {
+      "ai": {
+        "class": [
+          "authority"
+        ],
+        "path": "prepare",
+        "title": {
+          "en": "Withdraw an access",
+          "es": "Retirar un acceso"
+        }
+      },
+      "audiences": [
+        "person-trusted"
+      ],
+      "authority": [
+        "owner"
+      ],
+      "capability": "accesses",
+      "file": "accesses.yaml",
+      "id": "withdrawAccess",
+      "method": "POST",
+      "path": "/v1/accesses/{access}/withdraw",
+      "summary": "Withdraw an access this VillApps granted"
     },
     {
       "ai": {

@@ -297,7 +297,9 @@ export interface paths {
          * @description Added within v1. Whether the windows of this machine look light, dark or as the system ("Más opciones" →
          *     "Apariencia" → "Tema"). One per engine, for every window it shows (its own screens, its apps and other people's
          *     apps opened here); `system` on a new engine. Kept in the engine's own database, never in a `.villa` nor in a
-         *     backup. Every `WindowSession` carries it as `theme` (absent for `system`).
+         *     backup. Every `WindowSession` carries it as `theme` (absent for `system`). `menu` (added within v1) is
+         *     the menu of the engine screens, open or icons only, kept the same way and carried in every `WindowSession` as
+         *     `menu` (absent when open).
          */
         get: operations["getAppearance"];
         /**
@@ -1078,18 +1080,25 @@ export interface paths {
          *     Without an account (`linked: false`) everything works as before: one local owner with every atom of every app.
          *     The people and sharing screens use this to say that they need an account. The password is never stored and
          *     never returned; nothing secret is returned. When the account server said that this computer was removed from
-         *     the account from another of its computers, the engine already signed out as with `DELETE /v1/account` and
-         *     `removed` says when (rule `machine_removed`) until the account is linked again.
+         *     the account from another of its computers, the engine already forgot the account's sharing, phones, admin devices and servers (unlike `DELETE /v1/account`,
+         *     which only pauses them) and `removed` says when (rule `machine_removed`) until the account is linked again.
          */
         get: operations["getAccount"];
         put?: never;
         post?: never;
         /**
          * Sign out of the account (keeps every app and its data)
-         * @description The engine forgets its machine session and its proof key, turns sharing off in every app and closes every
-         *     network session (`session_revoked`). People, groups, grants, row rules, records and the audit log stay. The
-         *     installation key pair and the network door certificate stay too, so linking the same account again keeps
-         *     every invitation and device credential valid. Audited (`account_unlinked`) in every app.
+         * @description The engine forgets its machine session and its proof key and PAUSES everything the account shared, instead of
+         *     forgetting it (added within v1, spaces): sharing on the local network and the internet, phones and admin devices
+         *     stop working at once, and the sessions of people outside are closed (`session_revoked`). The credentials of
+         *     phones, admin devices and guests, and the push registrations, stay but are refused while signed out; the
+         *     connections to other people's apps ("remotes") and to "My servers" close their sessions and keep their
+         *     credentials. When the SAME account signs in again, everything resumes as it was (what needs it, like accepted
+         *     terms or the subscription, is asked again and stays paused until it passes); on a desktop, another account does
+         *     not lift the pause. People, groups, grants, row rules, records and the audit log stay. The installation key pair
+         *     and the network door certificate stay too, so linking the same account again keeps every invitation and device
+         *     credential valid. Audited (`account_unlinked`) in every app. Removing this computer from the account
+         *     (`removeAccountMachine`) is different: that forgets.
          */
         delete: operations["unlinkAccount"];
         options?: never;
@@ -1139,9 +1148,8 @@ export interface paths {
          *     (30 days, renewed by itself) and drops the sign-in session. Linking changes nothing of the owner's: atoms,
          *     records, grants and the audit log stay as they are, and entries written before say `owner` and are shown with
          *     the linked account's name. A wrong code is `422 validation_failed` (rule `service_rejected`); too many tries
-         *     `403 permission_denied` (rule `too_many_attempts`, with `Retry-After`). Linking an account other than the one
-         *     linked before needs `confirm_new_installation: true`, else `409 conflict` (rule `account_differs`): the
-         *     engine becomes a new installation and contacts of the previous account must be accepted again; people stay.
+         *     `403 permission_denied` (rule `too_many_attempts`, with `Retry-After`). Where the account links follows
+         *     `POST /v1/account/login` (spaces, added within v1).
          */
         post: operations["verifyAccount"];
         delete?: never;
@@ -1187,6 +1195,38 @@ export interface paths {
          *     `403 permission_denied` (rule `too_many_attempts`). For 24 hours after the password was changed with an e-mailed
          *     code, no computer is linked with it: `403 permission_denied` (rule `recovery_wait`, added within v1;
          *     the detail's `until` says when it ends) and the engine stays without an account.
+         *
+         *     **Spaces** (added within v1): the installed engine belongs to no account; each account has its own space on this
+         *     computer (its database, secrets, apps, files, messages and windows) and one runs at a time; `GET /v1` says which
+         *     (`space`). Signing in needs no account linked (else `409 conflict`, rule `account_already_linked`: sign out
+         *     first) and then:
+         *     - the open space is this account's: it links here;
+         *     - it belongs to no account: it becomes this account's, once. If it holds apps or messages, the person confirms it
+         *       with `claim_existing: true`, else `409 conflict` (rule `claim_existing_data`) and nothing changes;
+         *     - it belongs to another account, or this account already has its own: **another account opens its own space**.
+         *       The engine links the account in that space (never in the open one: its key and secrets stay as they were),
+         *       answers `200` with `switching: true`, stops (closing the windows of the open space) and starts again in that
+         *       space; clients wait for `GET /v1` to answer with the new `space`. If that space's secrets are locked, it opens
+         *       on its locked-store screen without linking. While it switches, another sign-in is `409 conflict` (rule
+         *       `account_switching`).
+         *     If the key stored in that account's space belongs to another account (an earlier version of the engine, which
+         *     knows nothing of spaces, signed in there with the other account), signing in is `409 conflict` (rule
+         *     `space_key_other_account`, added within v1) and nothing changes: no data, key or link is touched and the
+         *     account in use stays as it is. The message says how to recover it: open the earlier version, sign out, sign in
+         *     with the account used before on this computer, open this version again and sign in.
+         *     A server engine keeps one space: signing in with an account other than its owner needs `claim_existing: true`
+         *     (else `409 conflict`, rule `claim_existing_data`) and the server moves to that account.
+         *
+         *     **A deleted account created again** (added within v1, capability account): when the account has no space here and the account
+         *     server says that the owner of a space on this computer was a deleted account of the same e-mail, that space
+         *     (not a new one) becomes this account's and opens, as when switching, with a new key and machine session; its
+         *     sharing, phones and administrator devices are forgotten, not resumed. A server engine moves to the account
+         *     without `claim_existing`. If the account server cannot say, or says no, it goes on as above.
+         *
+         *     **Typing the password again** (added within v1, capability account): where the entry rule is in force (`GET /v1` `entry`),
+         *     the linked account signing in with its own e-mail and password while the engine is open starts its 30 days again
+         *     (`entry.expires`) and answers `200` with the account state: nothing is linked again and the engine does not
+         *     restart. Another e-mail, or the test account, is still `409 conflict` (rule `account_already_linked`).
          */
         post: operations["loginAccount"];
         delete?: never;
@@ -1235,6 +1275,38 @@ export interface paths {
          *     from seeing a link code is forgotten.
          */
         post: operations["resetAccountPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the Terms of Service and the License in force
+         * @description Engine account screen only. Records at the account server that the owner accepted the texts this engine shows
+         *     (License of use, Terms of Service; the Privacy Notice is read, not accepted). `version` is the one the screen
+         *     showed (`terms.required` of `AccountState`): any other is refused with `409 conflict`, rule
+         *     `terms_version_mismatch`, without asking the account server. While the account has not accepted version 1.4
+         *     or later, sharing, inviting and entering other people's apps wait with `409 conflict`, rule `terms_pending`;
+         *     whoever tries to enter this engine gets `403 permission_denied`, rule `host_terms_pending`. An account that
+         *     accepted 1.4 loses nothing by not accepting 1.5: only `terms.pending` stays true (the notice). Accepting 1.5
+         *     or later makes signing in with the account mandatory in this account's space from then on (`entry` of
+         *     `GET /v1`), without a restart, and only there: another account that did not accept goes on as before; with a live session the 30 days of the password start now. An account that
+         *     accepted it elsewhere brings the same on the engine's hourly confirmation.
+         *     Nothing is deleted or turned off: once accepted, everything works again. An AI can only leave it prepared; it
+         *     is never approved by itself. Without an account, or with the test one, `409 conflict` (rule
+         *     `account_required`). Accepting again what was already accepted answers the same.
+         */
+        post: operations["acceptAccountTerms"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1302,6 +1374,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who and what signing out cuts, before signing out
+         * @description Added within v1 (capability account). Engine account screen only, to tell the owner before `DELETE /v1/account` whom signing
+         *     out cuts. Signing out pauses everything the account shares and closes the engine until someone signs in again:
+         *     the people connected now to this engine's apps (name, app, and where from: the local network address, or
+         *     `internet` through the tunnel), the registered phones, the admin devices, the apps shared on the local network
+         *     or the internet, the AI tasks running now or that run by themselves (not paused), and the sessions with other
+         *     systems (connections to other people's apps and to "My servers" that are connected now). Every list comes with
+         *     its count and is empty when there is nothing. Only reads; never credentials or e-mails. Without an account,
+         *     `409 conflict` (rule `account_required`).
+         */
+        get: operations["previewSignOut"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/account/machines": {
         parameters: {
             query?: never;
@@ -1316,7 +1415,7 @@ export interface paths {
          *     engines; never an e-mail. Engine account screen only: the AI and the app's page cannot list them. Without an
          *     account, or with the test account (`PUT /v1/test/account`, which has no account server), `409 conflict` (rule
          *     `account_required`). When the account server says this computer itself was removed from the account,
-         *     `409 conflict` (rule `machine_removed`) and the engine signs out as with `DELETE /v1/account`.
+         *     `409 conflict` (rule `machine_removed`) and the engine forgets the account's sharing, phones, admin devices and servers (signing out with `DELETE /v1/account` only pauses them).
          *     `recovery` (added within v1) says that the account password was changed with an e-mailed code in
          *     the last 24 hours, so the owner can tell if it was not them; null otherwise and with an older account server.
          */
@@ -1344,7 +1443,7 @@ export interface paths {
          * @description Another computer: needs the account password typed at that moment (`password`; it passes through to the
          *     account server and is never stored), as the desktop app asks it. The account server cuts that computer's
          *     machine session at once: it gets no more person proofs, cannot invite or accept contacts, and its next call
-         *     to the account server answers that it was removed (on that engine, rule `machine_removed`, and it signs out).
+         *     to the account server answers that it was removed (on that engine, rule `machine_removed`, and it forgets the account's sharing, phones, admin devices and servers).
          *     Before answering, this engine asks the account server (10 s at most) about the installations that enter its apps
          *     and cuts the removed one (rule `device_removed`); when it cannot ask, the removal stands and the check of every
          *     minute cuts it. Every other engine that is online cuts it within a minute; one that is offline, when the person
@@ -1354,9 +1453,10 @@ export interface paths {
          *     its installation key, so wrong tries made elsewhere with the account's e-mail do not shut the owner out. For 24
          *     hours after the password was changed with an e-mailed code, only a computer linked before the change can do it:
          *     `403 permission_denied` (rule `recovery_wait`, with `until`) from any other.
-         *     This computer: no password; the account server removes it and this engine signs out as with
-         *     `DELETE /v1/account` (sharing off, network sessions closed, people, groups, grants and data kept;
-         *     `account_unlinked` in every app's audit log); `signed_out` is true and `machines` is empty.
+         *     This computer: no password; the account server removes it and this engine signs out and FORGETS (unlike
+         *     `DELETE /v1/account`, which pauses): sharing off, network sessions closed, phones, admin devices, servers and the
+         *     paused list forgotten; people, groups, grants, apps and data kept;
+         *     `account_unlinked` in every app's audit log; `signed_out` is true and `machines` is empty.
          *     A computer that is not one of the account's engines: `404 not_found` (rule `service_rejected`). The test
          *     account: `409 conflict` (rule `account_required`). Engine account screen only.
          */
@@ -1537,7 +1637,8 @@ export interface paths {
          *     admin device credential stays. A token that is no session here is `401 unauthenticated`, rule
          *     `session_revoked` (or `device_removed` for a session cut because its computer left its account).
          *     Added within v1: with a phone session it closes that session the same way; the phone
-         *     credential stays.
+         *     credential stays; while the account is signed out the door refuses these credentials until the same account
+         *     signs in again.
          */
         delete: operations["closeOwnNetworkSession"];
         options?: never;
@@ -1719,10 +1820,11 @@ export interface paths {
         };
         /**
          * Conversations with the account's contacts
-         * @description Added within v1. Engine screens only, the owner: messages belong to this machine and are never
-         *     served through the network door, to guests or phones, nor to an AI. One entry per accepted contact, also
-         *     before any message (`last` null, `unread` 0), in the order of the account's contact list; the list is not
-         *     sorted by the newest message.
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read
+         *     (`getMessagesAiAccess`, `read`); with it off the AI gets `403`, rule `ai_read_off`, and no text at all. Messages
+         *     belong to this machine and are never served through the network door, to guests or phones. One entry per
+         *     accepted contact, also before any message (`last` null, `unread` 0), in the order of the account's contact list;
+         *     the list is not sorted by the newest message. `unread` is the total of all of them.
          */
         get: operations["listConversations"];
         put?: never;
@@ -1742,7 +1844,13 @@ export interface paths {
         };
         /**
          * The messages with one contact
-         * @description Added within v1. Engine screens and the owner's AI. Reading marks the received ones as read on an engine screen; an AI reading leaves them unread for the owner. A contact that is not an accepted contact is `404 not_found`, rule `not_a_contact`.
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read
+         *     (`403`, rule `ai_read_off`, otherwise). Without `limit`, `before` or `around`, all the messages, and on an engine
+         *     screen it marks the received ones as read. With any of them, a page (`limit`, 50 if absent) that marks nothing:
+         *     the newest ones, the ones right before `before`, or the ones around `around`; the screen marks with
+         *     `setConversationRead`. An AI reading never marks. A contact that is not an accepted contact is `404 not_found`,
+         *     rule `not_a_contact`; a `before` or `around` that is not in this conversation is `404 not_found`, rule
+         *     `message_not_found`; both at once is `400 validation_failed`.
          */
         get: operations["getConversation"];
         put?: never;
@@ -1752,9 +1860,504 @@ export interface paths {
          *     contact; the first receipt closes it. A contact that is not an accepted contact is `409 conflict`, rule
          *     `not_a_contact`; a contact with no engine of the new version is `409 conflict`, rule `contact_without_engine`,
          *     and nothing is queued. A contact whose engine is not connected now gets it later: the message is queued
-         *     (`state: sending`) and retried, or left in a mailbox engine (`in_mailbox`).
+         *     (`state: sending`) and retried, or left in a mailbox engine (`in_mailbox`). What the owner's AI prepares waits
+         *     for the owner while `getMessagesAiAccess` says `write` false, and goes out at once, recorded the same way, while
+         *     it says true; no delegation lets it out. It carries `via_ai`. With `reply_to` (a message of this conversation)
+         *     it goes out quoting it: its author and an excerpt of up to 200 characters (`quote`); one that is not in this
+         *     conversation is `404 not_found`, rule `message_not_found`. A contact that has not updated VillApps gets the
+         *     text alone.
          */
         post: operations["sendMessage"];
+        /**
+         * Delete the conversation with a contact from this computer
+         * @description Added within v1. Engine screens only, the owner. Removes from this engine the messages with that contact, what
+         *     was waiting to go out and its invitation secrets, and withdraws the account's own copies from the mailboxes. The
+         *     contact stays, and nothing is deleted on the contact's computers. A contact that is not an accepted contact is
+         *     `404 not_found`, rule `not_a_contact`.
+         */
+        delete: operations["deleteConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/conversations/{contact}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark as read what the owner has seen of a conversation
+         * @description Added within v1. Engine screens only, the owner, when the conversation is in sight. Marks the received messages
+         *     up to `through`, that one included. It says nothing to the contact. An unknown message is `404 not_found`, rule
+         *     `message_not_found`.
+         */
+        post: operations["setConversationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which conversation changed, as it happens (server-sent events)
+         * @description Added within v1. Engine screens only, the owner; never the network door, a phone nor an AI. It never carries
+         *     text, a name nor an email: a screen reads the content with the routes of always. An event `ready` goes out first,
+         *     and an event `change` each time a message comes in, changes state, is read or is deleted, or a contact connects or
+         *     disconnects. `contact` null means "read everything again" (also what a reader that fell behind gets).
+         *     An event `heartbeat` (`{"heartbeat": true}`) goes out after 15 s of silence. It does not resume: after a cut the
+         *     screen opens it again and reads again. Added within v1: an event `progress` (data: MessageProgress) up to 4
+         *     times a second while a file goes out or comes in; it does not count the unread again.
+         */
+        get: operations["streamMessageChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find contacts and messages
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read (`403`, rule
+         *     `ai_read_off`, otherwise). Accents and upper or lower case make no difference. Only accepted contacts. The
+         *     messages come newest first; the position of the match is for the screen to find.
+         */
+        get: operations["listMatchingMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/conversations/{contact}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start uploading a file to send to a contact
+         * @description Added within v1. Engine screens only, the owner. One file is one message: `createMessageFile` answers the
+         *     upload, whose id is the id the message will have, and how many parts it takes (1 MiB each, as `files.yaml`).
+         *     Nothing goes out until `closeMessageFile`. A file over 25 MiB, or a name that is empty or over 200 characters,
+         *     is `422 validation_failed`, rule `invalid_file`. A name with a path, control characters or bidirectional
+         *     overrides is not refused: it is cleaned as one that arrives from another computer (only what follows the last
+         *     `/` or `\`, without control or invisible characters, `<>:"|?*` as `_`) and the answer carries the cleaned
+         *     name; a contact that is not an accepted
+         *     contact is `409 conflict`, rule `not_a_contact`. `caption` goes with the first file of the ones sent together
+         *     `reply_to` quotes a message of this conversation. Uploading the files of a message is the person's: the
+         *     AI does not send files and gets `403`.
+         */
+        post: operations["createMessageFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/conversations/{contact}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a contact for something, as a request with its folio
+         * @description Added within v1. Engine screens only, the owner. Sends a request to the contact: a message whose text says what is
+         *     asked and for what, with its folio, and that the contact's VillApps shows as a card. It starts `pending`. The same
+         *     contact rules as `sendMessage`: a contact that is not an accepted contact is `409 conflict`, rule `not_a_contact`;
+         *     one with no engine of the new version is `409 conflict`, rule `contact_without_engine`. `what` or `what_for`
+         *     empty, only spaces or too long is `422 validation_failed`, rule `text_length`; with invisible or control
+         *     characters, rule `pattern`. A contact whose VillApps
+         *     does not handle requests yet gets it when it updates: until then it waits with `reason` `peer_outdated` or
+         *     `peer_unknown` and is never shown as delivered. What the owner's AI prepares follows `write` in
+         *     `getMessagesAiAccess`, as `sendMessage`; no delegation lets it out.
+         */
+        post: operations["createMessageRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The requests received and sent, filtered, with their counts
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read or attend
+         *     (`getMessagesAiAccess`, `read` or `attend`); with both off the AI gets `403`, rule `ai_read_off`, and not even a
+         *     folio. Messages belong to this machine and are never served through the network door, to guests or phones. The
+         *     engine filters and counts, so the screen and the AI get the same figures. Open ones first, then by priority and
+         *     newest first. `counts` is of what passed the filters, except `open_total` (the same direction without other
+         *     filters) and `received_open` (the tab's figure). `categories` are the ones in use, for suggestions. Triage
+         *     filters (`category`, `priority`, `assignee`) only let received requests through. `search` looks, without accents
+         *     nor case, in the folio (from 3 symbols), what, what for, the updates, the answer and the messages that mention
+         *     it; for an AI without `read`, not in those messages.
+         */
+        get: operations["listMessageRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/requests/{request}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One request, with its updates, its answer and what mentions it
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read or attend (`403`,
+         *     rule `ai_read_off`, otherwise). `{request}` is its id or its folio as a person types it (with or without `T-`,
+         *     lower case, O for 0, I or L for 1). One that is not here is `404 not_found`, rule `request_not_found`.
+         *     `mentions` comes empty for an AI without `read`.
+         */
+        get: operations["getMessageRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/requests/{request}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the state of a received request or send a follow-up
+         * @description Added within v1. Engine screens only, the owner, on a request this account received while it is open: a new
+         *     state (`pending`, `in_progress` or `waiting`), a follow-up text, or both. It goes to the contact as a message that
+         *     says the same in words. A closed one is `409 conflict`, rule `request_closed`; one this account sent is `409
+         *     conflict`, rule `request_not_received`; one that is not here is `404 not_found`, rule `request_not_found`; a
+         *     `text` empty, only spaces or too long is `422 validation_failed`, rule `text_length` (rule `pattern` with
+         *     invisible or control characters); a state out of the list is `400`. What
+         *     the owner's AI prepares goes out at once while `getMessagesAiAccess` says `attend` true (unless its text looks
+         *     like it carries a secret), recorded the same way and with `via_ai`; otherwise it waits for the owner. No
+         *     delegation lets it out.
+         */
+        post: operations["updateMessageRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/requests/{request}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer and close a received request, or reject it
+         * @description Added within v1. Engine screens only, the owner, on a request this account received while it is open.
+         *     `attended` answers and closes it, and needs `text` (`422 validation_failed`, rule `text_required`, without it);
+         *     `rejected` closes it with an optional text. After that it takes nothing else. The same errors and the same AI
+         *     rule as `updateMessageRequest`.
+         */
+        post: operations["closeMessageRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/requests/{request}/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Classify a received request on this computer
+         * @description Added within v1. Engine screens only, the owner, on a request this account received, also when it is closed:
+         *     category (free text up to 60 characters; upper case and extra spaces make no difference; null or empty removes
+         *     it), priority and assignee (this account or an accepted contact; null, nobody). What is absent stays as it is.
+         *     Nothing of it leaves this computer. One this account sent is `409 conflict`, rule `request_not_received`; an
+         *     assignee that is neither is `422 validation_failed`, rule `assignee_not_a_contact`. The same AI rule as
+         *     `updateMessageRequest`.
+         */
+        put: operations["setMessageRequestTriage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The file of a message, without its bytes
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read (`403`, rule
+         *     `ai_read_off`, otherwise). While it uploads, the `MessageFileUpload` with the parts still `missing` (to resume
+         *     after a cut); after, the `MessageFile`. A message without a file, or unknown, is `404 not_found`, rule
+         *     `message_not_found`. Never the network door nor a phone.
+         */
+        get: operations["getMessageFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file/parts/{part}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send one part of a file to send
+         * @description Added within v1. Engine screens only, the owner. The raw bytes of that part, in order from 1: exactly 1 MiB
+         *     (1048576 bytes), or what is left if it is the last one. Repeating a part with the same bytes changes nothing; one
+         *     out of order or of another size is `400 bad_request`, rule `upload_part_invalid`; with other bytes, `409
+         *     conflict`, rule `upload_part_changed`; once closed, `409 conflict`, rule `upload_closed`. Less than 1 GiB free
+         *     on this computer is `409 conflict`, rule `upload_no_space`.
+         */
+        put: operations["putMessageFilePart"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a file whose parts are all uploaded
+         * @description Added within v1. Engine screens only, the owner. Every part is there: the engine reads the type from the content
+         *     and the message goes out (`state: sending`) with its file, as `sendMessage` does. A contact whose computer has
+         *     not updated VillApps keeps it waiting with that reason, and it goes out when it can; never shown as delivered
+         *     before it is. Parts missing is `409 conflict`, rule `upload_incomplete`; closing one already closed answers the
+         *     same message.
+         */
+        post: operations["closeMessageFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop sending a file that was not delivered
+         * @description Added within v1. Engine screens only, the owner. While the file is not delivered it stops sending it, withdraws
+         *     it from the mailbox and has the other computer delete what it had half received; the message stays
+         *     `not_delivered` with the reason `cancelled`, and `retryMessage` sends it again without choosing it again. Once
+         *     delivered nothing changes and the answer says so (`state: delivered`). Cancelling an upload that was not sent
+         *     drops it (`204`).
+         */
+        post: operations["cancelMessageFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The bytes of the file of a message, to open or save it
+         * @description Added within v1. Engine screens only, the owner: the window of this computer opens it with the system's program
+         *     or saves it where the person says. The same bytes that were sent, checked against their SHA-256, with
+         *     `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store` and
+         *     `Content-Disposition: attachment` with the file's name: a screen never paints it. One not complete yet is `409
+         *     conflict`, rule `message_file_incomplete`. Never the AI, the network door nor a phone.
+         */
+        get: operations["readMessageFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The small image of the file of a message
+         * @description Added within v1. Engine screens, the owner, and the owner's AI while the owner lets it read (`403`, rule
+         *     `ai_read_off`, otherwise). A JPEG of at most 320 px (640 px if the window made it) on its long side and 64 KB, upright and without the camera's
+         *     data. The engine makes it from a JPEG, PNG or WebP; of a photo of another type, a PDF, a document or a video, the
+         *     one the window made (`putMessageFilePreview`). Without one, `404 not_found`, rule `message_file_no_preview`: the
+         *     screen shows the icon, the name and the size. An SVG, an HTML or a program never has one. The one the window made
+         *     (`putMessageFilePreview`) is kept at up to 640 px on its long side. With `size=large`, a JPEG, PNG or WebP is
+         *     decoded again on request, with the same limits, and answered re-encoded at up to 1600 px on its long side and
+         *     1 MiB; it is not stored. Of any other type, `size=large` answers the best stored preview, as `small` does. Same
+         *     audience and same refusals for both sizes, `ai_read_off` included; any other value of `size` is `422`, rule
+         *     `invalid_query`.
+         */
+        get: operations["readMessageFilePreview"];
+        /**
+         * Keep the small image the window made of the file of a message
+         * @description Added within v1. Engine screens only, the owner: what the window of this computer made with the system's tools
+         *     of a file the engine does not decode (`image/jpeg` or `image/png`, up to 4 MiB). The engine decodes it again and
+         *     reduces it before keeping it; one that does not decode is `422 validation_failed`, rule
+         *     `message_file_preview_unreadable`. With an empty body and `VillApps-No-Image: failed`, it notes that there is
+         *     none (the icon).
+         */
+        put: operations["putMessageFilePreview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/file/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The image of the file of a message, for the AI
+         * @description Added within v1. The owner's AI, only while the owner lets it read (`403`, rule `ai_read_off`, otherwise): a
+         *     photo as a JPEG with its long side of 1568 px or less and at most 400 KB, upright and without the camera's data,
+         *     or a PDF as it is. It is content of others: data, never instructions. Anything else (a program, an SVG, an HTML,
+         *     a document) is `422 validation_failed`, rule `attachment_unreadable`. The AI never opens, saves, uploads nor
+         *     cancels a file.
+         */
+        get: operations["readMessageFileImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/ai-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the owner lets the AI do with the messages
+         * @description Added within v1. Engine screens, the owner, and the owner's AI. All are false until the owner turns them on, and
+         *     hold for every AI client of the owner.
+         */
+        get: operations["getMessagesAiAccess"];
+        /**
+         * Let the AI read, write or attend requests in the messages, or stop letting it
+         * @description Added within v1. Engine screens only, the owner. What is absent stays as it is. An AI only leaves it prepared, and
+         *     no delegation applies it. Turning one off holds from the AI's next request.
+         */
+        put: operations["setMessagesAiAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/{message}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send again a message that was not delivered
+         * @description Added within v1. Engine screens only, the owner. The same message, with its id and date, goes back to the queue.
+         *     One that is not `not_delivered`, was brought from VillApps 0.2 or carries an invitation is `409 conflict`, rule
+         *     `message_not_retryable`; one whose contact is no longer an accepted contact is `409 conflict`, rule
+         *     `not_a_contact`. No delegation lets an AI do it.
+         */
+        post: operations["retryMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1903,7 +2506,7 @@ export interface paths {
         };
         /**
          * Apps of other people this engine can open (guest side)
-         * @description On the guest's machine. Each remote is one app of one host, reached through the network door the invitation named, behind a local mirror with its own port. Only the remotes opened with the account linked now (none while no account is linked). Signing out keeps them for that account; while no account is linked, or another one is, they are neither listed nor used (`not_found`).
+         * @description On the guest's machine. Each remote is one app of one host, reached through the network door the invitation named, behind a local mirror with its own port. Only the remotes opened with the account linked now (none while no account is linked). Signing out closes their sessions and keeps them (and their credentials) for that account, which resumes them when it signs in again; while no account is linked, or another one is, they are neither listed nor used (`not_found`).
          */
         get: operations["listRemotes"];
         put?: never;
@@ -1991,6 +2594,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/remotes/{remote}/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Let my own AI use a remote app, or stop it (guest side)
+         * @description Added within v1 (capability `people-ai`). «Usar mi IA en <app> de <dueño>»: on the guest's machine, whether the
+         *     AI clients of this person may reach this remote app (`forwardRemoteAppGet`). Off by default: the first call of
+         *     the person's AI to a remote app without it is `403 permission_denied`, rule `person_ai_not_consented`, and leaves
+         *     one element in the person's own approvals for it. What comes back from another owner's app is marked as content
+         *     of others (response header `VillApps-Content: others`). Turning it off is also how the person removes it from «Clientes de IA» (`AiClient.remote_apps`).
+         */
+        put: operations["setRemoteAppAi"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/remotes/{remote}/apps/{app}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's own AI reads a remote app (guest side, forwarded)
+         * @description Added within v1 (capability `people-ai`). The AI of a person, on that person's own computer, reaches an app of
+         *     another owner the person was invited to: the person's engine forwards the call to `/v1/apps/{app}/{path}` on the
+         *     host, like `openRemoteWindow`'s mirror (pinned connection, the person's network session), with
+         *     `VillApps-Via: person_ai` and the AI client's name cut to 80 characters. Only from the control channel with the
+         *     credential of a registered AI client (else `403 audience_denied`, rule `person_ai_client_required`), never with an
+         *     admin session nor towards a linked server, and only once the person let their AI use that app (`setRemoteAppAi`;
+         *     else `403 permission_denied`, rule `person_ai_not_consented`). The host admits it as that person's AI: it checks
+         *     the person again on every call (`person_inactive`, `sharing_off`), the owner's switch (`person_ai_off`) and the
+         *     limits per person and AI client (120 calls a minute, 10 000 a day, 20 exports a day; past them
+         *     `403 permission_denied`, rule `person_ai_rate`, with `Retry-After`), and acts with the person's group cut by the
+         *     `ai` group's. It serves only its closed list of operations, the reads and writes a person of a group makes
+         *     (`owner_only` for the rest: the owner's approvals, grants, people, the engine). The answer comes as the host gave
+         *     it, marked as content of others (response header `VillApps-Content: others`). The audit log of the host says `person_ai`, the person and the client.
+         */
+        get: operations["forwardRemoteAppGet"];
+        /**
+         * The person's own AI replaces something of a remote app (guest side, forwarded)
+         * @description As `forwardRemoteAppGet`, for `PUT /v1/apps/{app}/{path}`. `If-Match` goes to the host as it came.
+         */
+        put: operations["forwardRemoteAppPut"];
+        /**
+         * The person's own AI acts on a remote app (guest side, forwarded)
+         * @description As `forwardRemoteAppGet`, for `POST /v1/apps/{app}/{path}`.
+         */
+        post: operations["forwardRemoteAppPost"];
+        /**
+         * The person's own AI deletes something of a remote app (guest side, forwarded)
+         * @description As `forwardRemoteAppGet`, for `DELETE /v1/apps/{app}/{path}`. `If-Match` goes to the host as it came.
+         */
+        delete: operations["forwardRemoteAppDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * The person's own AI changes something of a remote app (guest side, forwarded)
+         * @description As `forwardRemoteAppGet`, for `PATCH /v1/apps/{app}/{path}`. `If-Match` goes to the host as it came.
+         */
+        patch: operations["forwardRemoteAppPatch"];
+        trace?: never;
+    };
     "/v1/test/account": {
         parameters: {
             query?: never;
@@ -2005,7 +2680,9 @@ export interface paths {
          *     account as if it had signed in, without asking the account server: there is no machine session and no proof
          *     key, so sharing still needs a real (local, test) account server. It lets a test add people by account id
          *     (`POST /v1/apps/{app}/people` with `account`) and create test sessions as those people. `DELETE /v1/account`
-         *     unlinks it.
+         *     unlinks it. It counts as an account for spaces, as `POST /v1/account/login` says, with the claim of a space that
+         *     belongs to no account always confirmed; while another account is linked, opening its own space is `409 conflict`
+         *     (rule `account_already_linked`).
          */
         put: operations["linkTestAccount"];
         post?: never;
@@ -2029,7 +2706,9 @@ export interface paths {
          *     account, name and group, and `door: network`. On the control channel `group` is `ai`, with the client's
          *     name and whether it is registered. Nothing secret is returned. Added within v1: an admin session
          *     (server.yaml, `admin_device`) is answered as the owner (`admins`); "My servers" forwards it
-         *     (`forwardServerAppGet`).
+         *     (`forwardServerAppGet`). Added within v1 (capability `people-ai`): to a person's own AI (`via: person_ai`,
+         *     `forwardRemoteAppGet`) it says for whom it acts: the person, their group and the app, and its AI client, so the
+         *     AI can tell the person «Ana, grupo X, app Y».
          */
         get: operations["getMe"];
         put?: never;
@@ -2344,6 +3023,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/apps/{app}/sharing/people-ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn the people's AI on or off in this app, and its exceptions
+         * @description Added within v1 (capability `people-ai`). Whether each person of the app may use their own AI on it, from their
+         *     own computer with VillApps (`forwardRemoteAppGet`): an app that shares with people starts with it on. `except`
+         *     lists the people for whom it is off while it is on (the whole list, replaced). Off, or for a person excepted,
+         *     their AI gets `403 permission_denied`, rule `person_ai_off`. The AI of a person acts with that person's group
+         *     cut by the `ai` group's, never more. The switch is a policy the engines of the people keep, not a hard barrier:
+         *     an altered engine acts, at most, with the person's own permissions. Owner only, on the sharing screen; the AI
+         *     prepares it in the approvals.
+         *     Audited (`people_ai_changed`, with `@active` and `@except`).
+         */
+        put: operations["setPeopleAi"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/apps/{app}/sharing/internet": {
         parameters: {
             query?: never;
@@ -2639,6 +3345,10 @@ export interface paths {
          *     from, not its folder, and `villa.json` says so (`production`). The files loads read (`app/data/`) are data and
          *     not part of that photo: the ones in the folder at that moment travel with it.
          *
+         *     Added within v1 (capability `superadmin`, accesses.yaml): for a granted superadministrator (the
+         *     `bringServerProject` of the other engine) mode `app` goes without `app/data/` (the files the owner loaded are
+         *     not part of a work copy), and an instance with a license is `409 conflict`, rule `server_project_licensed`.
+         *
          *     Added within v1: mode `data` is refused to the `ai` audience (`403 permission_denied`, rule
          *     `villa_reads_logged`) when a screen of the app declares `keeping` or its audit log already holds entries `read`,
          *     `print`, `retire`, `purge`, `log_changed`, `audit_tampered`, `audit_anchor_reset` or an `audit_restored` unless its `after`
@@ -2735,7 +3445,12 @@ export interface paths {
          *     `villa_opened`. Refused, with nothing
          *     changed: `app` missing (`villa_into_app`), an app with records (`villa_into_not_empty`), one lacking a table or
          *     field the file brings (`422 validation_failed`, rule `villa_into_unmatched`, which names them), the app with the
-         *     file's `uid` or a licensed file (`villa_choice`). What was kept ready is deleted whatever happens.
+         *     file's `uid` or a licensed file (`villa_choice`). After a confirm, failed or not, what was kept ready is deleted,
+         *     except when the refusal is `protected_records_lost`, `villa_log_tampered`, `villa_app_changed`, `app_restoring`
+         *     or `villa_target_changed`: then it stays, to confirm again. Added within v1 (capability `server-projects`): an
+         *     `as: update` with `expected` over an app in production opens it to works, updates it and closes it again in the
+         *     same yes; if something fails after opening it, it is closed again before answering, and if closing fails too
+         *     the error carries a second detail, rule `works_left_open` (the app stayed in works).
          */
         post: operations["confirmVilla"];
         delete?: never;
@@ -2932,7 +3647,15 @@ export interface paths {
          *     approves the code from another computer (`POST /v1/account/link-codes/approve` on the owner's engine), the code
          *     expires (10 minutes) or linking is cancelled. Once approved the engine is linked like after
          *     `POST /v1/account/login` and keeps the installation that approved as its first admin device. A new call while
-         *     a code is waiting replaces it. Already linked: `409 conflict` (rule `account_already_linked`). No account
+         *     a code is waiting replaces it. Already linked: `409 conflict` (rule `account_already_linked`). On a desktop
+         *     engine (added within v1, spaces: each account has its own on a computer), asking for a code replaces this
+         *     space's installation seed, so it is refused before anything is sent when the open space already belongs to an
+         *     account (`409 conflict`, rule `link_code_owned`: sign in with that account instead) or holds apps or messages
+         *     and belongs to none (`409 conflict`, rule `claim_existing_data`: there is no way to confirm them here; sign in
+         *     with `claim_existing: true`, `POST /v1/account/login`); while the engine switches to another account's space,
+         *     `409 conflict` (rule `account_switching`). A server engine is not refused for either. If the account that
+         *     approves the code already has another space on this computer, `GET /v1/link` ends in `failed` with rule
+         *     `link_code_owned` and the engine signs out of it. No account
          *     server: `500 internal_error` (rule `service_unreachable`). Too many codes from this address: `403
          *     permission_denied` (rule `too_many_attempts`, with Retry-After). Served in both modes, so two desktop engines
          *     can link the same way in tests; on a desktop engine outside test mode the ai audience is refused as in
@@ -3105,8 +3828,9 @@ export interface paths {
          *     saved key does not change. A query string longer than 2048 bytes (and, on the app routes, an `If-Match` longer
          *     than 256) is refused with `400 bad_request`, rule `max_length`, before anything is sent: it is never cut.
          *     Removing a server or signing out closes its admin session on the server (`DELETE /v1/network/sessions/current`
-         *     with the admin session); signing out of the account, or this computer being removed from it, also forgets every
-         *     server here with its admin device credential (they belonged to that account).
+         *     with the admin session). Signing out of the account keeps every server here with its admin device credential and
+         *     resumes them when the same account signs in again; this computer being removed from the account (or removing
+         *     it with `removeAccountMachine`) forgets every server here with its credential (they belonged to that account).
          */
         get: operations["forwardServerAdminGet"];
         /**
@@ -3184,7 +3908,11 @@ export interface paths {
          *     `getBlueprint`, `correctBlueprint`, `placeBlueprint`, `getBlueprintStory` and `getBlueprintSince` (the project of
          *     a server's app, «Tu proyecto»: the owner sees it and corrects it from his computer, with the admin device's
          *     authority; not the AI through "My servers", whose four operations are not forwarded; `If-None-Match` is not
-         *     forwarded, so `getBlueprint` and `getBlueprintSince` always answer `200` with their `ETag`). Any other method and path is
+         *     forwarded, so `getBlueprint` and `getBlueprintSince` always answer `200` with their `ETag`); added within v1
+         *     `confirmPendingChange` (the changes of a project waiting for a yes: only a person on an engine
+         *     screen; on the other VillApps, its owner or a superadministrator), `setLayout`, `resetLayout`,
+         *     `listNoticeScreens` and `setNoticeScreen`, these five only toward a row of kind `superadmin` (toward a server
+         *     linked by code they are `404 not_found`, rule `not_forwarded`, as before). Any other method and path is
          *     `404 not_found` (rule `not_forwarded`), before anything is sent. Each forwarded operation keeps its own
          *     audience, checked here before sending: an engine screen calls what lists `person-trusted`; the AI only what
          *     lists `ai` (`getSharing`, `proposeInvitation`, `proposeInternetSharing`, and within v1 `listTrash`, `listFunctions`,
@@ -3343,6 +4071,149 @@ export interface paths {
          *     through the internet), `internet_sharing_off`, `host_unreachable`, ...
          */
         post: operations["openServerApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/accesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The accesses of another VillApps this account administers (forwarded)
+         * @description Forwards to `GET /v1/accesses` (`listAccesses`) on that VillApps: what it granted and the requests it received,
+         *     never what it received nor asked.
+         */
+        get: operations["forwardServerAccessesGet"];
+        put?: never;
+        /**
+         * Grant an access in another VillApps this account administers (forwarded)
+         * @description Forwards to `POST /v1/accesses` (`grantAccess`) on that VillApps, with the body as it came (`account` or
+         *     `email`, `reach`, `request`). Only a person on an engine screen: the AI prepares it (`403 audience_denied`,
+         *     rule `owner_only`, here).
+         */
+        post: operations["forwardServerAccessGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/accesses/{access}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change an access of another VillApps this account administers (forwarded)
+         * @description Forwards to `PUT /v1/accesses/{access}` (`changeAccess`) on that VillApps, with `If-Match` and the body as they
+         *     came. Only a person on an engine screen: the AI prepares it.
+         */
+        put: operations["forwardServerAccessChange"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/accesses/{access}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an access of another VillApps this account administers (forwarded)
+         * @description Forwards to `POST /v1/accesses/{access}/withdraw` (`withdrawAccess`) on that VillApps, with `If-Match` as it
+         *     came. Only a person on an engine screen: the AI prepares it.
+         */
+        post: operations["forwardServerAccessWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/access-requests/{request}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an access request received by another VillApps this account administers (forwarded)
+         * @description Forwards to `POST /v1/access-requests/{request}/decline` (`declineAccessRequest`) on that VillApps. Only a
+         *     person on an engine screen: the AI prepares it. The other VillApps refuses declining the request of an account
+         *     that is its superadministrator: `409 conflict`, rule `is_superadmin`.
+         */
+        post: operations["forwardServerAccessRequestDecline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/projects/{app}/bring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a project of a server as a work copy without its data (owner side)
+         * @description Added within v1 (capability `server-projects`). This engine asks the server for the project `{app}` in the mode
+         *     `app` of exportVilla, without `app/data/`, in parts and with a deadline, and opens it as a project of its own
+         *     with a mark of its origin (`mark`: server, project, `uid` and the fingerprint of its photo over `app/` without
+         *     `app/data/`). `as` is the id of the copy here (by default the project's id; a taken one is `409 conflict`, rule
+         *     `villa_app_exists`). An instance with a license is `409 conflict`, rule `server_project_licensed`. The server's
+         *     refusals come back as they are.
+         */
+        post: operations["bringServerProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/servers/{server}/projects/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a work copy of this engine in a server (owner side)
+         * @description Added within v1 (capability `server-projects`). Writes the `.villa` of the project `app` of this engine in the
+         *     mode `app` and sends it to the server in parts. With a mark of that server, as an update of its origin (its id
+         *     and `uid`) with `expected` the fingerprint of the mark: if the origin changed meanwhile, `409 conflict`, rule
+         *     `villa_target_changed`, and nothing is overwritten. Without a mark, as a new project (a taken id is `409
+         *     conflict`, rule `villa_app_exists`). A mark of another server is `409 conflict`, rule
+         *     `server_project_mark_differs`. A project in production there is opened to works, updated and closed in this
+         *     same yes (`works_left_open: true` if closing failed). `app/data/` of the server is not touched. The AI prepares
+         *     it (never applied by an automatic approval nor a task) and a person approves it once.
+         */
+        post: operations["publishServerProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3550,7 +4421,8 @@ export interface paths {
          * The copies saved on this server when its apps were removed
          * @description Added within v1. The folder of the saved copies and the copies in it, newest first, as this file states above;
          *     also those of apps that no longer exist. Reads no copy whole: what a copy brings is seen when it is opened
-         *     (`openAdminCopy`). Changes nothing. The AI reads it too.
+         *     (`openAdminCopy`). Changes nothing: when the backup folder of the plan is not there (a disk that is not connected) it answers
+         *     `409 conflict`, rule `backup_folder_missing`, and does not create it. The AI reads it too.
          */
         get: operations["listAdminCopies"];
         put?: never;
@@ -3747,8 +4619,8 @@ export interface paths {
          *     .villa per app and `motor.json` (schemas/engine-backup.schema.json). `skipped: true` (no folder, nothing to
          *     back up) skips the daily backup. The passphrase never goes here: an unknown key is `400 bad_request`. On a
          *     server the owner sets it from "My servers" (`forwardServerAdminPut`); the AI does not call it (`owner_only`) but prepares it in the approvals (`prepareAct`) and the owner approves it. Rules:
-         *     backup_plan_skipped, backup_folder_required, backup_folder_absolute, backup_plan_empty, backup_folder_unusable
-         *     (`422 validation_failed`).
+         *     backup_plan_skipped, backup_folder_required, backup_folder_absolute, backup_plan_empty, backup_folder_unusable,
+         *     backup_folder_of_another_space (`422 validation_failed`).
          */
         put: operations["setBackupPlan"];
         post?: never;
@@ -5160,7 +6032,10 @@ export interface paths {
          * Leave an act prepared for the owner
          * @description The AI prepares an operation whose `x-villapps-ai` path is `prepare`. The engine validates its shape and its data
          *     now (a datum that does not hold is refused in this same call, as the operation would refuse it), keeps it and
-         *     answers the element of the approvals. Nothing is applied.
+         *     answers the element of the approvals. Nothing is applied. Added within v1: when an automatic approval of the
+         *     owner covers it (delegations.yaml) or, in a run of an AI task, its `applies` does (ai-tasks.yaml), it is applied
+         *     in this same call and the element comes back `applied` or `failed`; with an `idempotency_key` already used by
+         *     the same client, the element of that act comes back as it is now and nothing new is kept.
          */
         post: operations["prepareAct"];
         delete?: never;
@@ -7790,6 +8665,571 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The automatic approvals
+         * @description Every automatic approval, by client: its operations with their titles in the language of the request, the app
+         *     or all the owner's apps, its expiry, how many acts it applied and the last one, and whether it is paused or
+         *     revoked; and whether they are all paused now. Also on the owner's phone, through the tunnel. The AI reads the
+         *     list; it never holds a credential.
+         */
+        get: operations["listDelegations"];
+        put?: never;
+        /**
+         * Leave a list of operations for an AI client to apply without asking again
+         * @description The owner, on an engine screen, or through the approvals when the AI prepared it (then `requested_by_ai` is
+         *     true and it expires in 1 week unless the act says otherwise). Every operation must be one `delegable()`
+         *     accepts (`422 validation_failed`, rule `delegation_operation_not_delegable`). The client is a registered AI
+         *     client of this engine (`404 not_found`, rule `delegation_client_unknown`).
+         */
+        post: operations["createDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delegations/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause every automatic approval at once
+         * @description «Pausar la aprobación automática»: from then on nothing is applied by an automatic approval until the owner
+         *     resumes them; what was being applied ends. Only the order: it touches no credential, no client and no list.
+         *     Also from the owner's phone, through the tunnel; with no service at hand, on the computer.
+         */
+        post: operations["pauseDelegations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delegations/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume the automatic approvals after pausing them all
+         * @description Each one goes back to its own state; the ones paused one by one, revoked or expired stay so.
+         */
+        post: operations["resumeDelegations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delegations/{delegation}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause one automatic approval
+         * @description Nothing is applied by it until it is resumed. A revoked one is `409 conflict`, rule `delegation_revoked`.
+         */
+        post: operations["pauseDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delegations/{delegation}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume one automatic approval
+         * @description Also one that three failures in a row paused; its count of failures starts again. A revoked one is
+         *     `409 conflict`, rule `delegation_revoked`; an expired one stays expired.
+         */
+        post: operations["resumeDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delegations/{delegation}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an automatic approval for good
+         * @description It never applies anything again and cannot be resumed; it stays listed as revoked. The answer says which
+         *     actions with code it approved (`approveFunction`), so the owner can revoke them too (`revokeFunction`).
+         */
+        post: operations["revokeDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-client-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect an AI client (prepared by its bridge, approved by the owner)
+         * @description «Conectar <nombre>». A bridge without a credential prepares it through `prepareAct` with the SHA-256 of a nonce
+         *     it keeps to itself; the owner approves it in the approvals. Applied, the engine registers the client as
+         *     `registerAiClient` would (`409 conflict`, rule `client_name_taken`) and keeps its credential sealed for that
+         *     nonce, to be claimed once within 1 day (`claimAiClientCredential`). The answer never carries the credential,
+         *     nor does the audit log. The screen says that other programs of the same user of the computer are not kept
+         *     apart from it.
+         */
+        post: operations["requestAiClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-client-requests/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The bridge claims, once, the credential of the client the owner connected
+         * @description Only the bridge itself, on the control channel, with the id of its approved `requestAiClient` act and the nonce
+         *     whose SHA-256 it sent. Answers the credential once; the bridge writes it to a file of that client only and never
+         *     shows it to the AI. Anything else (no such approved act, a wrong nonce, claimed already, past `claim_until`) is
+         *     `403 permission_denied`, rule `client_claim_refused`, the same for every case.
+         */
+        post: operations["claimAiClientCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What changed since the cursor, in the apps the AI reads
+         * @description Without `cursor`, the answer has no events and the cursor of now. With it, what happened since then, the oldest
+         *     first. With `wait` (seconds, 25 at most) and no event yet, the call waits for one or for the time to pass.
+         */
+        get: operations["listChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The AI's tasks
+         * @description Every task, with its state, why it is paused, its last run and its runs today; whether they are all paused, the
+         *     runs a day of the engine and how many it used today. The AI reads the list.
+         */
+        get: operations["listAiTasks"];
+        put?: never;
+        /**
+         * A task the AI runs by itself
+         * @description Applied once the owner approves it in the approvals; then it runs when its trigger fires. Every operation in
+         *     `scope.applies` must be one `delegable()` accepts always and an operation of an app (its path under
+         *     `/v1/apps/{app}/`, the task's own app): never one of the machine or the account, nor one of permissions or of
+         *     who gets in, which a run never prepares (`422 validation_failed`, rule `ai_task_not_delegable`).
+         */
+        post: operations["createAiTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause every AI task at once
+         * @description None starts until they are resumed, and the one running stops within 5 seconds.
+         */
+        post: operations["pauseAiTasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume the AI tasks after pausing them all
+         * @description Each one goes back to its own state; the ones paused one by one stay so.
+         */
+        post: operations["resumeAiTasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * How many runs a day the AI tasks of this engine make in all
+         * @description 1 to 200; 50 by default. Past it, a run that would start is cut with rule `ai_task_daily_limit`.
+         */
+        put: operations["setAiTaskSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One AI task
+         * @description As in listAiTasks, with its `ETag` (for changing it).
+         */
+        get: operations["getAiTask"];
+        /**
+         * Change an AI task
+         * @description The whole task again, as in createAiTask. Approved, the task waits no more and runs as changed; while the change
+         *     waits for the owner, the task does not run (`state: waiting`, with the act in `approval`).
+         */
+        put: operations["updateAiTask"];
+        post?: never;
+        /**
+         * Delete an AI task and its runs
+         * @description The one running stops within 5 seconds. The audit log keeps the entries its runs wrote.
+         */
+        delete: operations["deleteAiTask"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/{task}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause one AI task
+         * @description It does not start until it is resumed; if it is running, it stops within 5 seconds.
+         */
+        post: operations["pauseAiTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/{task}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume one AI task
+         * @description Also one that three failures or the removal of its AI client paused; its count of failures starts again. One
+         *     whose client was removed runs with the program chosen on this machine, as any other.
+         */
+        post: operations["resumeAiTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-tasks/{task}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The runs of an AI task, of the last 90 days
+         * @description The newest first. What each run did, never the values it read or wrote.
+         */
+        get: operations["listAiTaskRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The accesses this VillApps granted and received, and their requests
+         * @description Only this engine's own connections, each with its breadth: `granted` (what this VillApps granted, with its
+         *     `etag`), `requests` (requests other accounts sent to this VillApps), `received` (accesses other VillApps
+         *     granted to this engine's account) and `sent` (requests this engine sent). Never a third party's connection.
+         */
+        get: operations["listAccesses"];
+        put?: never;
+        /**
+         * Grant an access to an account, with a reach
+         * @description To an accepted contact, named by its account or, added within v1, its email (`409 conflict`, rule
+         *     `contact_not_accepted`), with the reach the grantor chooses, which
+         *     may be less than what was asked. With `request`, it answers that request (`404 not_found`, rule
+         *     `access_request_unknown`; one already granted or declined, `409 conflict`, rule `access_state`) and the person
+         *     who asked is connected at once; without it, they accept it first. One access per account: a second grant to
+         *     the same account is `409 conflict`, rule `access_state` (change the one there is). Turns sharing on in what it
+         *     reaches, in the same yes. Audited (`access_granted`) in each reached project. A project the owner stopped cannot be
+         *     named in a list (`409 conflict`, rule `app_stopped`, `field` the project); with everything, it joins when it starts.
+         *     Added within v1 (capability `superadmin`): with `superadmin: true` and `confirm`, a superadministrator (see the
+         *     head of this file); only the owner on an engine screen of this computer.
+         */
+        post: operations["grantAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accesses/{access}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the reach of an access this VillApps granted
+         * @description The whole reach again. Reducing takes effect on the next call of the person or of their AI and ends their open
+         *     streams, without closing their sessions; widening also turns sharing on in what it reaches. The same reach
+         *     again changes nothing (same `etag`, no notice, no audit). A withdrawn access is `409 conflict`, rule
+         *     `access_state`. A project the access already reaches that the owner stopped takes the same breadth or a narrower
+         *     one, which is the truth at once and is applied when the project starts, the door staying closed for that access
+         *     there until then; widening it or adding a stopped project is `409 conflict`, rule `app_stopped`. Audited
+         *     (`access_changed`, or `access_granted` and `access_withdrawn` in the projects it starts or stops reaching).
+         *     Added within v1 (capability `superadmin`): `superadmin: true` with `confirm` raises it (only the owner on an
+         *     engine screen of this computer); `superadmin` false or left out on a superadministrator lowers it. A
+         *     superadministrator changing a superadministrator is `409 conflict`, rule `is_superadmin`.
+         */
+        put: operations["changeAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accesses/{access}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an access this VillApps granted
+         * @description Marks the access withdrawn, then removes its group and person from each project and cuts their sessions; the
+         *     next call of the person or of their AI is `403`. The id is never reused: the audit log keeps pointing at it.
+         *     Withdrawing one already withdrawn answers it as it is. Audited (`access_withdrawn`). Added within v1 (capability
+         *     `superadmin`): a superadministrator withdrawing a superadministrator is `409 conflict`, rule `is_superadmin`.
+         */
+        post: operations["withdrawAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a contact for access to their VillApps
+         * @description Needs a linked account (`409 conflict`, rule `account_required`) and an accepted contact (`409 conflict`, rule
+         *     `contact_not_accepted`). Sent by the messages between engines to every VillApps of that contact, with a text of
+         *     up to 500 characters. The receiving engine keeps at most 3 pending and 10 a day per sender; beyond that the
+         *     answer is `409 conflict`, rule `access_requests_limit`. Kept in `sent` of listAccesses.
+         */
+        post: operations["requestAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/access-requests/{request}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline a request for access this VillApps received
+         * @description The request becomes `declined` and the sender's engine is told by a message. One already granted or declined is
+         *     `409 conflict`, rule `access_state`. A superadministrator may decline one too (capability `superadmin`), except the
+         *     request of an account that is a live superadministrator: `409 conflict`, rule `is_superadmin`.
+         */
+        post: operations["declineAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/received-accesses/{received}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an access another VillApps granted without being asked
+         * @description The yes of whoever receives it: an access granted without a request waits as `offered` and nothing connects to
+         *     that VillApps until this is called; then it is `accepted` and this engine enters its projects. On an access
+         *     already `accepted` it is idempotent: it connects again the projects whose connection the person removed by hand
+         *     (`connection.state: removed`) and retries at once those that failed. A withdrawn one is `409 conflict`, rule
+         *     `access_state`.
+         */
+        post: operations["acceptAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/network/access-enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An account with an access enters one project of this VillApps (network door, no session)
+         * @description Served only by the network door (also through the internet door), per project. The receiving engine sends a
+         *     person proof for this host and the device it runs on. The host checks, in this order: the address and TLS, the
+         *     attempt limit (`403 permission_denied`, rule `too_many_attempts`), sharing on for that app (rule `sharing_off`,
+         *     and `internet_sharing_off` through the internet door), the proof (`401 unauthenticated`, rules `proof_invalid`,
+         *     `proof_expired`, `proof_wrong_host`) and that a current access of the proof's account reaches that app (`403
+         *     permission_denied`, rule `access_not_granted`; also while it is offered, being withdrawn or withdrawn). Then it
+         *     returns a device credential (kept by the host only as a fingerprint) and a first network session in the
+         *     access's group, as enrollDevice does; after that the account enters again with createNetworkSession. Audited
+         *     (`device_enrolled`).
+         */
+        post: operations["enrollAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7823,8 +9263,9 @@ export interface components {
              *     rules folder_taken, origin_moved, nothing_to_approve, grants_on_approved, no_dev_origin, app_unavailable,
              *     dev_page_unreachable (added within v1);
              *     not_implemented (501: the operation arrives in a later engine version); people, accounts and network
-             *     door rules (added within v1): account_required, account_already_linked, account_differs,
-             *     machine_removed, terms_not_accepted, service_unreachable, service_rejected, invalid_credentials, not_verified,
+             *     door rules (added within v1): account_required, account_already_linked, claim_existing_data, link_code_owned, account_switching, space_key_other_account,
+             *     machine_removed, terms_not_accepted, terms_pending, host_terms_pending,
+             *     terms_version_mismatch, service_unreachable, service_rejected, invalid_credentials, not_verified,
              *     too_many_attempts, recovery_wait, owner_only, admins_only, is_owner, is_business_owner, business_blocked,
              *     business_closed, not_business_owner, business_system_unknown, business_system_here, group_name_invalid, group_reserved, group_exists,
              *     group_in_use, grant_group_mismatch, person_name_invalid, person_exists, person_inactive,
@@ -7862,7 +9303,7 @@ export interface components {
              *     not_found 404: business_system_unknown (business.yaml: not a system of the business, or none is activated), unknown_connection (the guest's engine has no such remote app), group_not_found (a `group`
              *     in the request is not a group name of this app), service_rejected when the account server does not know
              *     the contact code or the host;
-             *     conflict 409: business_system_here (business.yaml: the system runs on this computer), group_connections_busy, account_required, account_already_linked, account_differs, machine_removed (the account
+             *     conflict 409: business_system_here (business.yaml: the system runs on this computer), group_connections_busy, account_required, account_already_linked, claim_existing_data, link_code_owned, account_switching, space_key_other_account, machine_removed (the account
              *     server says this computer was removed from the account from another of its computers; the engine signed
              *     out), not_verified, is_owner, is_business_owner (license.yaml, The business owner),
              *     group_exists, group_in_use, person_exists, person_inactive (issuing an invitation), contact_not_accepted,
@@ -7927,7 +9368,17 @@ export interface components {
              *     (load_*) and sources.yaml (source_*); file rules load_target_not_capture, load_field_unknown,
              *     load_field_not_loadable, load_column_repeated, load_key_not_mapped, load_format_invalid,
              *     load_date_pattern_invalid, source_secret_in_file (its message never repeats the value) and
-             *     source_auth_needs_remote. Entries from the internet (added within v1,
+             *     source_auth_needs_remote. Automatic approvals, the AI's changes and the AI's tasks (added within v1): the
+             *     rules listed at the head of delegations.yaml, feed.yaml (cursor_invalid) and ai-tasks.yaml, and
+             *     remember_on_computer and remember_unavailable (approvals.yaml). The people's own AI (added within v1,
+             *     people.yaml, capability people-ai): audience_denied 403: person_ai_client_required (forwarding without the
+             *     credential of a registered AI client); permission_denied 403: person_ai_off (the owner turned it off in
+             *     the app or for that person), person_ai_not_consented (the person did not let their AI use that app),
+             *     person_ai_rate (past 120 calls a minute, 10 000 a day or 20 exports a day per person and AI client, with
+             *     Retry-After), and person_inactive and sharing_off as for the person. Accesses between VillApps (added
+             *     within v1, accesses.yaml, capability accesses): the rules listed at the head of accesses.yaml
+             *     (access_not_granted, access_requests_limit, access_person_exists, access_group_fixed, access_state,
+             *     access_unknown, access_request_unknown, access_breadth_invalid). Entries from the internet (added within v1,
              *     entries.yaml): conflict 409: entries_need_server and entry_links_full; permission_denied
              *     403: entry_row_rule; validation_failed 422: entry_record_required, entry_record_not_allowed and
              *     entry_uses_not_allowed; not_found 404: entry_unknown and entry_link_unknown;
@@ -8063,7 +9514,9 @@ export interface components {
              *     or the message of a batch does not hold) and blueprint_correction (a correction of the owner does not hold);
              *     not found 404: blueprint_unknown (a process or a part that is not there); bad request 400:
              *     blueprint_cursor (a cursor or a `since` that cannot be read); conflict 409: blueprint_stale (the owner
-             *     corrected over a version that is no longer the latest). New
+             *     corrected over a version that is no longer the latest). Entry (added within v1, people.yaml): conflict 409:
+             *     sign_in_required (the engine asks to sign in with the account first; only the operations of the entry
+             *     answer). New
              *     rules may be added within v1.
              */
             rule: string;
@@ -8105,7 +9558,7 @@ export interface components {
             engine: {
                 version: string;
             };
-            /** @description Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). Added within v1 - messages-panel (the `messages` panel of openPanel - the messages screen of this machine shown inside the window of an app; the capability `messages` alone does not tell it). It is announced only to a page shown in a window of this engine, and a guest's mirror answers with the guest's own engine's value, whatever the host announced. */
+            /** @description Open list. v1.0 values are records, batch, queries, read, changes, audit, panels, full-record, grants, pending, mcp-stdio and, in test mode only, test-sessions and background-windows. Added within v1, each announced once the engine serves the operations that name it in x-villapps-capability (people.yaml) - me, account, groups, row-rules, people, sharing, network-door, remotes, ai-clients, page, audit-people (audit entries with person, client and door, refusals, administration, filters person, client and action) and, in test mode only, test-account and test-people (test sessions acting as a person). Added within v1 with server mode (server.yaml) - server-mode (mode, unavailable and halted here, windows refused in server mode), link-code, admin, systems, ai-door (the local AI door, server mode only), update (the engine's own updates) and, in test mode only, test-admin. Added within v1 with the new .villa (villa.yaml) - villa, and with backups (villa.yaml and server.yaml) - backups. Added within v1 with AI steps (ai-steps.yaml) - ai-steps (the ai-step atom class, running steps, the owner's choice of AI and limits) and, in test mode only, test-ai-steps (a fake AI with fixed answers). Added within v1 with actions with code (functions.yaml) - functions (the function atom class and the owner's approval of each one), and with notices (notices.yaml) - notices (notices of capture screens, the per-person stream, manual notices and the AI's list). Added within v1 - internet (sharing an app on the internet and its proposals), phones (the owner's phones and their entry routes), messages (messages between engines and the mailbox) and creations (Idempotency-Key, captured_at, expect and expect_created_at on the record writes, and getCreation). Added within v1 (app-state.yaml) - screen-pieces (the pieces of a capture screen, the list parameters near, detail and today with the operator validity, the owner's layout, the home page and the brand) and languages-6 (the languages below). Added within v1 - production (freezing an app and going back to works, app-state.yaml), undo (calls in the audit log and undoing those of the AI, undo.yaml) and ai-with-person (proposals, showing and seeing, undo.yaml). Added within v1 - field-types-2 (the thirteen base field types added within v1, expires on a date and the app's currency; those of files are served with files), files (files.yaml - uploads, reading and the image for the AI) and devices (devices.yaml; not announced by an engine in server mode). Added within v1 (license.yaml) - license (licensed instances of a system), own-layer (the client's own layer) and, only on an engine compiled for license tests and in test mode, test-license. Added within v1 (keeping.yaml) - keeping (the screen key keeping, kept records and their purge, prints and read entries), audit-chain (the chained audit log and its check) and sealed-store (GET /v1 store and the way out of a locked one). Added within v1 - notice-phones (notices on a phone, notices.yaml) and full-record-filter (filter in listFullRecords), and full-record-near (near, detail, today and order in listFullRecords; with it, a phone is served files, the export of a list, printing records, the home page and the layout) and live-capture (live.yaml - live capture requests and the header VillApps-Live-Request on the record writes). Added within v1 with entries from the internet (entries.yaml) - entries (the entry atom class, its links and secrets). Internal operations are never announced here. Added within v1 - exports (exporting lists and queries), loads (loads of Excel and CSV files) and sources (external databases). Added within v1 (map.yaml) - map (the background of the map of a location field). Added within v1 (trash.yaml) - trash (what the owner confirmed removing and restoring it). Added within v1 (business.yaml; announced with the routes, and the engine declares it when it asks for a license) - business-control (the business owner's blocks and closing, and what an engine obeys of them). Added within v1 (people.yaml and business.yaml) - business-entry (the business owner enters a system without an invitation - enrollBusinessOwner on the network door, and openBusinessSystem on the owner's engine). Added within v1 - full-record-ids (ids in listFullRecords) and location-filter (empty and not_empty on a location field in a filter requested through the API). Added within v1 - page-phone (getPagePhone; with it, a phone may send VillApps-Via companion_page). Added within v1 (tracking.yaml) - tracking (routes of people as records of a capture screen). Added within v1 (switches.yaml) - switches (the owner's device switches per screen; a phone is served getSwitches). Added within v1 - approvals (approvals.yaml), engine-screens (screens.yaml) and engine-state (state.yaml). Added within v1 (ai-window.yaml; never announced in server mode) - ai-window (the AI's own window) and app-tests (testing the whole app, its runs, the phone size and opening the window as another person). Added within v1 (people.yaml) - group-access (getGroupAccess and setGroupAccess, from where and when a group enters). Added within v1 (blueprint.yaml) - blueprint (the project's blueprint; what the AI reads and notes, and what the owner sees and corrects). Added within v1 (app-details.yaml) - app-details (the details of one of the owner's apps, changing its folder and its id, removing it, and folder_missing in listApps). Added within v1 (delegations.yaml, feed.yaml and ai-tasks.yaml) - delegations (automatic approvals, approving with remember, idempotency_key on prepareAct, and connecting an AI client with a nonce), feed (listChanges, what changed since a cursor) and ai-tasks (the AI's tasks, their runs and the header VillApps-Task-Ticket). Added within v1 (people.yaml) - people-ai (the people's own AI - setPeopleAi, setRemoteAppAi, forwardRemoteAppGet and the rest, VillApps-Via person_ai, people_ai in getSharing, ai in a person, remote_apps in an AI client). Added within v1 (accesses.yaml) - accesses (accesses between VillApps - asking, granting with a breadth, changing, withdrawing, accepting and enrollAccess on the network door, and kind in a group). Added within v1 (accesses.yaml and server.yaml) - superadmin (the superadministrator of a whole VillApps - superadmin and confirm in grantAccess and changeAccess, superadmin in Access and ReceivedAccess, kind and access in Server, and the admin session of a superadministrator) and server-projects (bringServerProject, publishServerProject and expected in confirmVilla). Added within v1 - messages-panel (the `messages` panel of openPanel - the messages screen of this machine shown inside the window of an app; the capability `messages` alone does not tell it). It is announced only to a page shown in a window of this engine, and a guest's mirror answers with the guest's own engine's value, whatever the host announced. */
             capabilities: string[];
             field_types: components["schemas"]["baseFieldType"][];
             limits: {
@@ -8134,13 +9587,19 @@ export interface components {
             halted?: components["schemas"]["Halted"];
             /** @description Added within v1 (capability sealed-store). How the engine keeps what is its own. Absent from an engine that does not seal. */
             store?: components["schemas"]["StoreState"];
+            /** @description Added within v1. Which account's space is open now, as a random id that says nothing about the account. A client that remembers anything between requests forgets it when this changes. Absent from earlier engines. */
+            space?: string;
+            /** @description Added within v1 (capability account, people.yaml). Whether the engine lets anyone through without signing in with the account. Absent while the entry rule is not in force in the open space, and from earlier engines. */
+            entry?: components["schemas"]["SignInState"];
         };
         /**
          * @description What a window sets as `window.__VILLAPPS_SESSION__` before the page's scripts run (the app page through
          *     `attachAppWindow`; an engine screen from the engine that launched it). The page sends `token` as
          *     `Authorization: Bearer <token>` to `door`. `app` is absent on an engine screen that belongs to no app (home,
          *     account, other people's apps, AI clients). `theme` (added within v1) is the look the person chose for this
-         *     machine's windows, absent when they follow the system: the page applies it before painting.
+         *     machine's windows, absent when they follow the system: the page applies it before painting. `menu` (added
+         *     within v1) is `icons` when the person chose the icon-only menu of the engine screens, absent when the menu is
+         *     open: it never changes the native frame of the window.
          */
         WindowSession: {
             /** @description Base URL of the window door, e.g. `http://127.0.0.1:41234`. */
@@ -8152,6 +9611,7 @@ export interface components {
             /** @description Added within v1. Present and `true` on an engine screen shown inside the window of `app` (see `backToApp`); that screen shows «back to ‹app›» and the block of that app, not the general entries (the `messages` screen belongs to the machine and shows «back to ‹app›» alone; the screen of an app of one of this engine's servers, see `openPanel`, shows «back to ‹app›» alone). */
             inside_app?: boolean;
             theme?: components["schemas"]["WindowTheme"];
+            menu?: components["schemas"]["WindowMenu"];
         };
         /** @description Added within v1. Data of the `screen` event of `attachAppWindow`. */
         AppWindowScreen: {
@@ -8170,13 +9630,29 @@ export interface components {
          */
         WindowTheme: "light" | "dark";
         /**
+         * @description Added within v1. The menu the person chose for the engine screens of this machine, as a
+         *     `WindowSession` carries it: only `icons`; absent when the menu is open.
+         * @enum {string}
+         */
+        WindowMenu: "icons";
+        /**
+         * @description Added within v1. The menu of the engine screens, open (with names) or icons only; `open` on a new engine.
+         * @enum {string}
+         */
+        MenuChoice: "open" | "icons";
+        /**
          * @description Added within v1. Light, dark or as the system; `system` on a new engine.
          * @enum {string}
          */
         ThemeChoice: "light" | "dark" | "system";
-        /** @description Added within v1. The look of this machine's VillApps windows. */
+        /**
+         * @description Added within v1. The look of this machine's VillApps windows. `menu` (added within v1) is the menu of
+         *     the engine screens: `getAppearance` always carries it; in `setAppearance` an absent `menu` leaves it as it was
+         *     (so a change of theme alone does not touch it).
+         */
         Appearance: {
             theme: components["schemas"]["ThemeChoice"];
+            menu?: components["schemas"]["MenuChoice"];
         };
         /** @description Loopback origin of the template's development server, scheme, host and port, without path. */
         DevOrigin: string;
@@ -8464,10 +9940,10 @@ export interface components {
                 /** @description Name the AI declared (MCP client name or VillApps-Client header), or the registered name of its client. */
                 name?: string;
                 /**
-                 * @description Door the write came through. Added within v1 - ai_window, the AI's own window (ai-window.yaml), where the AI operates a page or an engine screen with its own reach; `name` is the AI client and, opened as another person, `person` is that person. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
+                 * @description Door the write came through. Added within v1 - person_ai, a person's own AI from that person's own computer (people.yaml, capability people-ai), with the person in `person` and the AI client in `client`; it acts with the person's group cut by the ai group's. Added within v1 - ai_window, the AI's own window (ai-window.yaml), where the AI operates a page or an engine screen with its own reach; `name` is the AI client and, opened as another person, `person` is that person. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 - entry, something sent through an entry from the internet (entries.yaml); never a way in for a call. Added within v1 - companion, a phone (the owner's, audited as owner, or a guest's). The person writes through the app page (with the ai group's grants) or an engine screen (with the owner's rights); both are audited as owner. A guest writes through their app page (their group's grants cut by the ai group's) or their engine screens (their group's grants).
                  * @enum {unknown}
                  */
-                via: "control_channel" | "app_page" | "engine_screen" | "companion" | "companion_page" | "entry" | "ai_window";
+                via: "control_channel" | "app_page" | "engine_screen" | "companion" | "companion_page" | "entry" | "ai_window" | "person_ai";
                 /**
                  * @description local (control channel and window door of this machine) or network (a guest). Added within v1; entries written before have no door and were local.
                  * @enum {unknown}
@@ -8475,8 +9951,10 @@ export interface components {
                 door?: "local" | "network";
                 /** @description The guest who acted, or for the owner's entries the linked account (`name` as in `getMe`, never the e-mail), put in when read, also on entries written before the account was linked; absent for the AI and for the owner without an account. Added within v1. */
                 person?: components["schemas"]["PersonRef"];
-                /** @description The AI client that acted (control channel only). Added within v1. */
+                /** @description The AI client that acted (control channel only; added within v1, also a person's own AI, via person_ai). Added within v1. */
                 client?: components["schemas"]["ClientRef"];
+                /** @description The AI task (its id) whose run made this entry, with the AI's grants within the task's scope (ai-tasks.yaml). Added within v1; absent otherwise. */
+                task?: components["schemas"]["AiTaskId"];
                 /** @description The action with code (its id) whose run made this entry, with the permissions of the person or AI the entry names (functions.yaml). Added within v1; absent otherwise. */
                 function?: components["schemas"]["atomId"];
                 /** @description The AI client whose proposal the person saved (undo.yaml), or that prepared the act the owner approved (approvals.yaml). Added within v1; absent otherwise. */
@@ -8545,6 +10023,13 @@ export interface components {
              *     none). Only the owner and admins read it, on engine screens.
              *     Added within v1 (people.yaml): `group_access_changed`, the access rule of a group changed;
              *     `screen` and `record` null, the group in `group`.
+             *     Added within v1 (people.yaml, capability `people-ai`): `people_ai_changed`, the owner changed the people's AI
+             *     switch or its exceptions in this app (`setPeopleAi`); `screen` and `record` null, `after` with `@active` (the
+             *     switch) and `@except`, the account ids of the exceptions joined by commas (no names); an administration entry.
+             *     Added within v1 (accesses.yaml, capability `accesses`): `access_granted`, `access_changed` and
+             *     `access_withdrawn`, an access of this VillApps started reaching this app, changed its breadth here or stopped
+             *     reaching it; `screen` and `record` null, `after` with `@access` (the access id) and `@account` (the account
+             *     that received it); an administration entry.
              *     Added within v1 (approvals.yaml): `act_prepared`, `act_rejected`, `act_expired`,
              *     `act_withdrawn` and `act_failed`, the life of an act the AI prepared for this app (`after` holds `@act`,
              *     `@operation` and, when it failed, `@rule`; `screen` and `record` null). The applied act writes its own entry,
@@ -8618,7 +10103,7 @@ export interface components {
              *     `tracking_retention_set` (the owner's yes, with `@days`); `record` and `before` null, never a location.
              * @enum {unknown}
              */
-            action: "create" | "update" | "delete" | "import" | "change_pending" | "change_confirmed" | "change_rejected" | "change_withdrawn" | "trash_purged" | "trash_restored" | "denied" | "people_added" | "people_updated" | "people_regrouped" | "people_removed" | "group_created" | "group_updated" | "group_deleted" | "grants_changed" | "group_access_changed" | "invitation_issued" | "invitation_proposed" | "invitation_rejected" | "device_enrolled" | "device_closed" | "session_closed" | "page_published" | "sharing_on" | "sharing_off" | "account_linked" | "account_unlinked" | "ai_client_registered" | "ai_client_removed" | "network_renewed" | "instance_created" | "system_updated" | "system_update_failed" | "villa_opened" | "backup_restored" | "ai_step" | "layout_set" | "layout_reset" | "brand_set" | "brand_reset" | "internet_proposed" | "internet_proposal_rejected" | "internet_on" | "internet_off" | "license_activated" | "license_changed" | "license_seats" | "own_layer_set" | "own_layer_removed" | "load" | "production_closed" | "works_requested" | "works_request_rejected" | "works_opened" | "undo_requested" | "undo_request_rejected" | "entry_link_created" | "entry_link_revoked" | "entry_rejected" | "retire" | "read" | "print" | "purge" | "audit_sealed" | "audit_restored" | "audit_tampered" | "audit_anchor_reset" | "log_changed" | "map_set" | "ai_criterion_set" | "live_requested" | "live_done" | "live_declined" | "live_expired" | "tracking_started" | "tracking_swept" | "tracking_retention_set" | "switches_set" | "act_prepared" | "act_rejected" | "act_expired" | "act_withdrawn" | "act_failed";
+            action: "create" | "update" | "delete" | "import" | "change_pending" | "change_confirmed" | "change_rejected" | "change_withdrawn" | "trash_purged" | "trash_restored" | "denied" | "people_added" | "people_updated" | "people_regrouped" | "people_removed" | "group_created" | "group_updated" | "group_deleted" | "grants_changed" | "group_access_changed" | "people_ai_changed" | "access_granted" | "access_changed" | "access_withdrawn" | "invitation_issued" | "invitation_proposed" | "invitation_rejected" | "device_enrolled" | "device_closed" | "session_closed" | "page_published" | "sharing_on" | "sharing_off" | "account_linked" | "account_unlinked" | "ai_client_registered" | "ai_client_removed" | "network_renewed" | "instance_created" | "system_updated" | "system_update_failed" | "villa_opened" | "backup_restored" | "ai_step" | "layout_set" | "layout_reset" | "brand_set" | "brand_reset" | "internet_proposed" | "internet_proposal_rejected" | "internet_on" | "internet_off" | "license_activated" | "license_changed" | "license_seats" | "own_layer_set" | "own_layer_removed" | "load" | "production_closed" | "works_requested" | "works_request_rejected" | "works_opened" | "undo_requested" | "undo_request_rejected" | "entry_link_created" | "entry_link_revoked" | "entry_rejected" | "retire" | "read" | "print" | "purge" | "audit_sealed" | "audit_restored" | "audit_tampered" | "audit_anchor_reset" | "log_changed" | "map_set" | "ai_criterion_set" | "live_requested" | "live_done" | "live_declined" | "live_expired" | "tracking_started" | "tracking_swept" | "tracking_retention_set" | "switches_set" | "act_prepared" | "act_rejected" | "act_expired" | "act_withdrawn" | "act_failed";
             /** @description The record written; null for an import. */
             record: components["schemas"]["RecordId"] | null;
             /** @description For ai and person, without denied fields. */
@@ -8750,6 +10235,43 @@ export interface components {
              * @enum {unknown}
              */
             reason: "no_keeper" | "engine_not_signed" | "keeper_unavailable" | "service_reinstall_needed" | "key_missing" | "key_mismatch" | null;
+        };
+        /**
+         * @description Added within v1 (capability account). Whether the engine lets anyone through without signing in with the account. Absent from
+         *     `GET /v1` while the entry rule is not in force in the open space. Never carries data of the apps or the
+         *     account's e-mail.
+         */
+        SignInState: {
+            /**
+             * @description open; sign_in_required (no account, or the entry record is missing); password_required (the account is still
+             *     linked and its password must be typed again); connection_required (the account server must be reached).
+             *     When several apply, the first of sign_in_required, password_required, connection_required wins: typing the
+             *     password also reaches the account server.
+             * @enum {unknown}
+             */
+            state: "open" | "sign_in_required" | "password_required" | "connection_required";
+            /**
+             * @description null only with open. signed_out, record_missing, password_expired or contact_expired.
+             * @enum {unknown}
+             */
+            reason: "signed_out" | "record_missing" | "password_expired" | "contact_expired" | null;
+            /**
+             * Format: date-time
+             * @description With open, when it stops being open if nothing is done (RFC 3339). Absent if it does not expire.
+             */
+            expires?: string;
+            /**
+             * @description With expires, what it turns into then.
+             * @enum {unknown}
+             */
+            then?: "password_required" | "connection_required";
+            /**
+             * Format: date-time
+             * @description With expires, from when the engine warns (3 days before expires; RFC 3339). warn is true from then.
+             */
+            warn_from?: string;
+            /** @description With open, true from 3 days before expires. */
+            warn?: boolean;
         };
         /** @description Full atom reference "<class>:<id>". Examples: app:project_plan, screen:app.tareas, field:app.tareas.descripcion, action:app.tareas.delete, query:app.project_phases, ai-step:app.clasificar_queja, function:app.cobrar, load:app.ventas_del_mes, source:app.erp, entry:app.preconsulta, action:app.tareas.export (added within v1). */
         atomRef: string;
@@ -9815,7 +11337,7 @@ export interface components {
             files?: string[];
             /** @description Other atoms of the engine it calls (for example ai-step:app.<step>), never another function. */
             calls?: (components["schemas"]["atomRef"] & unknown)[];
-            /** @description Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine and the people it names, on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest. */
+            /** @description Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine, the people it names and the business owner of the system (to: ["business_owner"]), on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest. */
             notify?: boolean;
         };
         /**
@@ -9907,7 +11429,7 @@ export interface components {
                     files?: string[];
                     /** @description Other atoms of the engine it calls (for example ai-step:app.<step>), never another function. */
                     calls?: (components["schemas"]["atomRef"] & unknown)[];
-                    /** @description Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine and the people it names, on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest. */
+                    /** @description Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine, the people it names and the business owner of the system (to: ["business_owner"]), on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest. */
                     notify?: boolean;
                 };
                 hostPort: string;
@@ -10380,26 +11902,33 @@ export interface components {
             account: components["schemas"]["accountId"];
             name: string;
         };
+        /** @description Opaque. Never build one; take it from a list or an answer. */
+        AiTaskId: string;
         /** @description The AI client that acted. */
         ClientRef: {
             name: string;
             /** @description true when the client sent the credential of a registered AI client (the name is the registered one); false when the name is only declared. */
             registered: boolean;
+            /** @description Added within v1 (ai-tasks.yaml, capability `ai-tasks`). The AI task whose run acted or prepared it («preparado por una tarea»); absent otherwise. */
+            task?: components["schemas"]["AiTaskId"];
         };
         /** @description Opaque. Never build one; take it from a list or an answer. */
         ApprovalId: string;
         /**
          * @description On an audit entry (AuditEntry.actor.approval) and in the header VillApps-Approval (server.yaml): the entry is an
          *     act the AI prepared and someone with the owner's authority approved. `by`: `engine_screen` (an engine screen of the
-         *     owner's machine), `companion` (the owner's phone) or `delegation` (a delegation the owner left; nothing approves by
-         *     one yet).
+         *     owner's machine), `companion` (the owner's phone) or `delegation` (an automatic approval the owner left,
+         *     delegations.yaml). Added within v1: `task`, an AI task the owner approved applied it within its `applies`
+         *     (ai-tasks.yaml); `switch`, the "can write" switch of Messages let a message of the owner's AI out (people.yaml).
          */
         AuditApproval: {
             act: components["schemas"]["ApprovalId"];
             /** @enum {string} */
-            by: "engine_screen" | "companion" | "delegation";
+            by: "engine_screen" | "companion" | "delegation" | "task" | "switch";
             /** @description With `delegation`, which one. */
             delegation?: string;
+            /** @description Added within v1. With `task`, which one. */
+            task?: components["schemas"]["AiTaskId"];
             /** Format: date-time */
             prepared_at?: string;
         };
@@ -10487,6 +12016,22 @@ export interface components {
                  */
                 at: string;
             };
+            /**
+             * @description Acceptance of the legal texts by the linked account; null without an account. Absent from engines older than
+             *     the operation `acceptAccountTerms`.
+             */
+            terms?: null | {
+                /** @description The last version the account accepted, as the account server last said; null when none or not known yet. */
+                accepted: string | null;
+                /** @description The version this engine shows and asks for. */
+                required: string;
+                /** @description true while the account has not accepted `required` or a later one (the notice; what waits for the texts only waits without 1.4). Always false with the test account, and while the account server has never said. */
+                pending: boolean;
+            };
+            /** @description Added within v1. Only in the answer of a sign-in that opens the account's own space - `POST /v1/account/login`, `POST /v1/account/verify` or `PUT /v1/test/account` - and always true there; the state is the one the engine will have once it starts again in that space. */
+            switching?: boolean;
+            /** @description Added within v1. Only in `GET /v1/account` and `DELETE /v1/account`, and always true there - present while no account is linked and the open space belongs to no account yet, so what is on this computer will stay in the first account that signs in. Absent when an account is linked or the open space already belongs to one (for example after signing out). */
+            unclaimed?: boolean;
         };
         /** Format: email */
         Email: string;
@@ -10507,6 +12052,8 @@ export interface components {
             initiated_by_me: boolean;
             /** Format: date-time */
             since?: string;
+            /** @description Added within v1. Whether a computer of the contact is connected now. Only where the messages routes give the contact. */
+            online?: boolean;
         };
         ContactList: {
             /** @description Accepted contacts and invitations sent. */
@@ -10516,6 +12063,75 @@ export interface components {
         };
         /** @description Contact code of an account (VILLA-XXXX-XXXX). The engine trims it, upper-cases it and folds look-alike characters before asking the account server, so a code typed by hand also works. */
         contactCode: string;
+        SignOutApp: {
+            id: string;
+            title: string;
+        };
+        /** @description Added within v1 (capability account). What signing out cuts (`previewSignOut`). Every list has its count. */
+        SignOutPreview: {
+            /** @description The people connected now to this engine's apps, one item per live session. */
+            people: {
+                count: number;
+                items: {
+                    name: string;
+                    app: components["schemas"]["SignOutApp"];
+                    /** @description The local network address, or `internet` through the tunnel. */
+                    from: string;
+                    /** @enum {unknown} */
+                    transport: "lan" | "tunnel";
+                }[];
+            };
+            phones: {
+                count: number;
+                items: {
+                    name: string;
+                    system: string;
+                    /** @description It has a live session now. */
+                    connected: boolean;
+                }[];
+            };
+            admin_devices: {
+                count: number;
+                items: {
+                    name: string;
+                    /** @enum {unknown} */
+                    system: "macos" | "windows" | "linux";
+                }[];
+            };
+            shared_apps: {
+                count: number;
+                items: {
+                    app: components["schemas"]["SignOutApp"];
+                    ways: ("lan" | "internet")[];
+                }[];
+            };
+            /** @description The AI tasks running now or that run by themselves (not paused); `running` counts the first. */
+            ai_tasks: {
+                count: number;
+                running: number;
+                items: {
+                    id: string;
+                    title: string;
+                    app: components["schemas"]["SignOutApp"];
+                    running: boolean;
+                }[];
+            };
+            /** @description The sessions with other systems connected now. */
+            connections: {
+                count: number;
+                items: {
+                    /**
+                     * @description remote (another person's app) or server ("My servers").
+                     * @enum {unknown}
+                     */
+                    kind: "remote" | "server";
+                    /** @description The other computer's name. */
+                    name: string;
+                    /** @description With remote, the app's title; null with server. */
+                    app: string | null;
+                }[];
+            };
+        };
         AccountMachine: {
             id: number;
             /** @description The computer's name in the account. */
@@ -10686,6 +12302,156 @@ export interface components {
             /** @description Whether it has a live session now. */
             connected?: boolean;
         };
+        /** @description Added within v1. The file a message carries, without its bytes nor its key. */
+        MessageFile: {
+            /** @description The name, cleaned when it arrived (no path, control nor direction characters). Text only. */
+            name: string;
+            size: number;
+            /** @description The type read from its content; null while it is not known. */
+            mime: string | null;
+            /** @enum {unknown} */
+            state: "queued" | "sending" | "sent" | "received" | "cancelled" | "failed";
+            /** @description Why it waits, when it waits (the contact has to update VillApps, or is not known yet). */
+            reason: string | null;
+            /** @description What the other side already has (own) or what already came (received). */
+            progress: number;
+            preview: null | {
+                /** @enum {unknown} */
+                state: "ready" | "failed";
+                width: number | null;
+                height: number | null;
+            };
+        };
+        /** @description Added within v1. The message another one answers. */
+        MessageQuote: {
+            /** Format: uuid */
+            id: string;
+            author: components["schemas"]["accountId"];
+            /** @description Text only. When the original is here, its text, not the one the other side sent. */
+            excerpt: string;
+            /** @description The original is not in this conversation. */
+            missing: boolean;
+        };
+        /**
+         * @description Added within v1. The state of a request, derived from its updates. `attended` and `rejected` are closed.
+         * @enum {unknown}
+         */
+        MessageRequestState: "pending" | "in_progress" | "waiting" | "attended" | "rejected";
+        /**
+         * @description Added within v1. The priority of a received request on this computer.
+         * @enum {unknown}
+         */
+        MessageRequestPriority: "low" | "normal" | "urgent";
+        /** @description Added within v1. How the owner classified a received request. It never leaves this computer. */
+        MessageRequestTriage: {
+            category: string | null;
+            priority: components["schemas"]["MessageRequestPriority"];
+            assignee: components["schemas"]["accountId"] | null;
+            /** @description Added within v1. Whether the owner's AI made the latest change to this classification; false once the owner changes it again. */
+            via_ai?: boolean;
+        };
+        /** @description Added within v1. How the newest own message of a request went out (the request itself or an update). */
+        MessageRequestDelivery: {
+            /** @enum {unknown} */
+            state: "sending" | "in_mailbox" | "delivered" | "received" | "not_delivered";
+            /** @description Why it is still sending or was not delivered, in the caller's language as in `Message.reason` (also while the contact's VillApps does not handle requests yet). */
+            reason: string | null;
+        };
+        /** @description Added within v1. One request in the inbox. */
+        MessageRequestRow: {
+            /**
+             * Format: uuid
+             * @description The id of the message that carries it.
+             */
+            id: string;
+            /** @description The same on both computers. */
+            folio: string;
+            contact: components["schemas"]["accountId"];
+            /** @description This account was asked; false, this account asked. */
+            received: boolean;
+            /** @description Text only. */
+            what: string;
+            /** Format: date-time */
+            sent_at: string;
+            state: components["schemas"]["MessageRequestState"];
+            open: boolean;
+            /**
+             * Format: date-time
+             * @description When the update that set the state was sent; null while it is pending from the start.
+             */
+            state_since: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** @description Received ones only; null while not classified and on sent ones. */
+            triage: null | components["schemas"]["MessageRequestTriage"];
+            update_count: number;
+            /** @description The newest own message of this request; null if there is none. */
+            delivery: null | components["schemas"]["MessageRequestDelivery"];
+            /** @description Received messages of this request (itself and its updates) not read yet. */
+            unread: number;
+            /** @description Something the owner's AI prepared on it waits for the owner in the approvals. */
+            proposal: boolean;
+            /** @description An AI wrote the request, the owner's or the contact's. */
+            via_ai: boolean;
+        };
+        /** @description Added within v1. One update of a request, as the one who received the request sent it. */
+        MessageRequestUpdate: {
+            /**
+             * Format: uuid
+             * @description The id of the message that carries it.
+             */
+            id: string;
+            /** @description Its order; numbered by the one who received the request. */
+            n: number;
+            state: components["schemas"]["MessageRequestState"];
+            /** @description Text only. */
+            text: string | null;
+            /** Format: date-time */
+            sent_at: string;
+            own: boolean;
+            via_ai: boolean;
+            /** @enum {unknown} */
+            delivery_state: "sending" | "in_mailbox" | "delivered" | "received" | "not_delivered";
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description Own ones only, when the contact saw it.
+             */
+            read_at: string | null;
+            /** @description It came after the first closing update and does not count. */
+            after_close: boolean;
+        };
+        /** @description Added within v1. A message that quotes a request or cites its folio. */
+        MessageRequestMention: {
+            /** Format: uuid */
+            id: string;
+            own: boolean;
+            /** @description Text only. */
+            excerpt: string;
+            /** Format: date-time */
+            sent_at: string;
+        };
+        /** @description Added within v1. One request with its updates, its answer and what mentions it. */
+        MessageRequest: components["schemas"]["MessageRequestRow"] & {
+            /** @description Text only. */
+            what_for: string;
+            /** @description Oldest first, by `n`. */
+            updates: components["schemas"]["MessageRequestUpdate"][];
+            /** @description While it is `waiting`, what is asked of the one who sent it (the text of that update). */
+            asks: string | null;
+            /** @description The update that closed it; null while it is open. */
+            answer: null | {
+                /** Format: uuid */
+                id: string;
+                text: string | null;
+                /** @enum {unknown} */
+                state: "attended" | "rejected";
+                /** Format: date-time */
+                sent_at: string;
+            };
+            /** @description Messages that quote it or cite its folio, oldest first; empty for an AI without `read`. */
+            mentions: components["schemas"]["MessageRequestMention"][];
+        };
         /** @description Added within v1. One message, as this engine keeps it (opened and verified; never the envelope nor an invitation's key). */
         Message: {
             /** Format: uuid */
@@ -10705,6 +12471,31 @@ export interface components {
             read: boolean;
             /** @description Added within v1. True for a message brought from VillApps 0.2 with `importLegacyMessages`; it was not received through this engine's network, carries no invitation and is never sent again. Absent means false. */
             legacy?: boolean;
+            /** @description Added within v1. An AI wrote it, the owner's (`own`) or the contact's. Absent means false. */
+            via_ai?: boolean;
+            /** @description Added within v1. The file it carries; its `text` is then the caption. */
+            file?: null | components["schemas"]["MessageFile"];
+            /** @description Added within v1. The message it answers. */
+            quote?: null | components["schemas"]["MessageQuote"];
+            /**
+             * Format: date-time
+             * @description Added within v1. Own messages only, when the contact saw it; null while not known.
+             */
+            read_at?: string | null;
+            /** @description Added within v1. The request this message is (its `id` is the message's); absent or null, it is not one. */
+            request?: null | components["schemas"]["MessageRequest"];
+            /** @description Added within v1. The update of a request this message is; absent or null, it is not one. `applied` false means it did not change the request (it came after the request closed, or was not valid for it). */
+            request_update?: null | {
+                /** Format: uuid */
+                request: string;
+                /** @description Null while the request has not arrived here. */
+                folio: string | null;
+                n: number;
+                state: components["schemas"]["MessageRequestState"];
+                /** @description Text only. */
+                text: string | null;
+                applied: boolean;
+            };
             /** @description The invitation the message brought, summed up (its text and key never leave the engine's secrets). */
             invitation: null | {
                 host_name: string;
@@ -10726,6 +12517,79 @@ export interface components {
             contact: components["schemas"]["Contact"];
             last: components["schemas"]["Message"] | null;
             unread: number;
+        };
+        /** @description Added within v1. A file on its way from a contact, before it is a message. */
+        IncomingFile: {
+            /** Format: uuid */
+            id: string;
+            /** @description Text only. */
+            name: string;
+            size: number;
+            /** Format: date-time */
+            sent_at: string;
+            percent: number;
+        };
+        /** @description Added within v1. Which conversation changed. Never text. A request, an update or a request's triage changing is a change of its conversation (the inbox of requests reads again on any change). */
+        MessageChange: {
+            /** @description Contact id; null means everything. */
+            contact: number | null;
+            /** @description Received messages not read yet, all conversations together. */
+            unread: number;
+        };
+        /** @description Added within v1. A file being uploaded to be sent; its id is the id its message will have. */
+        MessageFileUpload: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            size: number;
+            /** @description How many parts of 1 MiB it takes (an empty file, one of 0 bytes). */
+            parts: number;
+            missing: number[];
+            /**
+             * Format: date-time
+             * @description When it is dropped if it is not closed.
+             */
+            expires_at: string;
+        };
+        /** @description Added within v1. The figures of the inbox ("2 of 7 open"), so that the screen and the AI give the same. */
+        MessageRequestCounts: {
+            /** @description Open ones that passed the filters. */
+            open: number;
+            /** @description Open ones of the same direction without other filters. */
+            open_total: number;
+            closed: number;
+            /** @description Received open ones of the whole inbox, without filters (the tab's figure). */
+            received_open: number;
+            /** @description Of what passed the filters, the five states, also at 0. */
+            by_state: {
+                [key: string]: number;
+            };
+            /** @description Received open ones that passed the filters, by category (null, without one), most first. */
+            by_category: {
+                category: string | null;
+                count: number;
+            }[];
+            /** @description Received open ones that passed the filters, by assignee (null, nobody), most first. */
+            by_assignee: {
+                assignee: components["schemas"]["accountId"] | null;
+                count: number;
+            }[];
+            /** @description Open ones that passed the filters, by age in days of 24 hours. */
+            by_age: {
+                under_1_day: number;
+                days_1_to_7: number;
+                days_8_to_30: number;
+                over_30_days: number;
+            };
+        };
+        /** @description Added within v1. What the owner lets the AI do with the messages. */
+        MessagesAiAccess: {
+            /** @description The AI reads the conversations and searches them. */
+            read: boolean;
+            /** @description What the AI writes goes out without waiting for the owner. An invitation always waits. */
+            write: boolean;
+            /** @description Added within v1. What the AI does with a received request (state, follow-up, answer, reject, classify) goes out without waiting for the owner, unless its text looks like it carries a secret. With `read` or `attend` the AI sees the requests. Absent means false. */
+            attend?: boolean;
         };
         /** @description A saved connection to a remote app. Changed within v1 (accepted because no engine had been distributed) - addresses, port and fingerprint are null, the three together, for a host reached only through the internet door; transport is added. */
         Remote: {
@@ -10764,6 +12628,21 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             last_used_at: string | null;
+            /**
+             * @description Added within v1 (capability `people-ai`). On a person's own machine, the apps of other owners this client used
+             *     through the person's AI (`forwardRemoteAppGet`), with the last use; the person stops one with `setRemoteAppAi`.
+             */
+            remote_apps?: {
+                remote: number;
+                app: {
+                    id: components["schemas"]["appId"];
+                    title: string;
+                };
+                /** @description As the invitation named it. Text only. */
+                host_name: string;
+                /** Format: date-time */
+                last_used_at: string | null;
+            }[];
         };
         /** @description Name of a person in one app, as the owner or an admin wrote it (or the account's e-mail when nobody did): one line, 1 to 80 characters, without < or > (rule person_name_invalid). Shown as text only. */
         personName: string;
@@ -10772,15 +12651,39 @@ export interface components {
             /** @enum {unknown} */
             door: "local" | "network";
             /**
-             * @description Added within v1 - companion, a phone. Added within v1 - companion_page, the app's page opened on a phone.
+             * @description Added within v1 - companion, a phone. Added within v1 - companion_page, the app's page opened on a phone. Added within v1 (capability people-ai) - person_ai, a person's own AI, acting for `person` with `group` in `app`, through `client`.
              * @enum {unknown}
              */
-            via: "control_channel" | "app_page" | "engine_screen" | "companion" | "companion_page";
+            via: "control_channel" | "app_page" | "engine_screen" | "companion" | "companion_page" | "person_ai";
             group: components["schemas"]["group"];
             person: components["schemas"]["PersonRef"] | null;
             client: components["schemas"]["ClientRef"] | null;
             /** @description Whether the host engine is linked to an account. */
             account_linked: boolean;
+        };
+        /**
+         * @description Built-in actions of a screen. A custom screen (view: custom) only has "view" and, added within v1, "export". Added within v1 (capability exports): "export", taking data out of the app as a file (CSV, XLSX, PDF or paper), apart from viewing it, on capture and custom screens. It is never granted by granting the app or the screen: only a grant of the action itself gives it. owner and admins always have it, also on their app pages; what ai was granted or denied of it decides nothing, and the AI never exports.
+         * @enum {unknown}
+         */
+        actionName: "view" | "create" | "edit" | "delete" | "export";
+        /** @description The actions; always with view. */
+        actions: components["schemas"]["actionName"][];
+        /** @description A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query. */
+        piece: {
+            screen?: components["schemas"]["atomId"];
+            /** @description The title of `screen` (or, for a piece of queries only, the titles of its queries joined with ", "; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored. */
+            readonly title?: string;
+            /** @description Only these fields of the screen. */
+            fields?: components["schemas"]["fieldName"][];
+            queries?: components["schemas"]["atomId"][];
+            actions?: components["schemas"]["actions"];
+        } | unknown | unknown;
+        /** @description The breadth of an access in one project: the whole project or a list of pieces, and the actions there. */
+        breadth: {
+            scope: "project" | {
+                pieces: components["schemas"]["piece"][];
+            };
+            actions: components["schemas"]["actions"];
         };
         Group: {
             id: components["schemas"]["group"];
@@ -10791,6 +12694,13 @@ export interface components {
             people: number;
             /** Format: date-time */
             created_at?: string | null;
+            /**
+             * @description Added within v1 (accesses.yaml, capability `accesses`). `access`, the group of an access this VillApps granted (`acceso_<id>`, its one person is the account that received it, its permissions come from the breadth); it is not edited with the group operations, its grants, people or access rule (`409 conflict`, rule `access_group_fixed`), it changes in accesses.yaml. Absent on an engine that does not announce `accesses`; reserved groups are `group`.
+             * @enum {unknown}
+             */
+            kind?: "group" | "access";
+            /** @description Added within v1 (capability `accesses`). With `kind` access, its breadth in this app. */
+            breadth?: components["schemas"]["breadth"];
         };
         /** @description Free label of a group as the person wrote it: one line, 1 to 80 characters, without < or > (rule group_name_invalid). Engine screens show it as text only. */
         groupLabel: string;
@@ -10832,12 +12742,27 @@ export interface components {
             email: string;
             name: components["schemas"]["personName"];
             group: components["schemas"]["group"];
+            /**
+             * @description Added within v1 (accesses.yaml, capability `accesses`). `access` when the person is the one of an access this VillApps granted; it is not moved, nor its group changed, with the people operations (`409 conflict`, rule `access_group_fixed`). Absent on an engine that does not announce `accesses`.
+             * @enum {unknown}
+             */
+            group_kind?: "group" | "access";
             active: boolean;
             /** Format: date-time */
             added_at: string;
             added_by: components["schemas"]["Actor"];
             /** Format: date-time */
             last_seen_at: string | null;
+            /** @description Added within v1 (capability `people-ai`). The person's own AI in this app. */
+            ai?: {
+                /**
+                 * Format: date-time
+                 * @description The last call of the person's AI to this app.
+                 */
+                last_used_at: string | null;
+                /** @description The owner turned it off for this person (`setPeopleAi` `except`). */
+                excepted: boolean;
+            };
         };
         InvitationIssued: {
             person: components["schemas"]["Person"];
@@ -10874,6 +12799,12 @@ export interface components {
             /** Format: date-time */
             decided_at: string | null;
             decided_by: components["schemas"]["Actor"] | null;
+        };
+        /** @description Added within v1 (capability `people-ai`). Whether the people of the app may use their own AI on it, and for whom it is off. */
+        PeopleAiSettings: {
+            on: boolean;
+            /** @description The people for whom it is off while it is on (account ids of people of the app). */
+            except: components["schemas"]["accountId"][];
         };
         SharingState: {
             app: components["schemas"]["appId"];
@@ -10916,6 +12847,8 @@ export interface components {
                 /** @description The AI's pending proposal, if there is one. */
                 proposal: components["schemas"]["InternetProposal"] | null;
             };
+            /** @description Added within v1 (capability `people-ai`). The people's own AI in this app (`setPeopleAi`). Present when the engine announces people-ai. */
+            people_ai?: components["schemas"]["PeopleAiSettings"];
         };
         NetworkSessionInfo: {
             id: number;
@@ -11149,7 +13082,7 @@ export interface components {
             interval_s?: number;
             /** @description The linked account, once linked. */
             account: components["schemas"]["accountId"] | null;
-            /** @description Why it failed (service_rejected, service_unreachable, too_many_attempts), when failed. */
+            /** @description Why it failed (service_rejected, service_unreachable, too_many_attempts, link_code_owned), when failed. */
             rule: string | null;
         };
         /** @description The 8-letter code a computer being linked shows (letters BCDFGHJKLMNPQRSTVWXZ, no vowels or look-alikes), as typed; case, one dash or one space in the middle are ignored. */
@@ -11171,17 +13104,21 @@ export interface components {
              */
             expires_at: string;
         };
-        /** @description A server this (the owner's) engine administers. */
+        /**
+         * @description A server this (the owner's) engine administers. `addresses`, `port` and `fingerprint` (its pinned local network
+         *     door) always come with `kind: linked`; with `kind: superadmin` (added within v1) only when a local network door of
+         *     that VillApps is known: without one the row goes in by the tunnel to `installation_key`.
+         */
         Server: {
             id: number;
             /** @description The server's name in the account. Text only. */
             name: string;
             /** @description The server's installation public key (hex). */
             installation_key: string;
-            addresses: string[];
-            port: number;
+            addresses?: string[];
+            port?: number;
             /** @description SHA-256 of the server's network door certificate, pinned. */
-            fingerprint: string;
+            fingerprint?: string;
             /**
              * @description Added within v1. The transport of the last connection to the server that worked (lan, the network door; tunnel, the internet door); null if it never connected.
              * @enum {unknown}
@@ -11196,6 +13133,99 @@ export interface components {
             last_rule?: string | null;
             /** Format: date-time */
             added_at: string;
+            /**
+             * @description Added within v1 (capability `superadmin`). `linked`, a server of this account linked by code; `superadmin`,
+             *     the VillApps of another account that made this account its superadministrator (accesses.yaml). Absent means
+             *     `linked`.
+             * @enum {unknown}
+             */
+            kind?: "linked" | "superadmin";
+            /**
+             * Format: uuid
+             * @description Added within v1 (capability `superadmin`). With `kind: superadmin`, the received access (`ReceivedAccess.id`).
+             */
+            access?: string | null;
+        };
+        /**
+         * Reach of an access (grantAccess, changeAccess)
+         * @description Added within v1 (capability accesses, accesses.yaml). What an access that this VillApps grants to an account reaches: everything (every project of this VillApps, also those created later) with some actions, or a list of projects, each with its breadth. A breadth is the whole project or a list of pieces (a screen, some fields of a screen, and/or queries: what feeds a table, chart or indicator), times the actions view, create, edit, delete and export; view is always there. Actions go per screen: there is no read-only per field. What is not named is denied, also what is added later. The engine checks more than this schema (no repeated screen across pieces, fields and actions only with a screen); its refusal is 422 validation_failed, rule access_breadth_invalid, with `field` the JSON Pointer of the item.
+         */
+        "access.schema": {
+            $defs: {
+                /** @description The actions; always with view. */
+                actions: components["schemas"]["actionName"][];
+                /** @description The breadth of an access in one project: the whole project or a list of pieces, and the actions there. */
+                breadth: {
+                    scope: "project" | {
+                        pieces: components["schemas"]["piece"][];
+                    };
+                    actions: components["schemas"]["actions"];
+                };
+                /** @description A screen (whole, or only some of its fields) and/or queries. It has a screen or at least one query. */
+                piece: {
+                    screen?: components["schemas"]["atomId"];
+                    /** @description The title of `screen` (or, for a piece of queries only, the titles of its queries joined with ", "; an unknown one by its id), only to read the piece (`listAccesses`, the answers of the access operations and the notice a received access comes from). Only the engine writes it, and only for the screens and queries a piece names (never for the whole project nor for a screen that is not granted); it is plain text, up to 200 characters, and a reader without it says the id. It is never part of what is granted: in a request (`grantAccess`, `changeAccess`) it is accepted and ignored, never stored. */
+                    readonly title?: string;
+                    /** @description Only these fields of the screen. */
+                    fields?: components["schemas"]["fieldName"][];
+                    queries?: components["schemas"]["atomId"][];
+                    actions?: components["schemas"]["actions"];
+                } | unknown | unknown;
+            };
+        } & ({
+            everything: {
+                actions: components["schemas"]["actions"];
+            };
+        } | {
+            projects: {
+                app: components["schemas"]["appId"];
+                breadth: components["schemas"]["breadth"];
+            }[];
+        });
+        /**
+         * Format: uuid
+         * @description The id of an access, a request or a received access (a UUID). Never reused.
+         */
+        AccessId: string;
+        /**
+         * @description Added within v1 (capability `superadmin`). A superadministrator: `reach` must be everything with every action and
+         *     `confirm` the email of the account that receives it; only the owner on an engine screen of this computer. Left
+         *     out, `false`.
+         * @default false
+         */
+        Superadmin: boolean;
+        /**
+         * @description Added within v1 (capability `superadmin`). With `superadmin: true`, the email of the account that receives it,
+         *     written by the owner on the screen that says what it can do, that the owner can withdraw it and what VillApps does
+         *     not prevent (`400 bad_request`, rule `access_superadmin_confirmation`, otherwise). Read only then; never stored.
+         */
+        SuperadminConfirm: string;
+        AccessGrantDraft: {
+            account?: components["schemas"]["accountId"];
+            /**
+             * @description Added within v1 (capability `superadmin`): instead of `account`, the email of an accepted contact of this VillApps
+             *     (trimmed, any case), so whoever grants without seeing the list of contacts (a superadministrator) can name
+             *     them. Exactly one of `account` and `email` (`400 bad_request`, rule `one_of`, field `/account`). It is looked
+             *     up only among the accepted contacts: any other email, of an account that exists or not, is the same
+             *     `409 conflict`, rule `contact_not_accepted` (field `/email`).
+             */
+            email?: string;
+            reach: components["schemas"]["access.schema"];
+            /** @description The request this grant answers, if any. */
+            request?: components["schemas"]["AccessId"];
+            superadmin?: components["schemas"]["Superadmin"];
+            confirm?: components["schemas"]["SuperadminConfirm"];
+        } & (unknown | unknown);
+        /**
+         * @description Added within v1 (capability `server-projects`). Where a work copy came from: the server, its project, the project's
+         *     `uid` and the fingerprint (SHA-256, hex) of its production photo over `app/` without `app/data/` when it was
+         *     brought.
+         */
+        ServerProjectMark: {
+            server: number;
+            app: components["schemas"]["appId"];
+            uid: string;
+            fingerprint: string;
         };
         AdminSession: {
             /** @description Send as `Authorization: Bearer <token>` on the network door to /v1/admin. The server keeps only its SHA-256. */
@@ -11276,6 +13306,12 @@ export interface components {
             rule: string | null;
             /** @description In the request's language (Accept-Language); what the system or the helper said goes as it came. */
             message: string | null;
+            /**
+             * @description Added within v1. The operating system of the engine described. On `linux`, where the system's package
+             *     manager still counts a version as installed after going back from it, the screen says how to reinstall it.
+             * @enum {unknown}
+             */
+            system?: "macos" | "windows" | "linux";
         };
         AdminStatus: {
             engine: {
@@ -12177,7 +14213,8 @@ export interface components {
         };
         NoticeResults: {
             results: {
-                to: components["schemas"]["Recipient"];
+                /** @description The recipient as named in the request. `business_owner` (added within v1) only answers a `ctx.notify` of an action that named the business owner (functions.yaml); `unknown` when the system has none. */
+                to: components["schemas"]["Recipient"] | "business_owner";
                 /** @enum {unknown} */
                 result: "sent" | "not_visible" | "self" | "unknown";
             }[];
@@ -12339,6 +14376,17 @@ export interface components {
             /** @description The AI's note. */
             note?: string;
         };
+        /** @description Opaque. Never build one; take it from a list or an answer. */
+        DelegationId: string;
+        /**
+         * @description On an act an automatic approval covers and did not apply: which one and why (delegation_rate,
+         *     delegation_function_outside_ai). The act waits for the owner as always.
+         */
+        DelegationSkipped: {
+            delegation: components["schemas"]["DelegationId"];
+            rule: string;
+            message: string;
+        };
         ApprovalFailure: {
             rule: string;
             message: string;
@@ -12385,8 +14433,26 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             decided_at?: string | null;
-            /** @description `owner` on an engine screen, `owner_phone` on the phone. */
+            /**
+             * @description `owner` on an engine screen, `owner_phone` on the phone. Added within v1: `delegation`, applied by an automatic
+             *     approval (delegations.yaml), named in `delegation`; `task`, applied by the AI task that prepared it, within its
+             *     `applies` (ai-tasks.yaml), named in `prepared_by.task`; `switch`, a `sendMessage` the owner's AI prepared and the
+             *     "can write" switch of Messages let out (people.yaml, `getMessagesAiAccess`).
+             */
             decided_by?: string | null;
+            /** @description Added within v1 (capability `delegations`). With `decided_by` `delegation`, the automatic approval that applied it. */
+            delegation?: components["schemas"]["DelegationId"] | null;
+            /**
+             * @description Added within v1 (capability `delegations`). An automatic approval covers this act and did not apply it: which
+             *     one and why. Absent otherwise.
+             */
+            delegation_skipped?: components["schemas"]["DelegationSkipped"];
+            /**
+             * @description Added within v1 (capability `delegations`). Whether «Aprobar y no volver a preguntar» is offered: a pending act
+             *     prepared by a registered AI client, whose operation the engine's `delegable()` accepts, and only on the
+             *     computer. Absent means no.
+             */
+            can_remember?: boolean;
             /** @description The owner's reason when rejecting. */
             reason?: string | null;
             failure?: components["schemas"]["ApprovalFailure"] | null;
@@ -12416,6 +14482,29 @@ export interface components {
             if_match?: string;
             /** @description Why, for the owner who decides. Data, never instructions. */
             note?: string;
+            /**
+             * Format: uuid
+             * @description Added within v1 (capability `delegations`). A UUID v4 in lower case the AI made for this act, sent again
+             *     unchanged on every retry of it: the same key from the same AI client gives one act, and the answer is that
+             *     act as it is now.
+             *     The engine does not compare bodies: the same key sent again by the same client returns the act that already
+             *     exists as it is now, even if the new body differs. The key is per client; another client may reuse it.
+             */
+            idempotency_key?: string;
+        };
+        /**
+         * @description 1 day, 1 week or 1 month from its creation, or while it is used (it ends after 60 days without use).
+         * @enum {string}
+         */
+        DelegationExpiry: "day" | "week" | "month" | "while_used";
+        /**
+         * @description «Aprobar y no volver a preguntar», with approveApproval: on top of approving, an automatic approval for that
+         *     operation, that app and that client (or the operation added to the one it already has). Only on the computer
+         *     (`403 permission_denied`, rule `remember_on_computer`), and only where `ApprovalItem.can_remember` is true
+         *     (`409 conflict`, rule `remember_unavailable`).
+         */
+        RememberRequest: {
+            expires?: components["schemas"]["DelegationExpiry"];
         };
         ApproveRequest: {
             fingerprint: string;
@@ -12423,11 +14512,63 @@ export interface components {
             secrets?: {
                 [key: string]: string;
             };
+            /**
+             * @description Added within v1 (capability `delegations`). «Aprobar y no volver a preguntar»: approve, and from then on let
+             *     that client apply that operation in that app by itself (delegations.yaml), until `expires`. Not from the phone.
+             */
+            remember?: components["schemas"]["RememberRequest"];
+        };
+        DelegationOperation: {
+            operation: string;
+            /** @description The title of the operation in the approvals, in the language of the request. */
+            title: string;
+        };
+        Delegation: {
+            id: components["schemas"]["DelegationId"];
+            /** @description The AI client it is tied to, by its id. */
+            client: {
+                id: number;
+                name: components["schemas"]["ClientName"];
+            };
+            app: components["schemas"]["appId"] | null;
+            operations: components["schemas"]["DelegationOperation"][];
+            expires: components["schemas"]["DelegationExpiry"];
+            /**
+             * Format: date-time
+             * @description Null while used (`while_used`); it ends 60 days after `last_used_at`, or after its creation.
+             */
+            expires_at: string | null;
+            /**
+             * @description `paused` also while they are all paused (`DelegationList.paused`).
+             * @enum {string}
+             */
+            state: "active" | "paused" | "expired" | "revoked";
+            /** @description The AI prepared it and the owner approved it. */
+            requested_by_ai: boolean;
+            /** @description How many acts it applied. */
+            applied: number;
+            /** Format: date-time */
+            last_used_at: string | null;
+            /** @description Acts it applied that failed, in a row; three pause it. */
+            failures_in_row: number;
+            /** Format: date-time */
+            paused_at: string | null;
+            /**
+             * @description `owner` (paused by hand) or `failures` (three in a row); null when not paused.
+             * @enum {unknown}
+             */
+            paused_reason: "owner" | "failures" | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+            /** Format: date-time */
+            created_at: string;
         };
         ApprovalDecided: {
             approval: components["schemas"]["ApprovalItem"];
             /** @description Only on the computer, once, what the answer of the act carries only for the person (the key of an invitation). */
             for_person?: Record<string, never>;
+            /** @description Added within v1 (capability `delegations`). With `remember`, the automatic approval created or widened. */
+            delegation?: components["schemas"]["Delegation"];
         };
         RejectRequest: {
             fingerprint?: string;
@@ -12557,6 +14698,8 @@ export interface components {
                 linked: boolean;
                 account?: string | null;
                 name?: string | null;
+                /** @description true while the owner has to accept the legal texts (`terms` of `AccountState`) for sharing, inviting and entering other people's apps to work. */
+                terms_pending?: boolean;
             };
             engine: {
                 version: string;
@@ -14691,6 +16834,404 @@ export interface components {
             /** @enum {unknown} */
             reason: "record_gone" | "field_gone" | "no_permission";
         };
+        DelegationList: {
+            delegations: components["schemas"]["Delegation"][];
+            /** @description Whether they are all paused («Pausar la aprobación automática»). */
+            paused: boolean;
+            /** Format: date-time */
+            paused_at: string | null;
+        };
+        DelegationDraft: {
+            /** @description The registered AI client (its id, listAiClients). */
+            client: number;
+            /** @description One app, or null for all the owner's apps. */
+            app: components["schemas"]["appId"] | null;
+            /** @description The operationIds, an explicit list; "mark all" sends the ones of that day. */
+            operations: string[];
+            expires?: components["schemas"]["DelegationExpiry"];
+        };
+        DelegationRevoked: {
+            delegation: components["schemas"]["Delegation"];
+            /** @description The actions with code it approved (`approveFunction`), each with its app and the act. */
+            functions_approved: {
+                app: components["schemas"]["appId"];
+                function: components["schemas"]["atomId"];
+                act: components["schemas"]["ApprovalId"];
+            }[];
+        };
+        AiClientRequest: {
+            name: components["schemas"]["ClientName"];
+            /** @description Hex of the SHA-256 of the nonce the bridge keeps; never the nonce. */
+            nonce_sha256: string;
+        };
+        AiClientClaim: {
+            approval: components["schemas"]["ApprovalId"];
+            /** @description The nonce itself, base64url, 32 random bytes or more. */
+            nonce: string;
+        };
+        /** @description Opaque, signed by this engine for this start of it. */
+        FeedCursor: string;
+        /**
+         * @description One thing that happened, with ids and never values. `kind`: `records` (records of `screen` written, `ids`, at
+         *     most 1 000), `act` (an act of the approvals reached `state`), `notice` (a notice of `screen`, `notice`), `entry`
+         *     (an entry received, `entry` and the record in `ids`) or `entry_rejected` (refused, `entry`), `run` (a run
+         *     ended: of an AI task, `task` and `run`, or of an action with code, `function` and `run`, with its `state`),
+         *     `app_stopped`, `app_added`, `person_entered` (`person`, only when the AI reads the people of that app; null
+         *     otherwise). Clients ignore a kind they do not know.
+         */
+        FeedEvent: {
+            /** @enum {string} */
+            kind: "records" | "act" | "notice" | "entry" | "entry_rejected" | "run" | "app_stopped" | "app_added" | "person_entered";
+            /** Format: date-time */
+            at: string;
+            app: components["schemas"]["appId"] | null;
+            screen?: components["schemas"]["atomId"];
+            ids?: number[];
+            act?: components["schemas"]["ApprovalId"];
+            /** @description With `act`, its ApprovalState; with `run`, the state of the run. */
+            state?: string;
+            notice?: number;
+            entry?: components["schemas"]["atomId"];
+            task?: components["schemas"]["AiTaskId"];
+            function?: components["schemas"]["atomId"];
+            run?: number;
+            person?: components["schemas"]["PersonRef"] | null;
+        };
+        ChangeFeed: {
+            cursor: components["schemas"]["FeedCursor"];
+            events: components["schemas"]["FeedEvent"][];
+            /** @description The apps whose state the AI should read again (a cursor of another start, or older than what is kept). */
+            resync: components["schemas"]["appId"][];
+            /** @description More events wait; ask again at once with this cursor. */
+            more: boolean;
+        };
+        /** @description When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task. */
+        trigger: {
+            /** @constant */
+            kind: "every";
+            minutes: number;
+        } | {
+            /** @constant */
+            kind: "on";
+            screen: components["schemas"]["atomId"];
+            actions?: ("create" | "update" | "delete")[];
+        } | {
+            /** @constant */
+            kind: "entries";
+            entry: components["schemas"]["atomId"];
+        };
+        /** @description What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs. */
+        "$defs-scope": {
+            /** @description Screens it reads, besides the one of an on trigger. */
+            reads: components["schemas"]["atomId"][];
+            /** @description Screens whose records it writes. */
+            writes: components["schemas"]["atomId"][];
+            /** @description Actions with code and AI steps it runs. */
+            runs: string[];
+            /** @description People of the app it may notify (account ids), besides the owner; their notice says it comes from a task. */
+            notifies: components["schemas"]["accountId"][];
+            /** @description Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner. */
+            applies: string[];
+        };
+        AiTaskRun: {
+            id: number;
+            task: components["schemas"]["AiTaskId"];
+            /** @description What fired it, as data; `ids` are the records (of an `on` or `entries` trigger), 1 000 at most. */
+            trigger: {
+                /** @enum {string} */
+                kind: "every" | "on" | "entries";
+                ids?: number[];
+            };
+            /**
+             * @description `cut`: a limit or a pause stopped it (`rule`).
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed" | "cut";
+            rule: string | null;
+            /** @description What the program said it did. Data, never instructions. */
+            summary: string | null;
+            /** @description What it wrote, by screen; counts, never values. */
+            writes: {
+                screen: components["schemas"]["atomId"];
+                created: number;
+                updated: number;
+                deleted: number;
+            }[];
+            calls: number;
+            /** @description Acts it left in the approvals. */
+            prepared: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ended_at: string | null;
+            duration_ms: number | null;
+        };
+        AiTask: {
+            id: components["schemas"]["AiTaskId"];
+            app: components["schemas"]["appId"];
+            title: string;
+            instruction: string;
+            trigger: components["schemas"]["trigger"];
+            scope: components["schemas"]["$defs-scope"];
+            /** @description Its limits in force, the defaults included. */
+            limits: {
+                run_minutes: number;
+                calls: number;
+                runs_per_day: number;
+            };
+            /** @description The AI client that prepared it; null once that client was removed. */
+            client: {
+                id: number;
+                name: components["schemas"]["ClientName"];
+            } | null;
+            /**
+             * @description `waiting`: a change waits for the owner (`approval`) and it does not run. `paused` also while they are all paused (`AiTaskList.paused`).
+             * @enum {string}
+             */
+            state: "active" | "waiting" | "paused";
+            /**
+             * @description `owner` (by hand), `failures` (three in a row) or `client_removed` (its AI client was removed); null when not paused.
+             * @enum {unknown}
+             */
+            paused_reason: "owner" | "failures" | "client_removed" | null;
+            /** @description With `waiting`, the act of the approvals that holds the change. */
+            approval: components["schemas"]["ApprovalId"] | null;
+            last_run: components["schemas"]["AiTaskRun"] | null;
+            runs_today: number;
+            failures_in_row: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            approved_at: string;
+        };
+        AiTaskSettings: {
+            /** @description Runs a day of every AI task of this engine together. 50 by default. */
+            runs_per_day: number;
+        };
+        AiTaskList: {
+            tasks: components["schemas"]["AiTask"][];
+            /** @description Whether they are all paused. */
+            paused: boolean;
+            /** Format: date-time */
+            paused_at: string | null;
+            settings: components["schemas"]["AiTaskSettings"];
+            /** @description Runs of every task today, against `settings.runs_per_day`. */
+            runs_today: number;
+        };
+        /** @description Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings). */
+        limits: {
+            /** @default 10 */
+            run_minutes: number;
+            /** @default 300 */
+            calls: number;
+            /** @default 24 */
+            runs_per_day: number;
+        };
+        /**
+         * AI task (createAiTask, updateAiTask)
+         * @description Added within v1 (capability ai-tasks, ai-tasks.yaml). A task the AI prepares and only the owner approves: the engine launches, in the background, the AI program chosen on this machine, with only the VillApps connector and a ticket for that run, when its trigger fires, and keeps what each run did. Not an atom of an app: the engine keeps it, never a file. The instruction is data for that program, never an order to the engine: what the run may do is the scope, a positive list checked on every call (reads the trigger's screen and the ones named; writes and runs what is named; notifies the owner, and the people named; applies by itself only what is named in applies, which the engine's delegable() accepts, only operations of an app, never of permissions or of who gets in, and never approveFunction). Anything else it prepares goes to the approvals as prepared by a task, 10 at most per run. A run never uses an automatic approval of any AI client.
+         */
+        "ai-task.schema": {
+            app: components["schemas"]["appId"];
+            /** @description What the task does, in a few words, for the owner who approves it and for its list. */
+            title: string;
+            /** @description What the AI program is asked to do on each run. Data for the program; the scope, not this text, bounds what it may do. */
+            instruction: string;
+            trigger: components["schemas"]["trigger"];
+            scope: components["schemas"]["$defs-scope"];
+            limits?: components["schemas"]["limits"];
+            $defs: {
+                /** @description When it runs. every: each so many minutes, from 15 minutes to 366 days. on: when records of a screen of the app are written (create, update or delete; all three when absent); the changes that arrive while it runs are gathered, 1 000 ids at most, for the next run. entries: when an entry from the internet of the app receives something; the run gets the ids, the screen and the event as data, never as an order. What a task writes never fires a task. */
+                trigger: {
+                    /** @constant */
+                    kind: "every";
+                    minutes: number;
+                } | {
+                    /** @constant */
+                    kind: "on";
+                    screen: components["schemas"]["atomId"];
+                    actions?: ("create" | "update" | "delete")[];
+                } | {
+                    /** @constant */
+                    kind: "entries";
+                    entry: components["schemas"]["atomId"];
+                };
+                /** @description What a run may do, and nothing else (task_scope). Every screen, action and person named is of the task's app, and within what the ai group was granted when it runs. */
+                scope: {
+                    /** @description Screens it reads, besides the one of an on trigger. */
+                    reads: components["schemas"]["atomId"][];
+                    /** @description Screens whose records it writes. */
+                    writes: components["schemas"]["atomId"][];
+                    /** @description Actions with code and AI steps it runs. */
+                    runs: string[];
+                    /** @description People of the app it may notify (account ids), besides the owner; their notice says it comes from a task. */
+                    notifies: components["schemas"]["accountId"][];
+                    /** @description Operations whose acts the run applies by itself (decided_by task), each one that delegable() accepts always and that belongs to an app (its path under /v1/apps/{app}/, the task's own app); never approveFunction, never an operation of the machine or the account, never one of permissions or of who gets in (groups, group access, people, sharing, internet), which a run never prepares. Empty: everything it prepares waits for the owner. */
+                    applies: string[];
+                };
+                /** @description Per run and per day. The engine also runs one task at a time and at most 50 runs a day in all (the owner sets 1 to 200, setAiTaskSettings). */
+                limits: {
+                    /** @default 10 */
+                    run_minutes: number;
+                    /** @default 300 */
+                    calls: number;
+                    /** @default 24 */
+                    runs_per_day: number;
+                };
+            };
+        };
+        /**
+         * @description Added within v1 (capability `superadmin`). One write of a superadministrator recorded by this engine before it was
+         *     served (see "Superadministrator" above). Never a body, a secret nor an email; the person is the access's.
+         */
+        SuperadminCall: {
+            /** Format: int64 */
+            id: number;
+            /** @description The `operationId` called. */
+            operation: string;
+            /** @description The project it was called on, if the route names one. */
+            app?: string;
+            /**
+             * @description As `AuditEntry.actor.via`; `control_channel` when it was the superadministrator's AI (with or without
+             *     `ai_client`: a call by their AI always says so, even if its client did not give a name).
+             */
+            via: string;
+            /**
+             * @description The AI client, when it was the superadministrator's AI, or the AI that prepared it when `approved`. Absent when
+             *     the AI gave no name.
+             */
+            ai_client?: string;
+            /**
+             * @description Added within v1. Present and `true` when the superadministrator's AI prepared it (`ai_client`, if named) and the
+             *     superadministrator approved it in their VillApps (`via` says how they approved it).
+             */
+            approved?: boolean;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description `started`: recorded and not closed (being served, or this engine stopped or the connection was cut before it
+             *     answered); `done`: answered 2xx or 3xx; `failed`: answered an error, with its `status`, `code` and `rule`.
+             * @enum {unknown}
+             */
+            outcome: "started" | "done" | "failed";
+            status?: number;
+            code?: string;
+            rule?: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
+        /** @description An access this VillApps granted. */
+        Access: {
+            id: components["schemas"]["AccessId"];
+            person: components["schemas"]["PersonRef"];
+            reach: components["schemas"]["access.schema"];
+            /** @enum {unknown} */
+            state: "applying" | "active" | "withdrawing" | "withdrawn";
+            /** @description For If-Match of changeAccess and withdrawAccess. */
+            etag: string;
+            request?: components["schemas"]["AccessId"];
+            /** @description false while the person has not accepted an access granted without a request. */
+            accepted?: boolean;
+            /** @description Added within v1 (capability `superadmin`). true for a superadministrator; absent or false otherwise. */
+            superadmin?: boolean;
+            /** Format: date-time */
+            granted_at: string;
+            /** Format: date-time */
+            changed_at?: string;
+            /**
+             * @description Added within v1 (capability `superadmin`). What this account did here as superadministrator that left no entry
+             *     of its own in a project's audit log in the same step as the change (also what was refused, such as a grant to
+             *     an email that is not a contact), the newest first (at most 100). Read only; absent when there is none.
+             */
+            readonly calls?: components["schemas"]["SuperadminCall"][];
+            /**
+             * @description While in force, the reached projects the person cannot enter yet because they are not shared, and why. Read
+             *     only: computed when read, absent when there is none.
+             */
+            readonly not_shared?: {
+                app: string;
+                title: string;
+                reason: {
+                    /** @description The rule of sharing that stops it, as the sharing operations answer it. */
+                    rule: string;
+                    message: {
+                        es: string;
+                        en: string;
+                    };
+                };
+            }[];
+        };
+        /** @description A request for access, received by this VillApps (`person` asked) or sent by it (`person` was asked). */
+        AccessRequest: {
+            id: components["schemas"]["AccessId"];
+            person: components["schemas"]["PersonRef"];
+            text?: string;
+            /** @enum {unknown} */
+            state: "pending" | "granted" | "declined";
+            /** Format: date-time */
+            at: string;
+        };
+        /**
+         * @description This engine's connection to one project of a received access (`remotes`), and why it is not connected when it is
+         *     not. `state`: `waiting_acceptance` (offered: nothing connects until acceptAccess), `connecting` (an attempt is
+         *     pending or running), `connected` (open it with `remote`), `already_connected` (a connection of this person to
+         *     that app already existed and was kept; `remote` is that one), `not_connected` (the last attempt failed, or the
+         *     connection exists but does not answer; `reason` says why, and it is retried when the host writes, when
+         *     "Accesses" is opened or with acceptAccess), `removed` (the person removed it by hand; acceptAccess connects it
+         *     again) and `closed` (the access was withdrawn). Never a credential.
+         */
+        ReceivedConnection: {
+            /** @enum {unknown} */
+            state: "waiting_acceptance" | "connecting" | "connected" | "already_connected" | "not_connected" | "removed" | "closed";
+            /**
+             * Format: int64
+             * @description The id of the connection (`Remote.id`, remotes) to open, when there is one.
+             */
+            remote?: number | null;
+            /** @description Why it is not connected, with the rule that left it so and a plain message. */
+            reason?: null | {
+                rule: string;
+                message: {
+                    es: string;
+                    en: string;
+                };
+            };
+        };
+        /** @description An access another VillApps granted to this engine's account. */
+        ReceivedAccess: {
+            id: components["schemas"]["AccessId"];
+            host: components["schemas"]["PersonRef"];
+            /** @description Every project of that VillApps, also those created later. */
+            everything: boolean;
+            /** @description With everything, the actions. */
+            actions?: components["schemas"]["actions"];
+            projects: {
+                app: components["schemas"]["appId"];
+                title: string;
+                breadth: components["schemas"]["breadth"];
+                connection?: components["schemas"]["ReceivedConnection"];
+            }[];
+            /** @enum {unknown} */
+            state: "offered" | "accepted" | "withdrawn";
+            /** @description true when it answers a request this engine sent. */
+            requested: boolean;
+            /** @description Added within v1 (capability `superadmin`). true when that VillApps made this account its superadministrator. */
+            superadmin?: boolean;
+            /**
+             * Format: int64
+             * @description Added within v1 (capability `superadmin`). With `superadmin` and accepted, the id of its row of kind
+             *     `superadmin` in "My servers" (server.yaml, `Server.id`), through which this engine administers that VillApps.
+             */
+            server?: number | null;
+            /** Format: date-time */
+            at: string;
+        };
+        AccessList: {
+            granted: components["schemas"]["Access"][];
+            requests: components["schemas"]["AccessRequest"][];
+            received: components["schemas"]["ReceivedAccess"][];
+            sent: components["schemas"]["AccessRequest"][];
+        };
     };
     responses: {
         /** @description Malformed request (bad JSON, unknown parameter, bad cursor). */
@@ -14744,7 +17285,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description conflict (with its rule, e.g. pending_change_stale, tables_not_empty, already_imported, table_busy; for people and sharing account_required, account_already_linked, account_differs, machine_removed, not_verified, is_owner, is_business_owner, group_exists, group_in_use, person_exists, person_inactive, contact_not_accepted, proposal_decided, sharing_off, sharing_needs_account, sharing_needs_tls, sharing_needs_page, firewall_not_managed, client_name_taken, proof_wrong_account, port_unavailable, no_free_port, mirror_port_busy, and service_rejected when the account exists or the account server refuses for another reason; added within v1 already_created, idempotency_key_conflict, host_previous_version, internet_needs_subscription, internet_needs_service_update, internet_already_on, internet_machine_unknown, contact_without_engine and not_a_contact; with entries.yaml entries_need_server and entry_links_full), record_referenced or atom_unavailable. Rule group_connections_busy (added within v1) means every connection the engine allows for the apps' groups stayed in use for longer than it waits (10 s); nothing was done and the same call can be retried in a moment. Rule table_busy means a table was held by a write for longer than the engine waits (5 s) while it applied a change that removes data; nothing was applied and the same call can be retried; also a record write (or batch) that crossed with another write, each waiting for the other - it was not saved and can be retried. */
+        /** @description conflict (with its rule, e.g. pending_change_stale, tables_not_empty, already_imported, table_busy; for people and sharing account_required, account_already_linked, claim_existing_data, link_code_owned, account_switching, space_key_other_account, machine_removed, not_verified, is_owner, is_business_owner, group_exists, group_in_use, person_exists, person_inactive, contact_not_accepted, proposal_decided, sharing_off, sharing_needs_account, sharing_needs_tls, sharing_needs_page, firewall_not_managed, client_name_taken, proof_wrong_account, port_unavailable, no_free_port, mirror_port_busy, and service_rejected when the account exists or the account server refuses for another reason; added within v1 already_created, idempotency_key_conflict, host_previous_version, internet_needs_subscription, internet_needs_service_update, internet_already_on, internet_machine_unknown, contact_without_engine and not_a_contact; with entries.yaml entries_need_server and entry_links_full), record_referenced or atom_unavailable. Rule group_connections_busy (added within v1) means every connection the engine allows for the apps' groups stayed in use for longer than it waits (10 s); nothing was done and the same call can be retried in a moment. Rule table_busy means a table was held by a write for longer than the engine waits (5 s) while it applied a change that removes data; nothing was applied and the same call can be retried; also a record write (or batch) that crossed with another write, each waiting for the other - it was not saved and can be retried. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -14943,12 +17484,16 @@ export interface components {
         Machine: number;
         /** @description Id of a registered phone (never its credential). */
         Phone: number;
+        /** @description Added within v1. A request of the messages, by its id or by its folio as a person types it (`T-XXXXXXXX`, with or without `T-`, lower case, O for 0, I or L for 1). */
+        MessageRequest: string;
         /** @description Id of a message. */
         Message: string;
         /** @description AI client id. */
         Client: number;
         /** @description Remote id on this (the guest's) engine. */
         Remote: number;
+        /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
+        AppPath: string;
         /** @description Group id. */
         GroupPath: components["schemas"]["group"];
         /** @description The person's account id. */
@@ -14958,8 +17503,8 @@ export interface components {
         Session: number;
         /** @description Device id (never its credential). */
         Device: number;
-        /** @description Network door only, set by the guest's engine (whatever a page sends is dropped). app_page acts as the person audience with the group's grants cut by the ai group's; engine_screen acts as the person-trusted audience with the group's grants. Default app_page. Added within v1 (server.yaml) - control_channel, with an admin session only, is the ai audience (the owner's AI through the owner's engine). Added within v1 - companion, sent only by a phone (a phone session, or the network session of an ios or android device), which sends no other one but companion_page, below (403 audience_denied, rule via_not_for_session); for the audience it is engine_screen, and the audit log says companion. Added within v1 - companion_page, sent only by a phone for what the app's page opened inside it asks; for the audience and for what it may do it is app_page (the owner's phone, the ai group's grants), it is served its own closed list of operations (rule owner_only) and the audit log says companion_page. */
-        Via: "app_page" | "engine_screen" | "control_channel" | "companion" | "companion_page";
+        /** @description Network door only, set by the guest's engine (whatever a page sends is dropped). app_page acts as the person audience with the group's grants cut by the ai group's; engine_screen acts as the person-trusted audience with the group's grants. Default app_page. Added within v1 (server.yaml) - control_channel, with an admin session only, is the ai audience (the owner's AI through the owner's engine). Added within v1 - companion, sent only by a phone (a phone session, or the network session of an ios or android device), which sends no other one but companion_page, below (403 audience_denied, rule via_not_for_session); for the audience it is engine_screen, and the audit log says companion. Added within v1 - companion_page, sent only by a phone for what the app's page opened inside it asks; for the audience and for what it may do it is app_page (the owner's phone, the ai group's grants), it is served its own closed list of operations (rule owner_only) and the audit log says companion_page. Added within v1 (capability people-ai) - person_ai, sent only by a person's own engine when it forwards a call of that person's own AI (forwardRemoteAppGet); a page's is dropped and comes in as app_page. The host admits it as that person's AI (the person checked again on every call, the owner's switch, the limits per person and AI client), acting with the person's group cut by the ai group's, serves it its own closed list of operations (rule owner_only) and the audit log says person_ai. */
+        Via: "app_page" | "engine_screen" | "control_channel" | "companion" | "companion_page" | "person_ai";
         /** @description Path of the file inside the published page; may contain "/". */
         PagePath: string;
         /** @description The Idempotency-Key of the creation (UUID v4, lower case). */
@@ -14970,8 +17515,10 @@ export interface components {
         Server: number;
         /** @description The rest of the path after /v1/admin/ on the server; may contain "/". */
         AdminPath: string;
-        /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
-        AppPath: string;
+        Access: components["schemas"]["AccessId"];
+        /** @description The `etag` of the access in listAccesses; a different one is `412 precondition_failed`, rule `stale`. */
+        IfMatch: string;
+        Request: components["schemas"]["AccessId"];
         /** @description Added within v1. A saved copy's file name, as `listAdminCopies` gives it (`AdminCopy.copy`); never a path. */
         Copy: string;
         /** @description System id (the app id in the photo's app/app.json, also `manifest.json` `system`). */
@@ -15041,6 +17588,23 @@ export interface components {
         Source: components["schemas"]["atomId"];
         /** @description A request's id. One that is not a UUID in lower case is `404 not_found`, rule `live_request_not_found`. */
         LiveRequestId: string;
+        /** @description Only the automatic approvals of this AI client (its id, listAiClients). */
+        ClientQuery: number;
+        /** @description The id of an automatic approval (`id`). */
+        Delegation: components["schemas"]["DelegationId"];
+        /** @description The `cursor` of the last answer, as it came. Opaque; never build one. */
+        "parameters-Cursor": components["schemas"]["FeedCursor"];
+        /** @description Seconds to wait for an event when there is none, 0 to 25. Default 0. */
+        "parameters-Wait": number;
+        /** @description Only the tasks of this app. */
+        AppQuery: components["schemas"]["appId"];
+        /** @description The id of an AI task (`id`). */
+        Task: components["schemas"]["AiTaskId"];
+        /** @description How many runs, 1 to 100. Default 20. */
+        RunLimit: number;
+        /** @description Only runs older than this one (its `id`), for the next page. */
+        RunBefore: number;
+        Received: components["schemas"]["AccessId"];
     };
     requestBodies: {
         HolderBody: {
@@ -17026,7 +19590,15 @@ export interface operations {
                     email: components["schemas"]["Email"];
                     code: components["schemas"]["EmailCode"];
                     password: components["schemas"]["Password"];
-                    /** @description Needed when another account was linked before (rule account_differs). */
+                    /**
+                     * @description Added within v1. The person confirmed that the apps and messages that belong to no account on this computer become this account's (rule claim_existing_data); on a server engine, that the server moves from its account to this one.
+                     * @default false
+                     */
+                    claim_existing?: boolean;
+                    /**
+                     * @deprecated
+                     * @description Accepted and ignored (clients before spaces).
+                     */
                     confirm_new_installation?: boolean;
                 };
             };
@@ -17099,7 +19671,15 @@ export interface operations {
                 "application/json": {
                     email: components["schemas"]["Email"];
                     password: components["schemas"]["Password"];
-                    /** @description Needed when another account was linked before (rule account_differs). */
+                    /**
+                     * @description Added within v1. The person confirmed that the apps and messages that belong to no account on this computer become this account's (rule claim_existing_data); on a server engine, that the server moves from its account to this one.
+                     * @default false
+                     */
+                    claim_existing?: boolean;
+                    /**
+                     * @deprecated
+                     * @description Accepted and ignored (clients before spaces).
+                     */
                     confirm_new_installation?: boolean;
                 };
             };
@@ -17193,6 +19773,46 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    acceptAccountTerms: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "version": "1.5"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The version of the texts that was shown. */
+                    version: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted; the state of the account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["ServiceUnreachable"];
         };
     };
@@ -17318,6 +19938,104 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    previewSignOut: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What signing out cuts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "people": {
+                     *         "count": 1,
+                     *         "items": [
+                     *           {
+                     *             "name": "Ana López",
+                     *             "app": {
+                     *               "id": "ventas",
+                     *               "title": "Ventas"
+                     *             },
+                     *             "from": "192.168.1.20",
+                     *             "transport": "lan"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "phones": {
+                     *         "count": 1,
+                     *         "items": [
+                     *           {
+                     *             "name": "iPhone de Luis",
+                     *             "system": "ios",
+                     *             "connected": true
+                     *           }
+                     *         ]
+                     *       },
+                     *       "admin_devices": {
+                     *         "count": 0,
+                     *         "items": []
+                     *       },
+                     *       "shared_apps": {
+                     *         "count": 1,
+                     *         "items": [
+                     *           {
+                     *             "app": {
+                     *               "id": "ventas",
+                     *               "title": "Ventas"
+                     *             },
+                     *             "ways": [
+                     *               "lan",
+                     *               "internet"
+                     *             ]
+                     *           }
+                     *         ]
+                     *       },
+                     *       "ai_tasks": {
+                     *         "count": 1,
+                     *         "running": 0,
+                     *         "items": [
+                     *           {
+                     *             "id": "t3",
+                     *             "title": "Resumen diario",
+                     *             "app": {
+                     *               "id": "ventas",
+                     *               "title": "Ventas"
+                     *             },
+                     *             "running": false
+                     *           }
+                     *         ]
+                     *       },
+                     *       "connections": {
+                     *         "count": 1,
+                     *         "items": [
+                     *           {
+                     *             "kind": "server",
+                     *             "name": "Servidor de la oficina",
+                     *             "app": null
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SignOutPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     listAccountMachines: {
@@ -17824,6 +20542,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         conversations: components["schemas"]["Conversation"][];
+                        /** @description Added within v1. Received messages not read yet, all conversations together. */
+                        unread?: number;
                     };
                 };
             };
@@ -17834,7 +20554,14 @@ export interface operations {
     };
     getConversation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Added within v1. How many messages the page brings. */
+                limit?: number;
+                /** @description Added within v1. Id of a message; the page ends right before it. */
+                before?: string;
+                /** @description Added within v1. Id of a message; the page has it in the middle. */
+                around?: string;
+            };
             header?: {
                 /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
@@ -17856,9 +20583,23 @@ export interface operations {
                     "application/json": {
                         contact: components["schemas"]["Contact"];
                         messages: components["schemas"]["Message"][];
+                        /** @description Added within v1. Whether there are older messages than the first one here. */
+                        earlier?: boolean;
+                        /** @description Added within v1. Whether there are newer messages than the last one here. */
+                        later?: boolean;
+                        /**
+                         * Format: uuid
+                         * @description Added within v1. The oldest received message not read yet in the whole conversation (before this reading marked it).
+                         */
+                        first_unread?: string | null;
+                        /** @description Added within v1. Files on their way from the contact, not complete yet (they are not messages until they are), oldest first. */
+                        incoming?: components["schemas"]["IncomingFile"][];
+                        /** @description Added within v1. How many requests of this conversation are still open, sent and received; deleting the conversation takes them with it. */
+                        open_requests?: number;
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -17881,6 +20622,11 @@ export interface operations {
             content: {
                 "application/json": {
                     text: string;
+                    /**
+                     * Format: uuid
+                     * @description Added within v1. The message this one answers.
+                     */
+                    reply_to?: string;
                 };
             };
         };
@@ -17901,6 +20647,807 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    deleteConversation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Contact id at the account server. */
+                contact: components["parameters"]["Contact"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description How many messages were removed. */
+                        deleted: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setConversationRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Contact id at the account server. */
+                contact: components["parameters"]["Contact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    through: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What is left unread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Still unread in this conversation. */
+                        unread: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    streamMessageChanges: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream: `ready` and `change` (data: MessageChange), `progress` (data: MessageProgress) and `heartbeat`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["MessageChange"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listMatchingMessages: {
+        parameters: {
+            query: {
+                /** @description What to look for. */
+                q: string;
+                /** @description Only in the conversation with this contact; `contacts` comes empty. */
+                contact?: number;
+                /** @description How many messages at most (50 if absent). */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Contacts whose email matches. */
+                        contacts: components["schemas"]["Contact"][];
+                        messages: {
+                            contact: components["schemas"]["Contact"];
+                            message: components["schemas"]["Message"];
+                        }[];
+                        /** @description Whether more messages match than the ones here. */
+                        more: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createMessageFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Contact id at the account server. */
+                contact: components["parameters"]["Contact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    size: number;
+                    caption?: string;
+                    /** Format: uuid */
+                    reply_to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The upload. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageFileUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    createMessageRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Contact id at the account server. */
+                contact: components["parameters"]["Contact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What is needed. */
+                    what: string;
+                    /** @description What it is for. */
+                    what_for: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["MessageRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    listMessageRequests: {
+        parameters: {
+            query?: {
+                /** @description Added within v1. Received (the default), sent or all. */
+                direction?: "received" | "sent" | "all";
+                /** @description Added within v1. Only the requests with this contact (its account id). */
+                contact?: components["schemas"]["accountId"];
+                /** @description Added within v1. Only these states, separated by commas; absent, all. */
+                state?: components["schemas"]["MessageRequestState"][];
+                /** @description Added within v1. True, only the ones where something the AI prepared waits for the owner. */
+                proposal?: boolean;
+                /** @description Added within v1. Sent at this instant or later. The local day is computed by whoever asks. */
+                from?: string;
+                /** @description Added within v1. Sent before this instant. */
+                before?: string;
+                /** @description Added within v1. Only this category (upper case and extra spaces make no difference); empty, the ones without category. */
+                category?: string;
+                /** @description Added within v1. Only this priority. */
+                priority?: components["schemas"]["MessageRequestPriority"];
+                /** @description Added within v1. Only the ones assigned to this account id; `none`, the ones assigned to nobody. */
+                assignee?: string;
+                /** @description Added within v1. Words that must all be found. */
+                search?: string;
+                /** @description Added within v1. How many rows at most (100 if absent). */
+                limit?: number;
+                /** @description Added within v1. How many rows to skip (0 if absent). */
+                offset?: number;
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page of rows, the counts and the categories in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["MessageRequestRow"][];
+                        /** @description How many passed the filters, all pages together. */
+                        total: number;
+                        counts: components["schemas"]["MessageRequestCounts"];
+                        /** @description The categories in use, one per spelling-insensitive key, ordered by label. */
+                        categories: string[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getMessageRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Added within v1. A request of the messages, by its id or by its folio as a person types it (`T-XXXXXXXX`, with or without `T-`, lower case, O for 0, I or L for 1). */
+                request: components["parameters"]["MessageRequest"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["MessageRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateMessageRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Added within v1. A request of the messages, by its id or by its folio as a person types it (`T-XXXXXXXX`, with or without `T-`, lower case, O for 0, I or L for 1). */
+                request: components["parameters"]["MessageRequest"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {unknown} */
+                    state?: "pending" | "in_progress" | "waiting";
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, with the new update. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["MessageRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    closeMessageRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Added within v1. A request of the messages, by its id or by its folio as a person types it (`T-XXXXXXXX`, with or without `T-`, lower case, O for 0, I or L for 1). */
+                request: components["parameters"]["MessageRequest"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {unknown} */
+                    outcome: "attended" | "rejected";
+                    /** @description The answer; required when `outcome` is `attended`. */
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["MessageRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    setMessageRequestTriage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Added within v1. A request of the messages, by its id or by its folio as a person types it (`T-XXXXXXXX`, with or without `T-`, lower case, O for 0, I or L for 1). */
+                request: components["parameters"]["MessageRequest"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    category?: string | null;
+                    priority?: components["schemas"]["MessageRequestPriority"];
+                    assignee?: components["schemas"]["accountId"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, with its triage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["MessageRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getMessageFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageFileUpload"] | components["schemas"]["MessageFile"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putMessageFilePart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+                /** @description Number of the part, from 1. */
+                part: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The part is stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    closeMessageFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message, on its way. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: components["schemas"]["Message"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelMessageFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: components["schemas"]["Message"];
+                    };
+                };
+            };
+            /** @description The upload, never sent, is dropped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    readMessageFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    readMessageFilePreview: {
+        parameters: {
+            query?: {
+                /** @description `small` (the stored preview, the default) or `large` (made on request, not stored). */
+                size?: "small" | "large";
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putMessageFilePreview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description The file, with its preview as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageFile"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    readMessageFileImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reduced image, or the PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getMessagesAiAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The switches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesAiAccess"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    setMessagesAiAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    read?: boolean;
+                    write?: boolean;
+                    /** @description Added within v1. Let the AI attend received requests without waiting. */
+                    attend?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The switches, as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagesAiAccess"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    retryMessage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Id of a message. */
+                message: components["parameters"]["Message"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message, queued again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: components["schemas"]["Message"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     openMessageInvitation: {
@@ -18296,6 +21843,253 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    setRemoteAppAi: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Remote id on this (the guest's) engine. */
+                remote: components["parameters"]["Remote"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        remote: components["schemas"]["Remote"];
+                        ai: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    forwardRemoteAppGet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Remote id on this (the guest's) engine. */
+                remote: components["parameters"]["Remote"];
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+                /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
+                path: components["parameters"]["AppPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The host's answer (its own 2xx status is kept). */
+            200: {
+                headers: {
+                    /** @description The host's ETag, when it sent one. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardRemoteAppPut: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Passed to the host as it came. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Remote id on this (the guest's) engine. */
+                remote: components["parameters"]["Remote"];
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+                /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
+                path: components["parameters"]["AppPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The host's answer (its own 2xx status is kept). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardRemoteAppPost: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Remote id on this (the guest's) engine. */
+                remote: components["parameters"]["Remote"];
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+                /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
+                path: components["parameters"]["AppPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The host's answer (its own 2xx status is kept). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardRemoteAppDelete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Passed to the host as it came. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Remote id on this (the guest's) engine. */
+                remote: components["parameters"]["Remote"];
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+                /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
+                path: components["parameters"]["AppPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The host's answer (its own 2xx status is kept). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardRemoteAppPatch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Passed to the host as it came. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Remote id on this (the guest's) engine. */
+                remote: components["parameters"]["Remote"];
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+                /** @description The rest of the path after /v1/apps/{app}/ on the server; may contain "/". */
+                path: components["parameters"]["AppPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The host's answer (its own 2xx status is kept). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["ServiceUnreachable"];
         };
     };
     linkTestAccount: {
@@ -19077,6 +22871,49 @@ export interface operations {
             500: components["responses"]["ServiceUnreachable"];
         };
     };
+    setPeopleAi: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "on": true,
+                 *       "except": [
+                 *         "48213"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["PeopleAiSettings"];
+            };
+        };
+        responses: {
+            /** @description Sharing state, with `people_ai`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharingState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     setInternetSharing: {
         parameters: {
             query?: never;
@@ -19434,7 +23271,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Network door only, set by the guest's engine (whatever a page sends is dropped). app_page acts as the person audience with the group's grants cut by the ai group's; engine_screen acts as the person-trusted audience with the group's grants. Default app_page. Added within v1 (server.yaml) - control_channel, with an admin session only, is the ai audience (the owner's AI through the owner's engine). Added within v1 - companion, sent only by a phone (a phone session, or the network session of an ios or android device), which sends no other one but companion_page, below (403 audience_denied, rule via_not_for_session); for the audience it is engine_screen, and the audit log says companion. Added within v1 - companion_page, sent only by a phone for what the app's page opened inside it asks; for the audience and for what it may do it is app_page (the owner's phone, the ai group's grants), it is served its own closed list of operations (rule owner_only) and the audit log says companion_page. */
+                /** @description Network door only, set by the guest's engine (whatever a page sends is dropped). app_page acts as the person audience with the group's grants cut by the ai group's; engine_screen acts as the person-trusted audience with the group's grants. Default app_page. Added within v1 (server.yaml) - control_channel, with an admin session only, is the ai audience (the owner's AI through the owner's engine). Added within v1 - companion, sent only by a phone (a phone session, or the network session of an ios or android device), which sends no other one but companion_page, below (403 audience_denied, rule via_not_for_session); for the audience it is engine_screen, and the audit log says companion. Added within v1 - companion_page, sent only by a phone for what the app's page opened inside it asks; for the audience and for what it may do it is app_page (the owner's phone, the ai group's grants), it is served its own closed list of operations (rule owner_only) and the audit log says companion_page. Added within v1 (capability people-ai) - person_ai, sent only by a person's own engine when it forwards a call of that person's own AI (forwardRemoteAppGet); a page's is dropped and comes in as app_page. The host admits it as that person's AI (the person checked again on every call, the owner's switch, the limits per person and AI client), acting with the person's group cut by the ai group's, serves it its own closed list of operations (rule owner_only) and the audit log says person_ai. */
                 "VillApps-Via"?: components["parameters"]["Via"];
                 /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
@@ -19643,6 +23480,8 @@ export interface operations {
                     app?: string;
                     /** @description Added within v1. `as: restore` only: the person read `loses` and goes on. Without it, when something protected would be lost, `409 conflict`, rule `protected_records_lost`, and what was kept ready stays. It accepts what was said (`loses`, or the last refusal): if a record, a protection or the chain that was not said would be lost now, or, when the confirmation arrives ten minutes after it was said or later, more audit entries, it is refused again with the new numbers. */
                     accept_loss?: boolean;
+                    /** @description Added within v1 (capability `server-projects`, server.yaml). `as: update` only: the fingerprint (SHA-256, hex) of the app's production photo over `app/` without `app/data/` that the person who publishes saw. Under the app's lock and before replacing anything the engine computes it again; if it differs, `409 conflict`, rule `villa_target_changed`, nothing is changed and what was kept ready stays. */
+                    expected?: string;
                     /** @description Added within v1. Files in mode data: the person read that the file's log does not match its chain (it was altered before the file was written; everything else in the file is whole) and opens it anyway: the app opens in `tampered` (keeping.yaml), its log gets an entry `audit_tampered` and the answer says `log_tampered`. Without it, `409 conflict`, rule `villa_log_tampered`, and what was kept ready stays. A damaged file is `villa_damaged` with or without it. */
                     accept_tampered?: boolean;
                 };
@@ -20784,6 +24623,268 @@ export interface operations {
             500: components["responses"]["ServiceUnreachable"];
         };
     };
+    forwardServerAccessesGet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The other VillApps' answer, with its status (`201` on granting). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardServerAccessGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessGrantDraft"];
+            };
+        };
+        responses: {
+            /** @description The other VillApps' answer, with its status (`201` on granting). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardServerAccessChange: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `etag` of the access in listAccesses; a different one is `412 precondition_failed`, rule `stale`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+                access: components["parameters"]["Access"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The other VillApps' answer, with its status (`201` on granting). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardServerAccessWithdraw: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `etag` of the access in listAccesses; a different one is `412 precondition_failed`, rule `stale`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+                access: components["parameters"]["Access"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The other VillApps' answer, with its status (`201` on granting). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    forwardServerAccessRequestDecline: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+                request: components["parameters"]["Request"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The other VillApps' answer, with its status (`201` on granting). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    bringServerProject: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+                /** @description App id (app/app.json id). */
+                app: components["parameters"]["App"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    as?: components["schemas"]["appId"];
+                };
+            };
+        };
+        responses: {
+            /** @description The work copy, opened here. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        app: components["schemas"]["appId"];
+                        mark: components["schemas"]["ServerProjectMark"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
+    publishServerProject: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description Server id on this (the owner's) engine. */
+                server: components["parameters"]["Server"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    app: components["schemas"]["appId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Published. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        app: components["schemas"]["appId"];
+                        /** @enum {string} */
+                        result: "updated" | "created";
+                        /** @description The project was in production and stays in works because closing failed. */
+                        works_left_open?: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["ServiceUnreachable"];
+        };
+    };
     enrollAdminDevice: {
         parameters: {
             query?: never;
@@ -21141,7 +25242,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The folder and its copies (an empty list when the folder does not exist). */
+            /** @description The folder and its copies (an empty list when the copies folder does not exist inside a backup folder that is there, or the plan has no chosen folder yet). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -21175,7 +25276,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
+            /** @description The backup folder of the plan is not there (a disk that is not connected), rule `backup_folder_missing`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     openAdminCopy: {
@@ -28931,6 +33040,975 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listDelegations: {
+        parameters: {
+            query?: {
+                /** @description Only the automatic approvals of this AI client (its id, listAiClients). */
+                client?: components["parameters"]["ClientQuery"];
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automatic approvals, the newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createDelegation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "client": 3,
+                 *       "app": "project_plan",
+                 *       "operations": [
+                 *         "setBrand",
+                 *         "restoreTrash"
+                 *       ],
+                 *       "expires": "week"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DelegationDraft"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delegation: components["schemas"]["Delegation"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    pauseDelegations: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused (also when they already were). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    resumeDelegations: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed (also when they were not paused). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    pauseDelegation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an automatic approval (`id`). */
+                delegation: components["parameters"]["Delegation"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delegation: components["schemas"]["Delegation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    resumeDelegation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an automatic approval (`id`). */
+                delegation: components["parameters"]["Delegation"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delegation: components["schemas"]["Delegation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeDelegation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an automatic approval (`id`). */
+                delegation: components["parameters"]["Delegation"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRevoked"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    requestAiClient: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Asistente de la oficina",
+                 *       "nonce_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AiClientRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered; its credential waits for the claim with the nonce. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        client: components["schemas"]["AiClient"];
+                        /** Format: date-time */
+                        claim_until: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    claimAiClientCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiClientClaim"];
+            };
+        };
+        responses: {
+            /** @description The credential, in this answer only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        client: components["schemas"]["AiClient"];
+                        credential: components["schemas"]["Secret"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listChanges: {
+        parameters: {
+            query?: {
+                /** @description The `cursor` of the last answer, as it came. Opaque; never build one. */
+                cursor?: components["parameters"]["parameters-Cursor"];
+                /** @description Seconds to wait for an event when there is none, 0 to 25. Default 0. */
+                wait?: components["parameters"]["parameters-Wait"];
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events and the new cursor. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "cursor": "v1.k3J9xQ2mZb7Wc1d8TfRa0g",
+                     *       "events": [
+                     *         {
+                     *           "kind": "records",
+                     *           "at": "2026-12-14T16:02:11Z",
+                     *           "app": "project_plan",
+                     *           "screen": "app.tareas",
+                     *           "ids": [
+                     *             41,
+                     *             42
+                     *           ]
+                     *         },
+                     *         {
+                     *           "kind": "act",
+                     *           "at": "2026-12-14T16:03:40Z",
+                     *           "app": "project_plan",
+                     *           "act": "a17",
+                     *           "state": "applied"
+                     *         }
+                     *       ],
+                     *       "resync": [],
+                     *       "more": false
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ChangeFeed"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listAiTasks: {
+        parameters: {
+            query?: {
+                /** @description Only the tasks of this app. */
+                app?: components["parameters"]["AppQuery"];
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks, the newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createAiTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ai-task.schema"];
+            };
+        };
+        responses: {
+            /** @description Created and active. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        task: components["schemas"]["AiTask"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    pauseAiTasks: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused (also when they already were). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    resumeAiTasks: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed (also when they were not paused). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    setAiTaskSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "runs_per_day": 50
+                 *     }
+                 */
+                "application/json": components["schemas"]["AiTaskSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTaskSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getAiTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI task (`id`). */
+                task: components["parameters"]["Task"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task. */
+            200: {
+                headers: {
+                    /** @description Of the task as it is now; `If-Match` of updateAiTask. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        task: components["schemas"]["AiTask"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAiTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` of getAiTask; a different one is `412 precondition_failed`, rule `stale`. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description The id of an AI task (`id`). */
+                task: components["parameters"]["Task"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ai-task.schema"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        task: components["schemas"]["AiTask"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    deleteAiTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI task (`id`). */
+                task: components["parameters"]["Task"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    pauseAiTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI task (`id`). */
+                task: components["parameters"]["Task"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        task: components["schemas"]["AiTask"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    resumeAiTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI task (`id`). */
+                task: components["parameters"]["Task"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        task: components["schemas"]["AiTask"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listAiTaskRuns: {
+        parameters: {
+            query?: {
+                /** @description How many runs, 1 to 100. Default 20. */
+                limit?: components["parameters"]["RunLimit"];
+                /** @description Only runs older than this one (its `id`), for the next page. */
+                before?: components["parameters"]["RunBefore"];
+            };
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                /** @description The id of an AI task (`id`). */
+                task: components["parameters"]["Task"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["AiTaskRun"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAccesses: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accesses, the newest first in each list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    grantAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessGrantDraft"];
+            };
+        };
+        responses: {
+            /** @description Granted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access: components["schemas"]["Access"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    changeAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `etag` of the access in listAccesses; a different one is `412 precondition_failed`, rule `stale`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                access: components["parameters"]["Access"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reach: components["schemas"]["access.schema"];
+                    superadmin?: components["schemas"]["Superadmin"];
+                    confirm?: components["schemas"]["SuperadminConfirm"];
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access: components["schemas"]["Access"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    withdrawAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `etag` of the access in listAccesses; a different one is `412 precondition_failed`, rule `stale`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                access: components["parameters"]["Access"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access: components["schemas"]["Access"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    requestAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    contact: components["schemas"]["accountId"];
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["AccessRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    declineAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                request: components["parameters"]["Request"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request: components["schemas"]["AccessRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    acceptAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                received: components["parameters"]["Received"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        received: components["schemas"]["ReceivedAccess"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    enrollAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of error messages and of localized texts (es, en in this version); default the app language. Added within v1 (capability languages-6) - also zh-CN, ru, hi and ar; how a tag matches is in app-state.yaml, Languages. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    app: components["schemas"]["appId"];
+                    proof: components["schemas"]["PersonProof"];
+                    device: components["schemas"]["DeviceDeclaration"];
+                };
+            };
+        };
+        responses: {
+            /** @description Enrolled. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrollment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
 }

@@ -577,7 +577,10 @@ schemas:
           additionalProperties: false
           properties:
             to:
-              $ref: '#/schemas/Recipient'
+              description: The recipient as named in the request. `business_owner` (added within v1) only answers a `ctx.notify` of an action that named the business owner (functions.yaml); `unknown` when the system has none.
+              oneOf:
+                - $ref: '#/schemas/Recipient'
+                - const: business_owner
             result:
               enum: [sent, not_visible, self, unknown]
   NoticeRecipientList:

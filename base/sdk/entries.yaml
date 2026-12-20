@@ -185,6 +185,7 @@ paths:
       x-villapps-capability: entries
       x-villapps-ai:
         path: prepare
+        class: [authority]
         secret_out:
           - "/url"
         title:

@@ -1,0 +1,850 @@
+# VillApps engine contract v1: accesses between VillApps ("Accesos"). One account asks for access to the
+# VillApps of a contact; the owner of that VillApps grants it with a breadth (a screen, some fields of a screen or
+# queries, a project or everything, times view, create, edit, delete and export); the person who received it, and
+# their AI through their own VillApps, operate what was granted.
+#
+# Part of the same OpenAPI document as openapi.yaml and the other yaml files, which reference every path and schema
+# below with `$ref: './accesses.yaml#/...'`. It is not a second contract: Redocly lints and bundles the files as one,
+# and every rule of openapi.yaml (audiences, authority, errors, versioning) applies here. Everything here was added
+# within v1 (capability `accesses`); nothing earlier was renamed, removed or narrowed. An engine that does not
+# announce `accesses` answers these routes 501, rule `not_implemented`.
+#
+# - An access is granted by a VillApps (the installation where the data lives) to an account, never to a machine: every
+#   device of that account enters with its person proof. One access per account and VillApps. It is kept in the
+#   granting engine and, in each project it reaches, it is a person of a group `acceso_<access id without hyphens>`
+#   (`Group.kind: access`, people.yaml) whose permissions are derived from the breadth on every reload: a screen added
+#   later is denied. That group is not edited with the group operations nor receives other people (`409 conflict`,
+#   rule `access_group_fixed`); it changes here. An account that is already a person of a reached project does not
+#   also get an access there (`409 conflict`, rule `access_person_exists`). The reach is `schemas/access.schema.json`.
+#   A whole project gives no entries from the internet nor external sources; loads and actions with code only with
+#   create and edit; export only when the breadth has it. Row rules are not part of these accesses.
+# - A piece that names a screen is read with the screen's `title` (`schemas/access.schema.json`, `readOnly`), so nobody
+#   reads «app.tareas» where the screen is called «Tareas»: the granting engine adds it to what it answers and to the
+#   notice, only for the screens the piece names; whoever receives it keeps it as plain text (up to 200 characters,
+#   no control characters; otherwise the id is said). It is not part of the breadth: in a request it is accepted and
+#   ignored, and what is stored and enforced never carries it.
+# - Asking (`requestAccess`) needs a linked account and an accepted contact; the request travels by the messages
+#   between engines as data next to the text (`solicitud_acceso`), reaches every VillApps of that contact, and the
+#   receiving engine keeps at most 3 pending and 10 a day per sender (`409 conflict`, rule `access_requests_limit`; a
+#   sender who is not an accepted contact is not admitted at all). An older engine shows the text only.
+# - Granting does not need a previous request. When the access answers a request (`request`), the person who asked is
+#   connected at once; when it does not, the person who receives it says yes first with `acceptAccess` on their own
+#   engine (received `state: offered` until then). Nothing connects to a foreign VillApps without the yes of whoever
+#   receives it. The grantor's engine tells the receiver by a message (`acceso`, with the state, everything or the
+#   projects with their titles and breadth, the request it answers and the access `version`, which grows with every
+#   change; the receiver ignores a notice not newer than the last one it applied, so a late one never shows a wider
+#   breadth nor offers the access again). A withdrawn notice for an unknown access that names a pending request this
+#   engine sent to that same account is the answer no (declined, or not admitted by the limits): that request becomes
+#   `declined` in `sent`. The grantor's screen shows the access `accepted` from the first entry of whoever received
+#   it.
+# - Granting, changing and withdrawing are of authority: the AI prepares them (class `authority`) and a person approves
+#   them on the screens of this engine; the owner's own phone may approve them too. An app page, a
+#   guest's phone or the network door get `403 audience_denied`. Withdrawing marks the access first and then cuts: the
+#   next call of the person or of their AI to what was withdrawn is `403`, without waiting for the session to expire.
+# - Entering (`enrollAccess`) goes once per project, on the network door without a session, with a person proof of the
+#   account the access names (`inst` included); without a current access to that project, `403 permission_denied`,
+#   rule `access_not_granted`. The device credential lives in the secrets of the receiving engine and no answer gives
+#   it to an AI. No breadth, not even everything, reads or sends the grantor's messages, reaches the apps of other
+#   people the grantor opens, nor the accesses the grantor received: what enters by the network never leaves by
+#   another forwarding.
+# - `listAccesses` returns only this engine's own connections: what it granted (with the requests it received) and
+#   what it received (with the requests it sent); never those of third parties. Each granted access carries its `etag`;
+#   `changeAccess` and `withdrawAccess` take it as `If-Match` (a different one is `412 precondition_failed`, rule
+#   `stale`).
+# - Changing a live access never closes the person's sessions: each call reads what it reaches today. Reducing ends
+#   the open streams of the person (they reconnect with the new reach); widening cuts nothing; saving the same reach
+#   writes, notifies and audits nothing. Only withdrawing closes the sessions.
+# - A granted access in force says, read-only (`not_shared`), which reached projects the person cannot enter yet and
+#   why, with the rule of sharing that stops them (for example `sharing_needs_page`). It is computed when read, so it
+#   goes away once the project is shared and also names projects created later.
+#
+# While the account of this engine has not accepted the Terms (`terms.pending`, people.yaml `acceptAccountTerms`),
+# `requestAccess`, `grantAccess`, `changeAccess` and `acceptAccess` wait with `409 conflict`, rule `terms_pending`
+# (also an act an AI prepared and a person approves); withdrawing, declining a request and reading do not, and
+# withdrawing cuts at once even though its notice waits to leave. Nothing goes to another account meanwhile: the
+# notices wait in the queue and the entry to a received project is not tried, and both resume when the owner accepts.
+# At the granting engine `enrollAccess` answers `403 permission_denied`, rule `host_terms_pending`, without counting the
+# attempt, and the calls of a person of an access are refused the same way, like those of any other person.
+#
+# Superadministrator (added within v1, capability `superadmin`; an engine that does not announce it
+# refuses `superadmin` and `confirm` as unknown fields and never answers the fields below). An access may carry the
+# mark `superadmin`: the whole VillApps with every action (`reach` exactly `{"everything": {"actions": [view, create,
+# edit, delete, export]}}`, otherwise `422 validation_failed`, rule `access_breadth_invalid`, field `/reach`) plus the
+# administration of this engine through an admin session (server.yaml, authority `admin_device`): people, groups,
+# grants, sharing, backups, updates and restarts, removing a project or restoring a backup (with its yes on the
+# screen), and listAccesses, grantAccess, changeAccess, withdrawAccess, declineAccessRequest and confirmPendingChange
+# (declining the request of an account that is a live superadministrator is `409 conflict`, rule `is_superadmin`).
+# Never this engine's
+# account (email, password), its payment, its messages, contacts, forwards, approvals or AI tasks; never pairing,
+# cancelling or removing phones nor notice phones, activating the license or its seats, the AI settings of the engine
+# and its steps, the backup passphrase, nor stopping the engine (`403 audience_denied`, rule `owner_only`). Every
+# operation an admin session or `admins` reaches is classified for a superadministrator; one that is not is refused.
+# - Granting it, or raising an access to it (`superadmin: true` in grantAccess or changeAccess), is done only by the
+#   owner on an engine screen of this computer, after writing in `confirm` the email of the account that receives it
+#   (trimmed, any case; otherwise `400 bad_request`, rule `access_superadmin_confirmation`, field `/confirm`). From a
+#   phone, an AI (prepared or approved), the network or an app page it is `403 audience_denied`, rule `owner_only`;
+#   an AI's `prepareAct` gets it already when preparing, and nothing waits in the approvals.
+#   `superadmin` left out is `false`: changing a superadministrator with `superadmin: false` (or without it) lowers it
+#   to the reach sent, closes its admin sessions and keeps the rest as a change of breadth.
+# - A superadministrator never grants superadmin, nor changes or withdraws the access of a superadministrator (its own
+#   included): `409 conflict`, rule `is_superadmin`; the owner does. It grants other accesses to the owner's contacts
+#   by writing their email (`email` in grantAccess; one that is not an accepted contact is always the same `409
+#   conflict`, rule `contact_not_accepted`) or answering a request with the account that sent it, never seeing the list
+#   of contacts: `account` is taken from it only together with a `request` that is pending and of that account; any
+#   other `account` (without `request`, with an unknown one, one no longer pending or of another account) is always the
+#   same `404 not_found`, rule `access_request_unknown`, before looking at the contacts. A withdrawal it makes takes
+#   effect only on the access as it read it: one the owner raised to superadministrator meanwhile is `409 conflict`,
+#   rule `is_superadmin`, and one that changed otherwise, `412`, rule `stale`. It never lowers or removes the
+#   account the license names as business owner (`409 conflict`, rule `is_business_owner`).
+# - Withdrawing it, or the owner revoking the contact, makes the next administrative call and the next data call of
+#   that account `403`. The same holds for any access: the person of an access passes only while its account is an
+#   accepted contact (`403 permission_denied`, rule `access_not_granted`), and within a minute its open sessions end.
+#   While the engine has not yet heard the list of contacts from the accounts service (after a restart without
+#   internet) an ordinary access is judged as before, by its validity and reach alone, so the local network keeps
+#   working; a superadministrator's is `403 access_not_granted` (it fails closed) and its open streams end. A revocation made from
+#   another device reaches this engine with its next heartbeat, within a minute. Without a live superadministrator the admin door of a desktop engine is closed.
+# - An earlier engine on the same database sees a plain access to everything with every action, never more: the mark
+#   is kept apart and is void once that engine changes the access.
+# - Whoever receives it sees it in `received` with `superadmin: true` and, once accepted, as a row of "My servers" of
+#   kind `superadmin` (server.yaml, `Server.kind`, `Server.access`), through which its person and its AI administer that
+#   VillApps; nothing towards that row is approved by an automatic approval. What its AI prepares for that VillApps
+#   waits in this engine's approvals and a person approves it here; what that VillApps never serves a
+#   superadministrator (not in its list, e.g. pairing a phone: `403 owner_only`; granting superadmin there: `409
+#   is_superadmin`) is refused already when preparing. Audited in the grantor's log with the account of
+#   whoever acted and, for an AI, its client.
+# - Every write a superadministrator makes (any method but GET) is recorded: the operations that write their own audit
+#   entry in a project do so with its account and, for an AI, its client; every other one (restarting or updating,
+#   backups, copies, `.villa` openings, secrets of functions and entries, sources, uploads, blueprint writes, declining a
+#   request…) is recorded by this engine BEFORE it is served and closed with its outcome afterwards, and shown on the
+#   access as `calls` (`SuperadminCall`, the newest 100). If it cannot be recorded it is not served: `500
+#   internal_error`, rule `superadmin_call_unrecorded`. A call this engine could not close (it stopped, the connection was
+#   cut) stays `started`. Nobody edits or deletes them, and no operation does; never a body nor a secret.
+#
+# Rules of these operations (added within v1; the ErrorCode list does not grow for them): 500 internal_error:
+# superadmin_call_unrecorded (any write of a superadministrator, see above); 400 bad_request:
+# access_superadmin_confirmation; 403 permission_denied:
+# access_not_granted, host_terms_pending; 403 audience_denied: owner_only; 404 not_found: access_unknown, access_request_unknown; 409
+# conflict: terms_pending, access_requests_limit, access_person_exists, access_group_fixed, is_superadmin, access_state (the request, access or
+# received access is no longer in a state that admits the operation), account_required, contact_not_accepted, app_stopped (a
+# reached project the owner stopped: see `grantAccess` and `changeAccess`); 412
+# precondition_failed: stale; 422 validation_failed: access_breadth_invalid. Audited in each reached project:
+# `access_granted`, `access_changed`, `access_withdrawn`.
+paths:
+  /v1/accesses:
+    get:
+      tags: [accesses]
+      operationId: listAccesses
+      summary: The accesses this VillApps granted and received, and their requests
+      description: |
+        Only this engine's own connections, each with its breadth: `granted` (what this VillApps granted, with its
+        `etag`), `requests` (requests other accounts sent to this VillApps), `received` (accesses other VillApps
+        granted to this engine's account) and `sent` (requests this engine sent). Never a third party's connection.
+      x-villapps-audience: [person-trusted, ai]
+      x-villapps-authority: [owner, ai]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: see
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The accesses, the newest first in each list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/schemas/AccessList'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+    post:
+      tags: [accesses]
+      operationId: grantAccess
+      summary: Grant an access to an account, with a reach
+      description: |
+        To an accepted contact, named by its account or, added within v1, its email (`409 conflict`, rule
+        `contact_not_accepted`), with the reach the grantor chooses, which
+        may be less than what was asked. With `request`, it answers that request (`404 not_found`, rule
+        `access_request_unknown`; one already granted or declined, `409 conflict`, rule `access_state`) and the person
+        who asked is connected at once; without it, they accept it first. One access per account: a second grant to
+        the same account is `409 conflict`, rule `access_state` (change the one there is). Turns sharing on in what it
+        reaches, in the same yes. Audited (`access_granted`) in each reached project. A project the owner stopped cannot be
+        named in a list (`409 conflict`, rule `app_stopped`, `field` the project); with everything, it joins when it starts.
+        Added within v1 (capability `superadmin`): with `superadmin: true` and `confirm`, a superadministrator (see the
+        head of this file); only the owner on an engine screen of this computer.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Otorgar un acceso
+          en: Grant an access
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/AccessGrantDraft'
+      responses:
+        '201':
+          description: Granted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access]
+                properties:
+                  access:
+                    $ref: '#/schemas/Access'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/accesses/{access}:
+    put:
+      tags: [accesses]
+      operationId: changeAccess
+      summary: Change the reach of an access this VillApps granted
+      description: |
+        The whole reach again. Reducing takes effect on the next call of the person or of their AI and ends their open
+        streams, without closing their sessions; widening also turns sharing on in what it reaches. The same reach
+        again changes nothing (same `etag`, no notice, no audit). A withdrawn access is `409 conflict`, rule
+        `access_state`. A project the access already reaches that the owner stopped takes the same breadth or a narrower
+        one, which is the truth at once and is applied when the project starts, the door staying closed for that access
+        there until then; widening it or adding a stopped project is `409 conflict`, rule `app_stopped`. Audited
+        (`access_changed`, or `access_granted` and `access_withdrawn` in the projects it starts or stops reaching).
+        Added within v1 (capability `superadmin`): `superadmin: true` with `confirm` raises it (only the owner on an
+        engine screen of this computer); `superadmin` false or left out on a superadministrator lowers it. A
+        superadministrator changing a superadministrator is `409 conflict`, rule `is_superadmin`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Cambiar un acceso
+          en: Change an access
+      parameters:
+        - $ref: '#/parameters/Access'
+        - $ref: '#/parameters/IfMatch'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reach]
+              additionalProperties: false
+              properties:
+                reach:
+                  $ref: './schemas/access.schema.json'
+                superadmin:
+                  $ref: '#/schemas/Superadmin'
+                confirm:
+                  $ref: '#/schemas/SuperadminConfirm'
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access]
+                properties:
+                  access:
+                    $ref: '#/schemas/Access'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/accesses/{access}/withdraw:
+    post:
+      tags: [accesses]
+      operationId: withdrawAccess
+      summary: Withdraw an access this VillApps granted
+      description: |
+        Marks the access withdrawn, then removes its group and person from each project and cuts their sessions; the
+        next call of the person or of their AI is `403`. The id is never reused: the audit log keeps pointing at it.
+        Withdrawing one already withdrawn answers it as it is. Audited (`access_withdrawn`). Added within v1 (capability
+        `superadmin`): a superadministrator withdrawing a superadministrator is `409 conflict`, rule `is_superadmin`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Retirar un acceso
+          en: Withdraw an access
+      parameters:
+        - $ref: '#/parameters/Access'
+        - $ref: '#/parameters/IfMatch'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Withdrawn.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access]
+                properties:
+                  access:
+                    $ref: '#/schemas/Access'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '412':
+          $ref: './openapi.yaml#/components/responses/PreconditionFailed'
+  /v1/access-requests:
+    post:
+      tags: [accesses]
+      operationId: requestAccess
+      summary: Ask a contact for access to their VillApps
+      description: |
+        Needs a linked account (`409 conflict`, rule `account_required`) and an accepted contact (`409 conflict`, rule
+        `contact_not_accepted`). Sent by the messages between engines to every VillApps of that contact, with a text of
+        up to 500 characters. The receiving engine keeps at most 3 pending and 10 a day per sender; beyond that the
+        answer is `409 conflict`, rule `access_requests_limit`. Kept in `sent` of listAccesses.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Pedir acceso a un VillApps
+          en: Ask for access to a VillApps
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact]
+              additionalProperties: false
+              properties:
+                contact:
+                  $ref: './schemas/common.schema.json#/$defs/accountId'
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        '201':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request]
+                properties:
+                  request:
+                    $ref: '#/schemas/AccessRequest'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+  /v1/access-requests/{request}/decline:
+    post:
+      tags: [accesses]
+      operationId: declineAccessRequest
+      summary: Decline a request for access this VillApps received
+      description: |
+        The request becomes `declined` and the sender's engine is told by a message. One already granted or declined is
+        `409 conflict`, rule `access_state`. A superadministrator may decline one too (capability `superadmin`), except the
+        request of an account that is a live superadministrator: `409 conflict`, rule `is_superadmin`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: prepare
+        title:
+          es: Rechazar una solicitud de acceso
+          en: Decline a request for access
+      parameters:
+        - $ref: '#/parameters/Request'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Declined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request]
+                properties:
+                  request:
+                    $ref: '#/schemas/AccessRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/received-accesses/{received}/accept:
+    post:
+      tags: [accesses]
+      operationId: acceptAccess
+      summary: Accept an access another VillApps granted without being asked
+      description: |
+        The yes of whoever receives it: an access granted without a request waits as `offered` and nothing connects to
+        that VillApps until this is called; then it is `accepted` and this engine enters its projects. On an access
+        already `accepted` it is idempotent: it connects again the projects whose connection the person removed by hand
+        (`connection.state: removed`) and retries at once those that failed. A withdrawn one is `409 conflict`, rule
+        `access_state`.
+      x-villapps-audience: [person-trusted]
+      x-villapps-authority: [owner]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: prepare
+        class: [authority]
+        title:
+          es: Aceptar un acceso
+          en: Accept an access
+      parameters:
+        - $ref: '#/parameters/Received'
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received:
+                    $ref: '#/schemas/ReceivedAccess'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './openapi.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+  /v1/network/access-enrollments:
+    post:
+      tags: [accesses]
+      operationId: enrollAccess
+      summary: An account with an access enters one project of this VillApps (network door, no session)
+      description: |
+        Served only by the network door (also through the internet door), per project. The receiving engine sends a
+        person proof for this host and the device it runs on. The host checks, in this order: the address and TLS, the
+        attempt limit (`403 permission_denied`, rule `too_many_attempts`), sharing on for that app (rule `sharing_off`,
+        and `internet_sharing_off` through the internet door), the proof (`401 unauthenticated`, rules `proof_invalid`,
+        `proof_expired`, `proof_wrong_host`) and that a current access of the proof's account reaches that app (`403
+        permission_denied`, rule `access_not_granted`; also while it is offered, being withdrawn or withdrawn). Then it
+        returns a device credential (kept by the host only as a fingerprint) and a first network session in the
+        access's group, as enrollDevice does; after that the account enters again with createNetworkSession. Audited
+        (`device_enrolled`).
+      x-villapps-audience: [network]
+      x-villapps-authority: [anyone]
+      x-villapps-capability: accesses
+      x-villapps-ai:
+        path: none
+        reason: "A network entry route a device calls without a session."
+      security:
+        - {}
+      parameters:
+        - $ref: './openapi.yaml#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, proof, device]
+              additionalProperties: false
+              properties:
+                app:
+                  $ref: './schemas/common.schema.json#/$defs/appId'
+                proof:
+                  $ref: './people.yaml#/schemas/PersonProof'
+                device:
+                  $ref: './people.yaml#/schemas/DeviceDeclaration'
+      responses:
+        '201':
+          description: Enrolled.
+          content:
+            application/json:
+              schema:
+                $ref: './people.yaml#/schemas/Enrollment'
+        '400':
+          $ref: './openapi.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './openapi.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+parameters:
+  Access:
+    name: access
+    in: path
+    required: true
+    schema:
+      $ref: '#/schemas/AccessId'
+  Request:
+    name: request
+    in: path
+    required: true
+    schema:
+      $ref: '#/schemas/AccessId'
+  Received:
+    name: received
+    in: path
+    required: true
+    schema:
+      $ref: '#/schemas/AccessId'
+  IfMatch:
+    name: If-Match
+    in: header
+    required: false
+    description: The `etag` of the access in listAccesses; a different one is `412 precondition_failed`, rule `stale`.
+    schema:
+      type: string
+      maxLength: 200
+schemas:
+  AccessId:
+    type: string
+    format: uuid
+    description: The id of an access, a request or a received access (a UUID). Never reused.
+  AccessGrantDraft:
+    type: object
+    required: [reach]
+    oneOf:
+      - required: [account]
+      - required: [email]
+    additionalProperties: false
+    properties:
+      account:
+        $ref: './schemas/common.schema.json#/$defs/accountId'
+      email:
+        type: string
+        minLength: 1
+        maxLength: 320
+        description: |
+          Added within v1 (capability `superadmin`): instead of `account`, the email of an accepted contact of this VillApps
+          (trimmed, any case), so whoever grants without seeing the list of contacts (a superadministrator) can name
+          them. Exactly one of `account` and `email` (`400 bad_request`, rule `one_of`, field `/account`). It is looked
+          up only among the accepted contacts: any other email, of an account that exists or not, is the same
+          `409 conflict`, rule `contact_not_accepted` (field `/email`).
+      reach:
+        $ref: './schemas/access.schema.json'
+      request:
+        description: The request this grant answers, if any.
+        $ref: '#/schemas/AccessId'
+      superadmin:
+        $ref: '#/schemas/Superadmin'
+      confirm:
+        $ref: '#/schemas/SuperadminConfirm'
+  Superadmin:
+    type: boolean
+    default: false
+    description: |
+      Added within v1 (capability `superadmin`). A superadministrator: `reach` must be everything with every action and
+      `confirm` the email of the account that receives it; only the owner on an engine screen of this computer. Left
+      out, `false`.
+  SuperadminConfirm:
+    type: string
+    minLength: 1
+    maxLength: 320
+    description: |
+      Added within v1 (capability `superadmin`). With `superadmin: true`, the email of the account that receives it,
+      written by the owner on the screen that says what it can do, that the owner can withdraw it and what VillApps does
+      not prevent (`400 bad_request`, rule `access_superadmin_confirmation`, otherwise). Read only then; never stored.
+  Access:
+    type: object
+    description: An access this VillApps granted.
+    required: [id, person, reach, state, etag, granted_at]
+    properties:
+      id:
+        $ref: '#/schemas/AccessId'
+      person:
+        $ref: './people.yaml#/schemas/PersonRef'
+      reach:
+        $ref: './schemas/access.schema.json'
+      state:
+        enum: [applying, active, withdrawing, withdrawn]
+      etag:
+        type: string
+        maxLength: 200
+        description: For If-Match of changeAccess and withdrawAccess.
+      request:
+        $ref: '#/schemas/AccessId'
+      accepted:
+        type: boolean
+        description: false while the person has not accepted an access granted without a request.
+      superadmin:
+        type: boolean
+        description: Added within v1 (capability `superadmin`). true for a superadministrator; absent or false otherwise.
+      granted_at:
+        type: string
+        format: date-time
+      changed_at:
+        type: string
+        format: date-time
+      calls:
+        type: array
+        readOnly: true
+        maxItems: 100
+        description: |
+          Added within v1 (capability `superadmin`). What this account did here as superadministrator that left no entry
+          of its own in a project's audit log in the same step as the change (also what was refused, such as a grant to
+          an email that is not a contact), the newest first (at most 100). Read only; absent when there is none.
+        items:
+          $ref: '#/schemas/SuperadminCall'
+      not_shared:
+        type: array
+        readOnly: true
+        maxItems: 100
+        description: |
+          While in force, the reached projects the person cannot enter yet because they are not shared, and why. Read
+          only: computed when read, absent when there is none.
+        items:
+          type: object
+          required: [app, title, reason]
+          properties:
+            app:
+              type: string
+              maxLength: 64
+            title:
+              type: string
+              maxLength: 200
+            reason:
+              type: object
+              required: [rule, message]
+              properties:
+                rule:
+                  type: string
+                  maxLength: 64
+                  description: The rule of sharing that stops it, as the sharing operations answer it.
+                message:
+                  type: object
+                  required: [es, en]
+                  properties:
+                    es:
+                      type: string
+                      maxLength: 500
+                    en:
+                      type: string
+                      maxLength: 500
+  SuperadminCall:
+    type: object
+    description: |
+      Added within v1 (capability `superadmin`). One write of a superadministrator recorded by this engine before it was
+      served (see "Superadministrator" above). Never a body, a secret nor an email; the person is the access's.
+    required: [id, operation, via, at, outcome]
+    properties:
+      id:
+        type: integer
+        format: int64
+      operation:
+        type: string
+        maxLength: 80
+        description: The `operationId` called.
+      app:
+        type: string
+        maxLength: 64
+        description: The project it was called on, if the route names one.
+      via:
+        type: string
+        maxLength: 40
+        description: |
+          As `AuditEntry.actor.via`; `control_channel` when it was the superadministrator's AI (with or without
+          `ai_client`: a call by their AI always says so, even if its client did not give a name).
+      ai_client:
+        type: string
+        maxLength: 200
+        description: |
+          The AI client, when it was the superadministrator's AI, or the AI that prepared it when `approved`. Absent when
+          the AI gave no name.
+      approved:
+        type: boolean
+        description: |
+          Added within v1. Present and `true` when the superadministrator's AI prepared it (`ai_client`, if named) and the
+          superadministrator approved it in their VillApps (`via` says how they approved it).
+      at:
+        type: string
+        format: date-time
+      outcome:
+        enum: [started, done, failed]
+        description: |
+          `started`: recorded and not closed (being served, or this engine stopped or the connection was cut before it
+          answered); `done`: answered 2xx or 3xx; `failed`: answered an error, with its `status`, `code` and `rule`.
+      status:
+        type: integer
+        minimum: 100
+        maximum: 599
+      code:
+        type: string
+        maxLength: 64
+      rule:
+        type: string
+        maxLength: 64
+      ended_at:
+        type: string
+        format: date-time
+  AccessRequest:
+    type: object
+    description: A request for access, received by this VillApps (`person` asked) or sent by it (`person` was asked).
+    required: [id, person, state, at]
+    properties:
+      id:
+        $ref: '#/schemas/AccessId'
+      person:
+        $ref: './people.yaml#/schemas/PersonRef'
+      text:
+        type: string
+        maxLength: 500
+      state:
+        enum: [pending, granted, declined]
+      at:
+        type: string
+        format: date-time
+  ReceivedAccess:
+    type: object
+    description: An access another VillApps granted to this engine's account.
+    required: [id, host, everything, projects, state, requested, at]
+    properties:
+      id:
+        $ref: '#/schemas/AccessId'
+      host:
+        $ref: './people.yaml#/schemas/PersonRef'
+      everything:
+        type: boolean
+        description: Every project of that VillApps, also those created later.
+      actions:
+        description: With everything, the actions.
+        $ref: './schemas/access.schema.json#/$defs/actions'
+      projects:
+        type: array
+        maxItems: 100
+        items:
+          type: object
+          required: [app, title, breadth]
+          properties:
+            app:
+              $ref: './schemas/common.schema.json#/$defs/appId'
+            title:
+              type: string
+              maxLength: 200
+            breadth:
+              $ref: './schemas/access.schema.json#/$defs/breadth'
+            connection:
+              $ref: '#/schemas/ReceivedConnection'
+      state:
+        enum: [offered, accepted, withdrawn]
+      requested:
+        type: boolean
+        description: true when it answers a request this engine sent.
+      superadmin:
+        type: boolean
+        description: Added within v1 (capability `superadmin`). true when that VillApps made this account its superadministrator.
+      server:
+        description: |
+          Added within v1 (capability `superadmin`). With `superadmin` and accepted, the id of its row of kind
+          `superadmin` in "My servers" (server.yaml, `Server.id`), through which this engine administers that VillApps.
+        type: [integer, 'null']
+        format: int64
+      at:
+        type: string
+        format: date-time
+  ReceivedConnection:
+    type: object
+    description: |
+      This engine's connection to one project of a received access (`remotes`), and why it is not connected when it is
+      not. `state`: `waiting_acceptance` (offered: nothing connects until acceptAccess), `connecting` (an attempt is
+      pending or running), `connected` (open it with `remote`), `already_connected` (a connection of this person to
+      that app already existed and was kept; `remote` is that one), `not_connected` (the last attempt failed, or the
+      connection exists but does not answer; `reason` says why, and it is retried when the host writes, when
+      "Accesses" is opened or with acceptAccess), `removed` (the person removed it by hand; acceptAccess connects it
+      again) and `closed` (the access was withdrawn). Never a credential.
+    required: [state]
+    properties:
+      state:
+        enum: [waiting_acceptance, connecting, connected, already_connected, not_connected, removed, closed]
+      remote:
+        description: The id of the connection (`Remote.id`, remotes) to open, when there is one.
+        type: [integer, 'null']
+        format: int64
+      reason:
+        description: Why it is not connected, with the rule that left it so and a plain message.
+        oneOf:
+          - type: 'null'
+          - type: object
+            required: [rule, message]
+            properties:
+              rule:
+                type: string
+                maxLength: 100
+              message:
+                type: object
+                required: [es, en]
+                properties:
+                  es:
+                    type: string
+                    maxLength: 1000
+                  en:
+                    type: string
+                    maxLength: 1000
+  AccessList:
+    type: object
+    required: [granted, requests, received, sent]
+    properties:
+      granted:
+        type: array
+        maxItems: 1000
+        items:
+          $ref: '#/schemas/Access'
+      requests:
+        type: array
+        maxItems: 1000
+        items:
+          $ref: '#/schemas/AccessRequest'
+      received:
+        type: array
+        maxItems: 1000
+        items:
+          $ref: '#/schemas/ReceivedAccess'
+      sent:
+        type: array
+        maxItems: 1000
+        items:
+          $ref: '#/schemas/AccessRequest'

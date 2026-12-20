@@ -57,9 +57,14 @@ captura, como una persona que avisa desde un registro (`capture-screen-notices.m
 await ctx.notify('app.entries', created.record.id, { to: ['owner'], text: 'New computer: Ana, internet' })
 ```
 
-- `to` lista de 1 a 50 de `owner` y `person:<cuenta>`; `text` es texto plano de 140 caracteres como máximo.
-- El aviso **lo manda la acción** (su título es el remitente), así que el dueño lo recibe también, aunque la acción
-  corra como el dueño. El grupo de la acción debe ver el registro, y cada persona lo recibe solo si ahora ve esa pantalla
+- `to` lista de 1 a 50 de `owner`, `person:<cuenta>` y `business_owner`; `text` es texto plano de 140 caracteres como máximo.
+- `business_owner` es la forma de avisarle al dueño del negocio del sistema; el motor resuelve quién es y la acción nunca
+  necesita su cuenta. Solo `ctx.notify` lo acepta. Nombrarlo con `person:<cuenta>` es lo mismo que `business_owner`. El dueño del negocio ve todos los registros (actúa como
+  administrador), así que nunca da `not_visible`. Si el sistema no tiene uno, solo el resultado de esa entrada es
+  `unknown` y a él no se le manda nada; el resto de `to` sí se manda. Si además es el dueño de la máquina,
+  `["owner", "business_owner"]` manda un solo aviso y las dos entradas dicen `sent`.
+- El aviso **lo manda la acción** (su título es el remitente), y la acción nunca es su propio destinatario: el dueño de la máquina lo recibe cuando `owner` está en `to`, aunque la
+  acción corra como el dueño, y no recibe nada si `to` no lo nombra. El grupo de la acción debe ver el registro, y cada persona lo recibe solo si ahora ve esa pantalla
   y ese registro. Sale de inmediato a sus avisos y teléfonos, como cualquier aviso manual.
 - Contesta qué pasó con cada persona: `{ results: [{ to, result }] }`, con `result` `sent`, `not_visible`, `self` o
   `unknown`.

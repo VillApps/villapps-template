@@ -1,0 +1,8 @@
+{
+  "app": "project_plan",
+  "title": "Una corrida muy larga",
+  "instruction": "Revisa todo con calma.",
+  "trigger": { "kind": "every", "minutes": 1440 },
+  "scope": { "reads": ["app.tareas"], "writes": [], "runs": [], "notifies": [], "applies": [] },
+  "limits": { "run_minutes": 90 }
+}

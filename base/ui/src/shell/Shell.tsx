@@ -25,6 +25,8 @@ import { HomeView, HOME_ROUTE } from './Home'
 import { PendingBadge, PendingFailure, PendingProvider, usePending } from './pending'
 import { PanelButton } from '../permissions/PanelButton'
 import { useHashRoute } from './useHashRoute'
+import { NavIcon, NavText } from './NavItem'
+import { useMenuCollapsed } from './menuCollapsed'
 import { PIECES_CAPABILITY, type AppDefinition } from '../../../sdk'
 
 /**
@@ -37,8 +39,8 @@ function MessagesFoot() {
   if (embedded || !info?.capabilities.includes(MESSAGES_PANEL_CAPABILITY)) return null
   return (
     <div className="sidebar-foot">
-      <PanelButton panel="messages" className="nav-link">
-        <Icon name="document" /> {t('messages.title')}
+      <PanelButton panel="messages" className="nav-link" tip={t('messages.title')}>
+        <Icon name="chat" /> <NavText>{t('messages.title')}</NavText>
       </PanelButton>
     </div>
   )
@@ -48,7 +50,7 @@ const MESSAGES_PANEL_CAPABILITY = 'messages-panel'
 
 /** The shell: the menu derived from what was granted, the engine's notices and the open screen. */
 export function Shell() {
-  const { app, atoms, info, loading } = useEngine()
+  const { app, appId, atoms, info, loading, embedded } = useEngine()
   const index = useAtomIndex()
   const { text } = useI18n()
   const t = useT()
@@ -70,6 +72,8 @@ export function Shell() {
   const current = activity || loadsOpen || onHome ? null : (named ?? home)
 
   const production = useProduction()
+  // The menu can be reduced to a bar of icons; the choice is kept per app.
+  const [collapsed, toggleCollapsed] = useMenuCollapsed(appId, embedded)
 
   // The AI with the person: where it can take them and where they are.
   const showable = useMemo(() => new Set(menu.flatMap((entry) => (entry.items ? entry.items.map((leaf) => leaf.screen) : [entry.screen!]))), [menu])
@@ -89,16 +93,23 @@ export function Shell() {
     <PendingProvider current={current} navigate={navigate}>
     <LayoutsProvider>
     <BrandProvider>
-    <div className="shell">
+    <div className={collapsed ? 'shell menu-collapsed' : 'shell'}>
       <nav className="sidebar" aria-label={t('shell.menu')}>
-        <VillAppsMark />
+        <div className="sidebar-head">
+          <VillAppsMark />
+          {embedded ? null : (
+            <button type="button" className="nav-link sidebar-toggle" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')} data-tip={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}>
+              <Icon name={collapsed ? 'unfold' : 'fold'} />
+            </button>
+          )}
+        </div>
         <ClientBrand />
         <div className="brand">{text(app?.title ?? appDefinition?.title) || t('shell.app')}</div>
         <ul>
           {hasHome ? (
             <li>
-              <a href={`#/${encodeURIComponent(HOME_ROUTE)}`} aria-current={onHome ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(HOME_ROUTE) }}>
-                <Icon name="home" /> {t('home.title')}
+              <a href={`#/${encodeURIComponent(HOME_ROUTE)}`} aria-current={onHome ? 'page' : undefined} data-tip={t('home.title')} onClick={(e) => { e.preventDefault(); navigate(HOME_ROUTE) }}>
+                <Icon name="home" /> <NavText>{t('home.title')}</NavText>
               </a>
             </li>
           ) : null}
@@ -110,26 +121,26 @@ export function Shell() {
         <ul className="sidebar-base">
           {hasLoads || loadsOpen ? (
             <li>
-              <a href={`#/${encodeURIComponent(LOADS_ROUTE)}`} aria-current={loadsOpen ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(LOADS_ROUTE) }}>
-                <Icon name="folder" /> {t('load.title')}
+              <a href={`#/${encodeURIComponent(LOADS_ROUTE)}`} aria-current={loadsOpen ? 'page' : undefined} data-tip={t('load.title')} onClick={(e) => { e.preventDefault(); navigate(LOADS_ROUTE) }}>
+                <Icon name="folder" /> <NavText>{t('load.title')}</NavText>
               </a>
             </li>
           ) : null}
           <li>
-            <a href={`#/${encodeURIComponent(ACTIVITY_ROUTE)}`} aria-current={activity ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(ACTIVITY_ROUTE) }}>
-              <Icon name="report" /> {t('activity.title')}
+            <a href={`#/${encodeURIComponent(ACTIVITY_ROUTE)}`} aria-current={activity ? 'page' : undefined} data-tip={t('activity.title')} onClick={(e) => { e.preventDefault(); navigate(ACTIVITY_ROUTE) }}>
+              <Icon name="report" /> <NavText>{t('activity.title')}</NavText>
             </a>
           </li>
           <li>
             {/* Permissions belong to the person and live on an engine screen: here it is only asked to open it. */}
-            <PanelButton panel="grants" className="nav-link">
-              <Icon name="lock" /> {t('permissions.title')}
+            <PanelButton panel="grants" className="nav-link" tip={t('permissions.title')}>
+              <Icon name="lock" /> <NavText>{t('permissions.title')}</NavText>
             </PanelButton>
           </li>
           <li>
             {/* The map of the project is drawn and corrected on an engine screen: here it is only asked to open it. */}
-            <PanelButton panel="blueprint" className="nav-link">
-              <Icon name="table" /> {t('blueprint.title')}
+            <PanelButton panel="blueprint" className="nav-link" tip={t('blueprint.title')}>
+              <Icon name="table" /> <NavText>{t('blueprint.title')}</NavText>
             </PanelButton>
           </li>
           <ProductionBadge production={production} />
@@ -170,6 +181,7 @@ export function Shell() {
 function MenuItem({ entry, current, navigate }: { entry: VisibleEntry; current: string | null; navigate: (id: string) => void }) {
   const { text } = useI18n()
   if (entry.items) {
+    // Reduced to icons the group's title gives way to a line, and its name stays only for the screen reader.
     return (
       <li className="group">
         <span className="group-label">
@@ -178,8 +190,8 @@ function MenuItem({ entry, current, navigate }: { entry: VisibleEntry; current: 
         <ul>
           {entry.items.map((leaf) => (
             <li key={leaf.screen} className="menu-leaf">
-              <a href={`#/${encodeURIComponent(leaf.screen)}`} aria-current={leaf.screen === current ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(leaf.screen) }}>
-                <Icon name={leaf.icon} /> {text(leaf.label)}
+              <a href={`#/${encodeURIComponent(leaf.screen)}`} aria-current={leaf.screen === current ? 'page' : undefined} data-tip={text(leaf.label)} onClick={(e) => { e.preventDefault(); navigate(leaf.screen) }}>
+                <NavIcon name={leaf.icon} label={text(leaf.label)} /> <NavText>{text(leaf.label)}</NavText>
               </a>
               <PendingBadge screen={leaf.screen} />
             </li>
@@ -190,8 +202,8 @@ function MenuItem({ entry, current, navigate }: { entry: VisibleEntry; current: 
   }
   return (
     <li className="menu-leaf">
-      <a href={`#/${encodeURIComponent(entry.screen!)}`} aria-current={entry.screen === current ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(entry.screen!) }}>
-        <Icon name={entry.icon} /> {text(entry.label)}
+      <a href={`#/${encodeURIComponent(entry.screen!)}`} aria-current={entry.screen === current ? 'page' : undefined} data-tip={text(entry.label)} onClick={(e) => { e.preventDefault(); navigate(entry.screen!) }}>
+        <NavIcon name={entry.icon} label={text(entry.label)} /> <NavText>{text(entry.label)}</NavText>
       </a>
       <PendingBadge screen={entry.screen!} />
     </li>

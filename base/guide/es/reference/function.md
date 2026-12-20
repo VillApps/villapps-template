@@ -80,7 +80,7 @@ What the action asks for. The owner approves it as a whole; a run gets what its 
   - `host` (obligatoria): `hostPort` (abajo).
 - `files` (opcional): lista de texto, patrón `^[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}$`, a lo más 50 elementos, sin repetidos. Files of the app it reads, as paths inside app/ written relative to it (data/rates.csv is app/data/rates.csv). They are data: changing them does not change the fingerprint.
 - `calls` (opcional): lista de `atomRef` (ver `reference/common`); , a lo más 20 elementos, sin repetidos. Other atoms of the engine it calls (for example ai-step:app.<step>), never another function.
-- `notify` (opcional): true o false. Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine and the people it names, on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest.
+- `notify` (opcional): true o false. Added within v1. It may notify people with ctx.notify(screen, record, {to, text}) about a record they can see: up to 140 characters, to the owner of the machine, the people it names and the business owner of the system (to: ["business_owner"]), on their computer and phone (functions.yaml, ctx.notify; notices.yaml). The owner approves it with the rest.
 
 ### hostPort
 

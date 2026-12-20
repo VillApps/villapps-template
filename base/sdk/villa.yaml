@@ -101,7 +101,8 @@
 # villa_photo_invalid, villa_legacy_not_allowed, villa_legacy_unreadable, villa_legacy_unmatched (a table or column
 # of the earlier app's file with data that the app does not have, named), villa_legacy_shape, villa_legacy_screen, villa_into_app,
 # villa_into_unmatched (added within v1: `as: into` with a file of this version, the tables and fields it brings that the
-# app does not have with the same name and type, named),
+# app does not have with the same name and type, named), villa_target_changed (409 conflict, added within v1 with
+# `expected`: the app changed since the copy that is published was brought; nothing was changed),
 # and the photo rules of server.yaml (system_photo_invalid,
 # system_photo_hash_mismatch); 500 internal_error: backup_passphrase_unreadable (added within v1: export
 # with data through the local AI door when the backup passphrase kept in the engine cannot be read). Every refusal of `openVilla` leaves nothing written.
@@ -124,6 +125,10 @@ paths:
         Added within v1 (capability `production`): the photo of an app in production is the one it runs
         from, not its folder, and `villa.json` says so (`production`). The files loads read (`app/data/`) are data and
         not part of that photo: the ones in the folder at that moment travel with it.
+
+        Added within v1 (capability `superadmin`, accesses.yaml): for a granted superadministrator (the
+        `bringServerProject` of the other engine) mode `app` goes without `app/data/` (the files the owner loaded are
+        not part of a work copy), and an instance with a license is `409 conflict`, rule `server_project_licensed`.
 
         Added within v1: mode `data` is refused to the `ai` audience (`403 permission_denied`, rule
         `villa_reads_logged`) when a screen of the app declares `keeping` or its audit log already holds entries `read`,
@@ -294,7 +299,12 @@ paths:
         `villa_opened`. Refused, with nothing
         changed: `app` missing (`villa_into_app`), an app with records (`villa_into_not_empty`), one lacking a table or
         field the file brings (`422 validation_failed`, rule `villa_into_unmatched`, which names them), the app with the
-        file's `uid` or a licensed file (`villa_choice`). What was kept ready is deleted whatever happens.
+        file's `uid` or a licensed file (`villa_choice`). After a confirm, failed or not, what was kept ready is deleted,
+        except when the refusal is `protected_records_lost`, `villa_log_tampered`, `villa_app_changed`, `app_restoring`
+        or `villa_target_changed`: then it stays, to confirm again. Added within v1 (capability `server-projects`): an
+        `as: update` with `expected` over an app in production opens it to works, updates it and closes it again in the
+        same yes; if something fails after opening it, it is closed again before answering, and if closing fails too
+        the error carries a second detail, rule `works_left_open` (the app stayed in works).
       x-villapps-audience: [person-trusted, test]
       x-villapps-authority: [owner, admin_device]
       x-villapps-capability: villa
@@ -328,6 +338,10 @@ paths:
                 accept_loss:
                   type: boolean
                   description: "Added within v1. `as: restore` only: the person read `loses` and goes on. Without it, when something protected would be lost, `409 conflict`, rule `protected_records_lost`, and what was kept ready stays. It accepts what was said (`loses`, or the last refusal): if a record, a protection or the chain that was not said would be lost now, or, when the confirmation arrives ten minutes after it was said or later, more audit entries, it is refused again with the new numbers."
+                expected:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                  description: "Added within v1 (capability `server-projects`, server.yaml). `as: update` only: the fingerprint (SHA-256, hex) of the app's production photo over `app/` without `app/data/` that the person who publishes saw. Under the app's lock and before replacing anything the engine computes it again; if it differs, `409 conflict`, rule `villa_target_changed`, nothing is changed and what was kept ready stays."
                 accept_tampered:
                   type: boolean
                   description: "Added within v1. Files in mode data: the person read that the file's log does not match its chain (it was altered before the file was written; everything else in the file is whole) and opens it anyway: the app opens in `tampered` (keeping.yaml), its log gets an entry `audit_tampered` and the answer says `log_tampered`. Without it, `409 conflict`, rule `villa_log_tampered`, and what was kept ready stays. A damaged file is `villa_damaged` with or without it."

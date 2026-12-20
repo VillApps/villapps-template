@@ -1,6 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EngineClient } from '../../../sdk'
 import { App } from '../App'
 import { atomEntry, brokenScreenDiagnostic } from '../../../testing/fixtures'
@@ -13,6 +16,9 @@ import { buildCatalogWithProblems } from '../i18n/catalog'
 import { I18nProvider } from '../i18n/I18n'
 import { LiveProvider } from '../live/Live'
 import { Shell } from './Shell'
+import { initialsOf, readCollapsed } from './menuCollapsed'
+import { engineWith } from '../../../testing/screens'
+import type { MenuDefinition } from '../../../sdk'
 
 // A system view on disk: `app/screens/reportes/View.tsx`.
 vi.mock('../views/sources', () => ({
@@ -305,5 +311,210 @@ describe('the own layer of a system', () => {
     const base = new FakeEngine().atoms
     expect(mainMenu(menusOf([own, ...base]))?.id).toBe('app.main')
     expect(mainMenu(menusOf([own]))).toBeNull()
+  })
+})
+
+describe('shell · menu reduced to icons', () => {
+  const tasks = { name: 'tasks', title: 'Tasks', fields: [{ name: 'name', type: 'text' }, { name: 'status', type: 'choice', options: ['open', 'done'] }], columns: ['name'], extra: { pending: { field: 'status', equals: 'open' } } }
+  const people = { name: 'people', title: 'People', fields: [{ name: 'name', type: 'text' }], columns: ['name'] }
+  const reports = { name: 'reports', title: 'Monthly reports', fields: [{ name: 'name', type: 'text' }], columns: ['name'] }
+
+  // Tasks (with its counter) and People in a group; «Monthly reports» has no icon.
+  const setup = () => {
+    const fake = engineWith(tasks, people, reports)
+    const menu = fake.atoms.find((a) => a.kind === 'menu')!.definition as unknown as MenuDefinition
+    menu.entries = [
+      { label: 'Tasks', icon: 'table', screen: 'app.tasks' },
+      { label: 'Monthly reports', screen: 'app.reports' },
+      { label: 'Team', items: [{ label: 'People', icon: 'people', screen: 'app.people' }] },
+    ] as never
+    fake.insert('tasks', { name: 'One', status: 'open' })
+    fake.insert('tasks', { name: 'Two', status: 'open' })
+    return fake
+  }
+  const menu = async (language = 'en') => (await screen.findByRole('navigation', { name: language === 'es' ? 'Menú de la app' : /./ })) as HTMLElement
+  const toggle = (nav: HTMLElement) => nav.querySelector<HTMLButtonElement>('.sidebar-toggle')!
+
+  beforeEach(() => window.localStorage.clear())
+
+  it('starts open; its button reduces it and another press brings it back', async () => {
+    const user = userEvent.setup()
+    const { container } = renderApp(setup())
+    const nav = await menu()
+    expect(container.querySelector('.shell')).not.toHaveClass('menu-collapsed')
+    expect(toggle(nav)).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle(nav)).toHaveAccessibleName('Icons only')
+    await user.click(toggle(nav))
+    expect(container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    expect(toggle(nav)).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle(nav)).toHaveAccessibleName('Show the menu')
+    await user.click(toggle(nav))
+    expect(container.querySelector('.shell')).not.toHaveClass('menu-collapsed')
+  })
+
+  it('the choice is kept when changing screen and when the app is opened again', async () => {
+    const user = userEvent.setup()
+    const fake = setup()
+    const first = renderApp(fake)
+    const nav = await menu()
+    await user.click(toggle(nav))
+    await user.click(within(nav).getByRole('link', { name: /People/ }))
+    expect(first.container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    expect(readCollapsed(fake.appId)).toBe(true)
+    first.unmount()
+    const second = renderApp(fake)
+    await menu()
+    // Painted already collapsed in the first render: the open menu never shows first.
+    expect(second.container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    await user.click(toggle(second.container.querySelector('nav')!))
+    expect(readCollapsed(fake.appId)).toBe(false)
+  })
+
+  it('an entry without an icon shows its initials and one with an icon does not; the groups keep their name for the reader', async () => {
+    const user = userEvent.setup()
+    const { container } = renderApp(setup())
+    const nav = await menu()
+    await user.click(toggle(nav))
+    const initials = [...nav.querySelectorAll('.nav-initials')]
+    expect(initials.map((i) => i.textContent)).toEqual(['MR'])
+    expect(initials[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(within(nav).getByRole('link', { name: 'Monthly reports' })).toContainElement(initials[0] as HTMLElement)
+    expect(container.querySelectorAll('.group')).toHaveLength(1)
+    expect(container.querySelector('.group-label')).toHaveTextContent('Team')
+  })
+
+  it('every collapsed entry keeps its name as tooltip, its current mark and its counter', async () => {
+    const user = userEvent.setup()
+    renderApp(setup())
+    const nav = await menu()
+    await user.click(toggle(nav))
+    const tasksLink = within(nav).getByRole('link', { name: /Tasks/ })
+    expect(tasksLink).toHaveAttribute('data-tip', 'Tasks')
+    expect(tasksLink).toHaveAttribute('aria-current', 'page')
+    expect(await within(nav).findByRole('button', { name: 'Pending: 2' })).toBeInTheDocument()
+    for (const entry of nav.querySelectorAll<HTMLElement>('a, button.nav-link')) expect(entry.getAttribute('data-tip')).toBeTruthy()
+    expect(within(nav).getByRole('button', { name: /Messages/ })).toHaveAttribute('data-tip', 'Messages')
+  })
+
+  it.each(['en', 'es', 'zh-CN', 'hi', 'ar', 'ru'])('in %s no collapsed entry is left without a name or out of reach of the keyboard', async (language) => {
+    const user = userEvent.setup()
+    const fake = setup()
+    window.localStorage.setItem(`villapps.menu.collapsed.${fake.appId}`, '1')
+    renderApp(fake, { language })
+    const nav = await menu(language)
+    expect(nav.closest('.shell')).toHaveClass('menu-collapsed')
+    const interactive = [...nav.querySelectorAll<HTMLElement>('a[href], button')]
+    expect(interactive.length).toBeGreaterThan(6)
+    for (const el of interactive) {
+      expect(el.getAttribute('tabindex'), el.outerHTML).not.toBe('-1')
+      expect(el.closest('[aria-hidden="true"], [hidden]')).toBeNull()
+      // The tooltip is the very name the reader announces (the initials are hidden from it).
+      if (el.classList.contains('pending-badge')) expect(el).toHaveAccessibleName(/\S/)
+      else {
+        expect(el.dataset.tip, el.outerHTML).toBeTruthy()
+        expect(el).toHaveAccessibleName(el.dataset.tip!)
+      }
+    }
+    // The keyboard goes through all of them, one after another.
+    const reached = new Set<Element>()
+    const wanted = new Set(interactive)
+    for (let i = 0; i < 40 && [...wanted].some((el) => !reached.has(el)); i++) {
+      await user.tab()
+      reached.add(document.activeElement!)
+    }
+    expect([...wanted].filter((el) => !reached.has(el)).map((el) => el.outerHTML)).toEqual([])
+    expect(toggle(nav).getAttribute('aria-label')).toBeTruthy()
+  })
+
+  it('inside another app there is no toggle and the menu stays open, even if the person had reduced it', async () => {
+    const fake = new FakeEngine()
+    window.localStorage.setItem(`villapps.menu.collapsed.${fake.appId}`, '1')
+    const { catalog, problems } = buildCatalogWithProblems()
+    const { container } = render(
+      <EngineProvider client={fake.client('en')} appId={fake.appId} changes="manual">
+        <I18nProvider language="en" appLanguage="en" catalog={catalog} problems={problems}>
+          <AiPersonProvider>
+            <LiveProvider>
+              <Shell />
+            </LiveProvider>
+          </AiPersonProvider>
+        </I18nProvider>
+      </EngineProvider>,
+    )
+    await screen.findByRole('navigation', { name: 'App menu' })
+    expect(container.querySelector('.sidebar-toggle')).toBeNull()
+    expect(container.querySelector('.shell')).not.toHaveClass('menu-collapsed')
+  })
+
+  it('a storage that fails keeps the menu working: it reduces, and says it could not remember', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage full')
+    })
+    const { container } = renderApp(setup())
+    const nav = await menu()
+    await user.click(toggle(nav))
+    expect(container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    expect(warn).toHaveBeenCalled()
+    set.mockRestore()
+    warn.mockRestore()
+  })
+
+  it('a storage that refuses to read, or that is not there, leaves the menu open and working', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(readCollapsed('app', { getItem: () => { throw new Error('denied') } })).toBe(false)
+    expect(readCollapsed('app', null)).toBe(false)
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    const { container } = renderApp(setup())
+    const nav = await menu()
+    expect(container.querySelector('.shell')).not.toHaveClass('menu-collapsed')
+    await user.click(toggle(nav))
+    expect(container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    await user.click(toggle(nav))
+    expect(container.querySelector('.shell')).not.toHaveClass('menu-collapsed')
+    get.mockRestore()
+    remove.mockRestore()
+    warn.mockRestore()
+  })
+
+  it('the initials are two letters of the name and never empty', () => {
+    expect(initialsOf('Monthly reports')).toBe('MR')
+    expect(initialsOf('Tareas')).toBe('TA')
+    expect(initialsOf('  ')).toBe('')
+    expect(initialsOf('客户管理')).toBe('客户')
+    expect(initialsOf('Ñandú azul')).toBe('ÑA')
+  })
+
+  it('on a narrow window the menu is the stacked one: the reduced-bar rules and the toggle exist only from 761px', () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    // What is left once the blocks of `@media (min-width: 761px…)` are taken out is what a narrow window sees.
+    let outside = ''
+    for (let i = 0; i < source.length; ) {
+      const at = source.indexOf('@media (min-width: 761px', i)
+      if (at < 0) {
+        outside += source.slice(i)
+        break
+      }
+      outside += source.slice(i, at)
+      let depth = 0
+      let j = source.indexOf('{', at)
+      for (; j < source.length; j++) {
+        if (source[j] === '{') depth++
+        else if (source[j] === '}' && --depth === 0) break
+      }
+      i = j + 1
+    }
+    expect(outside).not.toMatch(/menu-collapsed/)
+    expect(outside).toMatch(/\.sidebar button\.nav-link\.sidebar-toggle, \.nav-initials \{ display: none; \}/)
+    // A transition on the layout never advances in a hidden window (the AI's): the menu would stay wide.
+    expect(source).not.toMatch(/\.shell[^{}]*\{[^}]*transition/)
+    expect(source).not.toMatch(/grid-template-columns\s*[\d.]+m?s/)
   })
 })

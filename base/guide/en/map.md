@@ -41,6 +41,8 @@ Every conversation starts with `pick-up`, whatever the request.
 | removing or renaming something that holds data | `data-loss` |
 | "my account", "my servers", "open this .villa", "my backups", what only the owner does | `operate-villapps` |
 | "I want to ask my app for things from my phone", away from the computer | `operate-villapps` |
+| "I want my AI to do things without asking me each time", "automatic approval", connecting an AI | `operate-villapps` |
+| "tell me what changed while I was away", "do this by yourself every day", something the AI does with nobody in front | `operate-villapps` |
 | what the AI or the page may see and do | `permissions` |
 | other people, groups, who may see which records | `people` |
 | "let others use the app on the local network or the internet" | `publish` |

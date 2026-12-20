@@ -8,6 +8,8 @@ type Props<P extends PanelName> = {
   panel: P
   args?: PanelArguments[P]
   className?: string
+  /** The name the menu shows as a tooltip when it is reduced to icons. */
+  tip?: string
   children: ReactNode
 }
 
@@ -16,7 +18,7 @@ type Props<P extends PanelName> = {
  * screen. If the engine could not open it, the button says so next to itself. Inside another app (a phone) there are
  * no engine screens to open and the button does not appear.
  */
-export function PanelButton<P extends PanelName>({ panel, args, className, children }: Props<P>) {
+export function PanelButton<P extends PanelName>({ panel, args, className, tip, children }: Props<P>) {
   const { embedded } = useEngine()
   const open = useOpenPanel()
   const t = useT()
@@ -36,7 +38,7 @@ export function PanelButton<P extends PanelName>({ panel, args, className, child
   if (embedded) return null
   return (
     <>
-      <button type="button" className={className} disabled={busy} onClick={click} data-panel={panel}>
+      <button type="button" className={className} disabled={busy} onClick={click} data-panel={panel} data-tip={tip}>
         {children}
       </button>
       {failure ? (
