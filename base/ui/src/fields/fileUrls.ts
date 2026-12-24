@@ -60,7 +60,8 @@ export async function saveCopy(client: EngineClient, app: string, file: { id: st
   try {
     const link = document.createElement('a')
     link.href = await url
-    link.download = file.name
+    // Without the marks that turn text around: with them a program reads as a document.
+    link.download = file.name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     link.click()
   } finally {
     // The download reads the URL after the click: it is released after a minute.

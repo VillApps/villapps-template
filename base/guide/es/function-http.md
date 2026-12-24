@@ -54,7 +54,7 @@ export default async function (ctx) {
   `192.168.…`, `10.…` y parecidas) se niega con `function_host_private`. Usa el nombre público del servicio. La
   única excepción es una dirección IP escrita tal cual en `hosts` (`"192.168.1.20:8080"`, `"127.0.0.1:18690"`): el
   dueño aprueba exactamente esa dirección, así que la llamada pasa.
-- **Respuestas de hasta 10 MiB**, dentro del tiempo de la corrida (`function_http_response_too_large`,
+- **Respuestas de hasta 10 MiB** (se cambia en `limits.md`), dentro del tiempo de la corrida (`function_http_response_too_large`,
   `function_http_timeout`).
 - **Llaves.** Cada llave va en `asks.secrets` con su `name`, un `label` que le dice al dueño qué es, y el único `host`
   al que sirve (que también va en `hosts`). El dueño la escribe en la pantalla del motor, nunca en un chat, un archivo

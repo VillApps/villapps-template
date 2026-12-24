@@ -8,8 +8,8 @@ npm run publish    # vite build, then asks the engine to take dist/
 ```
 
 - El motor lee `dist/` por su cuenta, dentro de la carpeta que aprobó la persona: el comando no manda ninguna ruta.
-  Exige `index.html`, a lo más 2000 archivos, 10 MiB por archivo y 50 MiB en total, y nada que enlace fuera de
-  `dist/`; un rechazo dice la regla (`page_invalid`) y el archivo. Guarda la copia actual y la anterior.
+  Exige `index.html`, nada que enlace fuera de `dist/` y que quepa en el disco. No hay tope de archivos ni de peso, salvo
+  el que ponga quien administra el equipo en `data/limits.json` (`archive_max_entries`, `archive_max_photo_bytes`); un rechazo dice la regla (`page_invalid`) y el archivo. Guarda la copia actual y la anterior.
 - La dueña sigue abriendo la app desde el servidor de desarrollo; publicar nunca cambia eso. Publicar no pide
   confirmación: la página es código de la IA y siempre corre bajo el techo de la IA (`people.md`).
 - **Compartir necesita una página publicada** (`sharing_needs_page`), por la red local y por internet; el invitado ve

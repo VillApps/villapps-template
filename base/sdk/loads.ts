@@ -23,7 +23,7 @@ export type LoadSettings = S['LoadSettings']
 export type LoadSettingsView = S['LoadSettingsView']
 export type LoadWarning = S['LoadWarning']
 
-/** The most that can be uploaded for a load. */
+/** The most that can be uploaded for a load when the engine does not say its app's own (`AppStatus.load_max_bytes`). */
 export const LOAD_UPLOAD_MAX_BYTES = 268_435_456
 /** How often, in ms, a run in progress is re-read (the engine reports its progress once per second). */
 export const LOAD_POLL_MS = 1000

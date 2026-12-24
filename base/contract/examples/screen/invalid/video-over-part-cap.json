@@ -8,7 +8,7 @@
       "name": "campo",
       "label": "Field",
       "type": "video",
-      "max_mb": 2048
+      "max_mb": 2147483648
     }
   ],
   "list": {

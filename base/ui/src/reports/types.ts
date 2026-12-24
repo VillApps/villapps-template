@@ -357,7 +357,7 @@ export interface TableDeclaration extends QuerySource {
   columns: Array<string | TableColumn>
   /** Any column of the query; with a leading `-`, from highest to lowest. Without it, the SQL order. */
   order?: string
-  /** Rows shown (20 by default, up to 5000); how many there are in total is stated below. */
+  /** Rows shown (20 by default, up to `report_max_rows` of `app/limits.json`, 5000 by default); how many there are in total is stated below. */
   limit?: number
   /** Per column; with `row: true` it tints the whole row. */
   highlight?: TableHighlight[]
@@ -388,7 +388,7 @@ export interface GroupedDeclaration extends QuerySource {
   bands?: Array<{ name: string; label?: LocalizedText; color: ChartColor }>
   /** A column with an aggregate, or one from `group_by`; with a leading `-`, reversed. */
   order?: string
-  /** Detail rows (1000 by default, up to 5000); subtotals always cover all of them. */
+  /** Detail rows (1000 by default, up to `report_max_rows` of `app/limits.json`, 5000 by default); subtotals always cover all of them. */
   limit?: number
   /** false: no detail rows, only groups. */
   detail?: boolean
@@ -458,6 +458,8 @@ export interface Formatter {
   weekStart: number
   /** Order of two category keys in their language (numbers by value; the no-value group last). */
   compare: (a: string | null, b: string | null) => number
+  /** The highest `limit` a piece can declare in this app (`report_max_rows` of `app/limits.json`, 5000 by default). */
+  maxRows: number
 }
 
 /** What the `Chart.tsx` of a chart type receives, whether from the base or custom. */

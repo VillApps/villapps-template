@@ -32,6 +32,7 @@ Toda conversación empieza con `pick-up`, sea cual sea la petición.
 | «hacer algo que solo el código puede: cambiar muchos registros con una regla, un cálculo, un ciclo largo», un botón en una lista | `function` |
 | «llamar a otro servicio de internet» | `function-http` |
 | «algo cada hora o cada día» | `function-schedule` |
+| «me corta las filas», «tarda más de lo permitido», «sube un tope»: filas, tiempo, memoria, tamaños | `limits` |
 | «algo cada vez que se guarda un registro» | `function-on-save` |
 | «un formulario que alguien llena sin cuenta, un formulario de contacto para un sitio» | `entry` |
 | «un aviso de otro servicio (un webhook)» | `entry-hook` |

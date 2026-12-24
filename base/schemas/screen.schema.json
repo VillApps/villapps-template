@@ -429,6 +429,7 @@
         "max_mb": { "$ref": "common.schema.json#/$defs/maxMb" },
         "max_seconds": { "$ref": "common.schema.json#/$defs/maxSeconds" },
         "max_count": { "$ref": "common.schema.json#/$defs/maxCount" },
+        "accept": { "$ref": "common.schema.json#/$defs/fileKinds" },
         "mode": { "$ref": "common.schema.json#/$defs/fieldMode" },
         "measure": { "$ref": "common.schema.json#/$defs/readingMeasure" },
         "service": { "$ref": "common.schema.json#/$defs/bluetoothUuid" },
@@ -521,12 +522,12 @@
           "else": { "properties": { "max_seconds": false } }
         },
         {
-          "if": { "required": ["type"], "properties": { "type": { "const": "photo" } } },
-          "else": {
-            "if": { "required": ["type"], "properties": { "type": { "const": "scan" } } },
-            "then": { "properties": { "max_count": { "const": 1 } } },
-            "else": { "properties": { "max_count": false } }
-          }
+          "if": { "required": ["type"], "properties": { "type": { "enum": ["photo", "scan"] } } },
+          "else": { "properties": { "max_count": false } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "file" } } },
+          "else": { "properties": { "accept": false } }
         },
         {
           "if": { "required": ["type"], "properties": { "type": { "const": "scan" } } },

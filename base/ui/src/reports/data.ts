@@ -13,7 +13,12 @@ export interface ShapeContext {
   timeZone: string
   /** Order of two category keys (the group with no value goes last). */
   compare: (a: string | null, b: string | null) => number
+  /** The highest `limit` a piece can declare (`report_max_rows` of `app/limits.json`); REPORT_MAX_ROWS if absent. */
+  maxRows?: number
 }
+
+/** `report_max_rows` when neither the app nor the engine says otherwise. */
+export const REPORT_MAX_ROWS = 5000
 
 /**
  * Key ordering: two numbers are compared by value (negatives and decimals too: `-10` before `-3`, `1.25` before

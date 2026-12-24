@@ -255,7 +255,7 @@ info:
     **Exporting** (added within v1; routes and schemas in `exports.yaml`, capability `exports`). A person
     exports from the app page every row they see in a list or in a query of a report, to CSV or XLSX, with a right
     apart from seeing: `action:<screen>.export`, which the owner and `admins` always have and a custom group only by
-    its own grant. The engine writes the file (at most 64 MiB, never partial, with headings and the number of rows).
+    its own grant. The engine writes the file (at most `export_max_bytes` of `app/limits.json`, 64 MiB by default, never partial, with headings and the number of rows).
     The AI has no route, tool nor door to export, print or save a PDF.
 
     **Loads** (added within v1; routes and schemas in `loads.yaml`, capability `loads`). A `load` atom
@@ -1685,7 +1685,8 @@ paths:
                 operations:
                   type: array
                   minItems: 1
-                  maxItems: 100
+                  maxItems: 2147483647
+                  description: The effective batch_max_operations in AppDetails.limits applies to the entire batch (default 100).
                   items:
                     $ref: '#/components/schemas/BatchOperation'
                 dry_run:
@@ -1828,7 +1829,7 @@ paths:
                 queries:
                   type: array
                   minItems: 1
-                  maxItems: 32
+                  description: At most read_max_queries of app/limits.json, 32 when absent.
                   items:
                     type: object
                     required: [id]
@@ -2205,13 +2206,12 @@ paths:
         - name: ids
           in: query
           required: false
-          description: Only these records, from 1 to 500 ids separated by commas, none repeated. Added within v1 (capability full-record-ids).
+          description: Only these records, from 1 to as many as the app lists per page (list_max_limit in app/limits.json, 500 when absent), separated by commas, none repeated. Added within v1 (capability full-record-ids).
           style: form
           explode: false
           schema:
             type: array
             minItems: 1
-            maxItems: 500
             uniqueItems: true
             items:
               $ref: '#/components/schemas/RecordId'
@@ -2256,10 +2256,10 @@ paths:
         - name: limit
           in: query
           required: false
+          description: From 1 to list_max_limit of app/limits.json, 500 when absent.
           schema:
             type: integer
             minimum: 1
-            maximum: 500
             default: 20
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -3990,8 +3990,8 @@ components:
             attempts; `field` is the JSON Pointer of the last mistake); query_timeout 504: ai_step_timeout (the step's
             time limit passed, every attempt included). Actions with code (added within v1, functions.yaml): conflict
             409: function_hash_stale (approving a fingerprint that is no longer the current one); file rules
-            function_code_missing, function_code_too_large, function_code_not_utf8, function_input_too_deep,
-            function_input_too_large, function_schedule_out_of_range and secret_host_not_asked. Exporting, loads and external
+            function_code_missing, function_code_too_large, function_code_not_utf8,
+            function_schedule_out_of_range and secret_host_not_asked. Exporting, loads and external
             sources (added within v1): the rules listed at the head of exports.yaml (export_*), loads.yaml
             (load_*) and sources.yaml (source_*); file rules load_target_not_capture, load_field_unknown,
             load_field_not_loadable, load_column_repeated, load_key_not_mapped, load_format_invalid,
@@ -4554,6 +4554,35 @@ components:
       type: object
       required: [app, diagnostics, pending_changes]
       properties:
+        query_timeout_ms:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Effective per-query deadline in this app. Use the engine default if absent.
+        file_max_bytes:
+          type: integer
+          minimum: 1
+          maximum: 2251799812636672
+          description: Effective upload ceiling in bytes, including the machine budget. Also applies to media fields.
+        read_max_queries:
+          type: integer
+          minimum: 1
+          description: Effective queries in one read call of this app. Use the engine default if absent.
+        list_max_limit:
+          type: integer
+          minimum: 1
+          description: Effective records per page of a list in this app. Use the engine default if absent.
+        load_max_bytes:
+          type: integer
+          minimum: 1
+          description: Effective bytes of the file of a load in this app. 268435456 if absent.
+        report_max_rows:
+          type: integer
+          minimum: 1
+          description: Effective highest limit of a piece of a report in this app. 5000 if absent.
+        file_limit_set:
+          type: boolean
+          description: If true, file fields use file_max_bytes. Otherwise they also keep the 10 MiB field default.
         app:
           $ref: './schemas/common.schema.json#/$defs/appId'
         diagnostics:

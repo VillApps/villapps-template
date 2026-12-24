@@ -24,14 +24,13 @@
     "algorithm": { "const": "sha256" },
     "files": {
       "type": "object",
-      "description": "Path relative to the photo's root, with forward slashes, to the lowercase hexadecimal SHA-256 of the file's bytes. Keys sorted. app/app.json is always listed. A path is UTF-8 (added within v1: any character but control characters, so `dist/imágenes/logo.png` is a path), exactly as the file is named on disk (not normalized), without a backslash, an empty, `.` or `..` segment, and at most 512 characters.",
+      "description": "Path relative to the photo's root, with forward slashes, to the lowercase hexadecimal SHA-256 of the file's bytes. Keys sorted. app/app.json is always listed. A path is UTF-8 (added within v1: any character but control characters, so `dist/imágenes/logo.png` is a path), exactly as the file is named on disk (not normalized), without a backslash, an empty, `.` or `..` segment, and at most 4096 bytes.",
       "required": ["app/app.json"],
       "minProperties": 1,
-      "maxProperties": 5000,
       "propertyNames": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 512,
+        "maxLength": 4096,
         "pattern": "^(app|base|dist)/[^\\u0000-\\u001f\\u007f-\\u009f]+$",
         "not": {
           "anyOf": [

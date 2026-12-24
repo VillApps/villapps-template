@@ -352,22 +352,31 @@
       "type": "boolean"
     },
     "maxMb": {
-      "description": "Added within v1. photo, video, audio and scan: largest size of each file, in MiB. Default: photo 10, video 25, audio 10, scan 50. A file field has no such key: 10 MiB.",
+      "description": "Added within v1. photo, video, audio and scan: largest size of each file, in MiB. Default: photo 10, video 25, audio 10, scan 50. A file field uses file_max_bytes when declared in app/limits.json, otherwise 10 MiB. The per-app ceiling also applies to media.",
       "type": "integer",
       "minimum": 1,
-      "maximum": 2047
+      "maximum": 2147483647
     },
     "maxSeconds": {
-      "description": "Added within v1. video and audio: longest duration in seconds. Default: video 60, audio 600. The engine checks the duration the device declares (it does not measure the content).",
+      "description": "Added within v1. video and audio: longest duration in seconds. Default: video 60, audio 600. The app sets it as high as it needs; the maximum is only the integer that holds it. The engine checks the duration the device declares (it does not measure the content).",
       "type": "integer",
       "minimum": 1,
-      "maximum": 3600
+      "maximum": 2147483647
     },
     "maxCount": {
-      "description": "Added within v1. photo: how many files the field holds (default 10). scan: only 1. video, audio and file hold one and take no such key.",
+      "description": "Added within v1. How many files the field holds: photo (default 10) and scan (default 1). The app sets it as high as it needs; the maximum is only the integer that holds it. video, audio and file hold one and take no such key.",
       "type": "integer",
       "minimum": 1,
-      "maximum": 50
+      "maximum": 2147483647
+    },
+    "fileKinds": {
+      "description": "Added within v1. file only: which contents can be uploaded to the field, by a person, their AI or an action alike. Without it: jpeg, png and pdf. any: any file at all. The content must be of a declared kind: jpeg, png, pdf, xlsx, docx and pptx by their signature (a workbook with macros or with a password is none of them: any takes it); zip is any zip, documents included; csv, json and xml have no signature: a text whose name ends that way; txt is any text. What is not JPEG, PNG or PDF is only ever served as a download, never shown in the page (files.yaml). Narrowing the list applies to what is uploaded from then on; what the field already holds stays.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["jpeg", "png", "pdf", "xlsx", "docx", "pptx", "csv", "txt", "json", "xml", "zip", "any"]
+      }
     },
     "fieldMode": {
       "description": "Added within v1. bluetooth and serial: read (one value) or listen (live, until the person takes one). scan: space or object.",
@@ -794,7 +803,6 @@
         "all": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 10,
           "items": {
             "$ref": "#/$defs/filterCondition"
           }
@@ -802,7 +810,6 @@
         "any": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 10,
           "items": {
             "$ref": "#/$defs/filterCondition"
           }
@@ -819,7 +826,6 @@
         "all": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 10,
           "items": {
             "anyOf": [
               {
@@ -834,7 +840,6 @@
         "any": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 10,
           "items": {
             "anyOf": [
               {
@@ -849,10 +854,9 @@
       }
     },
     "filter": {
-      "description": "List filter: its items are combined with AND. Groups nest at most two levels below this list; at most 50 conditions in total (engine check, rule too_many_conditions).",
+      "description": "List filter: its items are combined with AND. Groups nest at most two levels below this list; at most filter_max_conditions conditions in total (app/limits.json, 50 by default; engine check, rule too_many_conditions).",
       "type": "array",
       "minItems": 1,
-      "maxItems": 10,
       "items": {
         "anyOf": [
           {

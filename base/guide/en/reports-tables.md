@@ -24,12 +24,12 @@ figure say "Not a number": it is never skipped. `max` and `min` of a date column
 
 `tables` shows rows of a query: `columns` (names, or `{ column, label, format, align, wrap }`, with `format` as in
 indicators, `date` or `datetime`), `order` (any column, `-` in front for largest first), `limit` (20 rows by default, up
-to 5000; how many there are is said below), `highlight` (rules with `column`; `row: true` tints the row) and `note`, a
+to `report_max_rows`, 5000 by default; how many there are is said below), `highlight` (rules with `column`; `row: true` tints the row) and `note`, a
 line at the foot.
 
 `grouped` gathers rows in levels that open and close, with subtotals in each one and the grand total: `group_by` (1 to 5
 columns), `granularity` per date column, `open_levels` (levels open at the start, 1 by default), `columns` (like those
 of a table, plus `aggregate` to sum it up, `band` and `visible`), `bands` (`{ name, label, color }`, over the header),
-`order` (a column with an aggregate or one of `group_by`), `limit` (detail rows: 1000 by default, up to 5000; subtotals
+`order` (a column with an aggregate or one of `group_by`), `limit` (detail rows: 1000 by default, up to `report_max_rows`; subtotals
 always count them all), `detail: false` and `highlight`. Each header sorts with a click. A subtotal adds up what arrived
-from the query: the caps of the query are those of `reports.md`, step 1: 10,000 rows and 8 MB.
+from the query: its caps are the ones the app declares (`limits.md`); if it arrived cut, it says so.

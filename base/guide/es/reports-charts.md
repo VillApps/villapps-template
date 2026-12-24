@@ -36,7 +36,7 @@ uno de `teal`, `sage`, `amber` o `terracotta` (sin él, la paleta da uno por ser
 Otras opciones: `granularity` (`hour`, `day` o `month`) agrupa una columna de fecha sin tocar el SQL (bar,
 horizontal_bar, line, area, combo, pareto, pie, donut), en la zona horaria de quien mira (una `date` queda como se
 guardó); `order` nombra una columna (`x` o la `y` de una serie, con `-` delante de mayor a menor); `limit` topa las
-categorías (1 a 5000, 1000 por omisión; sankey, 100 por omisión; box, hasta 50); `detail: false` apaga el clic que
+categorías (1000 por omisión, hasta `report_max_rows` de `limits.md`; sankey, 100 por omisión; box, hasta 50); `detail: false` apaga el clic que
 lista las filas detrás de una marca (hasta 500; gauge y radar no lo tienen). El calendario empieza la semana en el día
 que usa el idioma de la persona.
 

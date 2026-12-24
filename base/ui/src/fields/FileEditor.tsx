@@ -5,16 +5,16 @@ import type { FieldEditorProps } from '../field-types'
 import { useI18n } from '../i18n/I18n'
 import { CapturePanel } from './CapturePanel'
 import { FormFiles, FormFilesContext, type NewPiece, type Piece } from './formFiles'
-import { badgeOf, FileActions, FileFacts, Player, Thumb } from './FileViews'
+import { FileActions, FileFacts, isImage, Player, Thumb } from './FileViews'
 import { useBlobUrl } from './fileUrls'
-import { clock, fileLimits, mediaSeconds } from './media'
+import { badgeOf, clock, fileLimits, mediaSeconds } from './media'
 
 /** What is shown of a file that is not saved yet: it is in the page, not in the engine. */
 function NewPreview({ kind, piece }: { kind: FileFieldType; piece: NewPiece }) {
   const url = useBlobUrl(piece.content)
   const [broken, setBroken] = useState(false)
   if (url && (kind === 'video' || kind === 'audio')) return <Player kind={kind} url={url} label={piece.name} />
-  if (url && !broken && piece.content.type.startsWith('image/')) return <img className="file-thumb" src={url} alt="" onError={() => setBroken(true)} />
+  if (url && !broken && isImage(piece.content)) return <img className="file-thumb" src={url} alt="" onError={() => setBroken(true)} />
   return <span className="file-thumb file-badge" aria-hidden="true">{badgeOf(piece.content.type, piece.name)}</span>
 }
 
@@ -25,7 +25,7 @@ function NewPreview({ kind, piece }: { kind: FileFieldType; piece: NewPiece }) {
  */
 export function FileEditor({ kind, field, value, onChange, original, disabled, invalid, screenId, inputId, describedBy }: FieldEditorProps & { kind: FileFieldType }) {
   const { t, text } = useI18n()
-  const { client, appId, info, embedded } = useEngine()
+  const { client, appId, info, embedded, status } = useEngine()
   const ofForm = useContext(FormFilesContext)
   const [own] = useState(() => (ofForm ? null : new FormFiles(client, appId, screenId)))
   useEffect(() => () => own?.discard(), [own])
@@ -33,7 +33,7 @@ export function FileEditor({ kind, field, value, onChange, original, disabled, i
   const stored = useMemo(() => (Array.isArray(original) ? (original as FileValue[]) : []), [original])
   const files = form.field(field.name, stored)
   const pieces = useSyncExternalStore(files.subscribe, files.snapshot)
-  const limits = fileLimits(kind, field)
+  const limits = fileLimits(kind, field, status)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -59,7 +59,7 @@ export function FileEditor({ kind, field, value, onChange, original, disabled, i
   const room = many ? limits.count - live : 1
   const canChange = !disabled && !embedded && screenId !== undefined && info !== null && info.capabilities.includes('files')
   const canAdd = canChange && kind !== 'scan' && room > 0
-  const capture = kind === 'photo' || kind === 'file' ? 'photo' : kind === 'scan' ? null : kind
+  const capture = kind === 'video' || kind === 'audio' ? kind : limits.photo ? 'photo' : null
   const names = new Set(pieces.map((p) => (p.kind === 'new' ? p.name : p.file.name)))
 
   const choose = async (list: File[]) => {
@@ -93,7 +93,7 @@ export function FileEditor({ kind, field, value, onChange, original, disabled, i
           {pieces.map((p, i) => (
             <li key={p.key} className={p.kind === 'kept' && p.removed ? 'file-item removed' : 'file-item'}>
               {p.kind === 'kept' ? <Thumb file={p.file} /> : <NewPreview kind={kind} piece={p} />}
-              {p.kind === 'kept' ? <FileFacts name={p.file.name} size={p.file.size} seconds={p.file.seconds} /> : <FileFacts name={p.name} size={p.content.size} seconds={p.seconds} />}
+              {p.kind === 'kept' ? <FileFacts name={p.file.name} type={p.file.type} size={p.file.size} seconds={p.file.seconds} /> : <FileFacts name={p.name} type={p.content.type} size={p.content.size} seconds={p.seconds} />}
               {p.kind === 'kept' && p.removed ? <span className="muted">{t('file.removed')}</span> : null}
               {p.kind === 'new' && p.state === 'sending' ? (
                 <span className="file-progress">
@@ -104,9 +104,7 @@ export function FileEditor({ kind, field, value, onChange, original, disabled, i
               {p.kind === 'new' && p.state === 'done' ? <span className="muted">{t('file.ready')}</span> : null}
               {p.kind === 'new' && p.problem ? (
                 <div className="field-error" role="alert">
-                  <p>
-                    {p.problem.message} {p.problem.rule ? <code className="rule">{p.problem.rule}</code> : null}
-                  </p>
+                  <p data-rule={p.problem.rule ?? undefined}>{p.problem.message}</p>
                 </div>
               ) : null}
               <span className="file-actions">
@@ -133,7 +131,7 @@ export function FileEditor({ kind, field, value, onChange, original, disabled, i
               className="file-input"
               id={inputId}
               type="file"
-              accept={limits.accept}
+              accept={limits.accept || undefined}
               multiple={many}
               disabled={!canAdd}
               aria-invalid={invalid || undefined}
@@ -156,6 +154,7 @@ export function FileEditor({ kind, field, value, onChange, original, disabled, i
           </div>
           <p className="muted">
             {many ? `${t('file.count', { n: live, max: limits.count })} · ` : ''}
+            {limits.kinds ? `${limits.kinds === 'any' ? t('file.any') : limits.kinds.join(', ')} · ` : ''}
             {t('file.limit', { mb: limits.mb })}
             {limits.seconds === null ? '' : ` · ${t('file.limit_seconds', { time: clock(limits.seconds) })}`}
           </p>

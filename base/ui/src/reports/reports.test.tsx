@@ -315,6 +315,24 @@ describe('reports · what is cut off, denied, broken or badly declared is report
     expect((await card('Pie')).textContent).toContain('North: 150')
   })
 
+  it('the app raises how many rows a piece shows with report_max_rows; over it, the piece names the cap', async () => {
+    const pieces = () => ({
+      tables: [{ ...q, title: 'Wide table', columns: ['region'], limit: 5001 }, { ...q, title: 'Too wide', columns: ['region'], limit: 9001 }],
+      grouped: [{ ...q, title: 'Wide groups', group_by: ['region'], columns: [{ column: 'amount', aggregate: 'sum' as const }], order: '-amount', limit: 5001 }],
+      charts: [{ ...q, type: 'bar' as const, title: 'Wide bars', x: 'region', series: [amount], limit: 5001 }],
+    })
+    const fake = engine(pieces())
+    fake.statusLimits = { report_max_rows: 9000 }
+    await open(fake)
+    expect(await within(await card('Too wide')).findByRole('alert')).toHaveTextContent('The option limit: 9001 (1–9000) is not valid.')
+    for (const title of ['Wide table', 'Wide groups', 'Wide bars']) expect(within(await card(title)).queryByRole('alert')).toBeNull()
+  })
+
+  it('without report_max_rows a piece shows up to 5000 rows', async () => {
+    await open(engine({ tables: [{ ...q, title: 'Wide table', columns: ['region'], limit: 5001 }] }))
+    expect(await within(await card('Wide table')).findByRole('alert')).toHaveTextContent('The option limit: 5001 (1–5000) is not valid.')
+  })
+
   it('a currency that does not exist or a grid that leaves a chart out are reported on the report', async () => {
     await open(engine({ currency: 'EURO', indicators: [{ ...q, label: 'Sales', column: 'amount', aggregate: 'sum', format: 'currency' }], charts: [BY_TYPE.bar.chart] }))
     expect(await screen.findByRole('alert')).toHaveTextContent('The option currency: EURO is not valid.')

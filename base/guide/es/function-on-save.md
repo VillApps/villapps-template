@@ -1,5 +1,7 @@
 # Una acción cuando se guarda un registro
 
+Los plazos indicados corresponden a una app sin perfil de recursos. Consulta `function-ctx.md` para ajustarlos en `app/limits.json`.
+
 Cómo hacer que una acción con código corra sola después de que un registro de una pantalla se crea, se edita o se
 borra (`triggers.on`). Pertenece a `function.md`, que muestra cómo escribir la acción, la pantalla de pedidos
 `app.orders` y cómo la aprueba el dueño.
@@ -69,8 +71,9 @@ export default async function (ctx) {
   pantalla y clase: `{ screen, event, count, records }`. En `records` cada registro llega como en `ctx.selection` (su
   `id` y sus campos por nombre), solo con lo que el grupo de la acción puede ver: en `create` y `edit`, el registro
   como está ahora (un `edit` trae además `fields`, los campos que cambiaron); en `delete`, el registro como estaba; en
-  `reload`, ninguno (solo `count`). A una corrida llegan a lo más 1 000 registros: si `count` es mayor, lee los demás
-  con una consulta.
+  `reload`, ninguno (solo `count`). A una corrida llegan a lo más `action_max_records` registros (1 000 por omisión) y un
+  guardado de más de `change_max_records` (2 000) trae solo la cuenta; los dos se suben en `limits.md`. Si `count` es
+  mayor, lee los demás con una consulta.
 - **Con qué permisos.** Nadie la llama, así que, como en una programada, el dueño elige al aprobarla con qué grupo
   corre (`ai` u `owner`), siempre recortado a `asks`. No recibe entrada (`ctx.input` es `null`) y tiene el límite de
   tiempo de una corrida que alguien inicia (`timeout`, 60 s por omisión, 120 como máximo).

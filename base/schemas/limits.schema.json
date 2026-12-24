@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villapps.com/contract/v1/schemas/limits.schema.json",
+  "title": "Optional app/limits.json",
+  "description": "Resource requests. All fields optional. The local machine budget can lower each request, and the app then shows a warning (rule limited_by_machine). Missing files and fields use previous engine defaults. An invalid edit retains the last valid profile. See AppDetails.limits and AppStatus.query_timeout_ms.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "query_timeout_ms": {
+      "description": "Milliseconds per query. PostgreSQL statement_timeout in milliseconds.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "default": 5000
+    },
+    "query_max_rows": {
+      "description": "Rows per query, exact integer in JavaScript.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 10000
+    },
+    "query_max_bytes": {
+      "description": "Bytes per query, exact integer in JavaScript.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 8388608
+    },
+    "batch_max_operations": {
+      "description": "Operations per batch. PostgreSQL integer.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "default": 100
+    },
+    "file_max_bytes": {
+      "description": "Upload ceiling and, if given, file field capacity. Otherwise a file field allows 10 MiB. PostgreSQL integer part numbers, 1 MiB per part.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2251799812636672,
+      "default": 2146435072
+    },
+    "read_file_max_bytes": {
+      "description": "Bytes per action file read, exact integer in JavaScript. The result must fit in interpreter memory.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 10485760
+    },
+    "action_timeout_seconds": {
+      "description": "Maximum and, when explicit, default for a manual action. Without this field the default is 60. Signed nanosecond duration.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036,
+      "default": 120
+    },
+    "scheduled_timeout_seconds": {
+      "description": "Maximum and, when explicit, default for a scheduled action. Without this field the default is 600. Signed nanosecond duration.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036,
+      "default": 3600
+    },
+    "memory_mib": {
+      "description": "MiB of each run, interpreter plus external program (unsigned 32-bit argument). Without a value in data/limits.json the machine allows half of its physical memory.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 64
+    },
+    "concurrency": {
+      "description": "Runs at once across the actions of this app. A run that starts an external program counts once here and takes two processes of the machine's own concurrency. Unsigned 32-bit value.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 4
+    },
+    "read_max_queries": {
+      "description": "Queries in one read call.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 32
+    },
+    "list_max_limit": {
+      "description": "Records per page of a list, and record ids it accepts at once. Exact integer in JavaScript.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 500
+    },
+    "filter_max_conditions": {
+      "description": "Conditions in one filter. PostgreSQL statement parameters.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 50
+    },
+    "print_max_records": {
+      "description": "Records printed together. Exact integer in JavaScript.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 500
+    },
+    "batch_max_bytes": {
+      "description": "Bytes of a batch sent over HTTP. An action sends its batches in a message, see action_message_max_bytes.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 4194304
+    },
+    "action_message_max_bytes": {
+      "description": "Bytes of one message from an action to the engine, such as a batch of records or a request body. When action_output_max_bytes is larger, the message grows to carry it.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 16777216
+    },
+    "action_output_max_bytes": {
+      "description": "Bytes of the result of an action and of the output of an external program, written as JSON. The result is stored as PostgreSQL jsonb.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 268435455,
+      "default": 1048576
+    },
+    "action_input_max_bytes": {
+      "description": "Bytes of the input of an action, written as JSON and stored as PostgreSQL jsonb.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 268435455,
+      "default": 65536
+    },
+    "action_max_records": {
+      "description": "Selected records given to one run. Exact integer in JavaScript.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 1000
+    },
+    "action_concurrency": {
+      "description": "Runs of the same action at once. They also count in concurrency.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 1
+    },
+    "action_max_queued": {
+      "description": "Runs waiting per action, not counting those running.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 100
+    },
+    "action_kept_runs": {
+      "description": "Runs kept in the history of each action. Exact integer in JavaScript.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 200
+    },
+    "action_log_max_lines": {
+      "description": "Log lines kept per run. When there are more, the first and the last ones stay.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "default": 199
+    },
+    "http_response_max_bytes": {
+      "description": "Bytes of one ctx.http response. It must also fit in the memory of the run.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 10485760
+    },
+    "load_max_rows": {
+      "description": "Rows of one load, counted after the declared cleaning. The format of an Excel file admits 1048576.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 200000
+    },
+    "load_max_columns": {
+      "description": "Columns a load maps to fields. PostgreSQL table columns.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1600,
+      "default": 30
+    },
+    "load_max_bytes": {
+      "description": "Bytes of the file of a load. Same technical ceiling as file_max_bytes.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2251799812636672,
+      "default": 268435456
+    },
+    "pending_uploads_per_person": {
+      "description": "Uploads not yet linked to a record that one person can hold in the app.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 50
+    },
+    "pending_upload_hours": {
+      "description": "Hours before an upload that no record links is removed. PostgreSQL integer.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "default": 24
+    },
+    "definition_max_bytes": {
+      "description": "Bytes of each definition file read from the app folder, such as function.json, the main.js of an action or the .sql of a query.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 1048576
+    },
+    "export_max_bytes": {
+      "description": "Bytes of one exported file, as sent. Exact integer in JavaScript. Above the default, it also leaves 1 GiB of the disk free.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 67108864
+    },
+    "export_timeout_seconds": {
+      "description": "Seconds to read what is exported, and as many to finish the file. PostgreSQL statement_timeout in milliseconds. A query with a source keeps query_timeout_ms.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2000000,
+      "default": 60
+    },
+    "export_max_columns": {
+      "description": "Columns asked for when exporting a list. Exact integer in JavaScript. An Excel file admits 16384.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 200
+    },
+    "report_max_rows": {
+      "description": "Highest limit of a piece of a report (table, grouped or chart), applied by the page. The rows come from a query, see query_max_rows.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 5000
+    },
+    "change_max_records": {
+      "description": "Records of one save given to the actions it runs, in ctx.event. With more, only the count. Exact integer in JavaScript. See action_max_records.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "default": 2000
+    },
+    "change_max_bytes": {
+      "description": "Bytes of those records, written as JSON and stored as PostgreSQL jsonb.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 268435455,
+      "default": 4194304
+    }
+  }
+}

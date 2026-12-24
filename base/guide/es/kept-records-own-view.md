@@ -12,7 +12,7 @@ De `@villapps/base`:
   `<Corrections entry recordId />` lista sus correcciones y deja agregar una (`entry` es el átomo de su pantalla).
 - `keepingRule(error)` da la regla de un rechazo (`record_frozen`, `record_retired`, `record_kept_reference`,
   `read_log_unavailable`) o `null`.
-- `usePrintRecords()` da `print(pantalla, ids)` (de 1 a 500 registros), `sheet`, que la vista pinta donde sea, `busy`,
+- `usePrintRecords()` da `print(pantalla, ids)` (hasta 500 registros; se cambia en `limits.md`), `sheet`, que la vista pinta donde sea, `busy`,
   `error` y `notice`: le pide al motor lo que hay que imprimir, el motor lo anota, y lo que se imprime es lo que contestó.
   Una pantalla con `log: ["print"]` se imprime solo así. Muestra lo que no salió con `<EngineErrorNotice error />`, y
   `notice` (la persona cerró el cuadro) como aviso. La IA no puede imprimir.

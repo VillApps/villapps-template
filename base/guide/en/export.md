@@ -78,8 +78,8 @@ export function ExportTasks({ status }: { status: string }) {
 |---|---|
 | `denied` | the group lacks `action:<screen>.export`, or a field or query it asked for: the error names it |
 | `export_query_not_listed` | add the query to `exports` of that screen |
-| `export_too_large` | over 64 MiB: nothing is saved, filter to take out less |
+| `export_too_large` | over `export_max_bytes` (64 MiB by default, `limits.md`): nothing is saved |
 | `export_excel_rows`, `export_excel_columns`, `export_excel_characters` | Excel does not hold it: CSV, or filter |
-| `export_timeout` | it took over 60 seconds (5 in a query with a source): filter, or summarise in the SQL |
+| `export_timeout` | it took over `export_timeout_seconds` (60) or, in a query with a source, `query_timeout_ms`: filter, or raise it in `limits.md` |
 | `export_busy` | one of yours is already under way in that app, or several at once: in a moment |
 | `no_window`, `background`, `window_busy`, `cancelled` | it asks for the window of the app; or it is in the background, busy, or the person closed the dialog |

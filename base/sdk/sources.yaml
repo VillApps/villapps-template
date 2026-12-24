@@ -79,7 +79,7 @@
 # whose detail names `source:<id>` (rule `denied`), and a group that loses the source loses every query of it at once.
 # There is no permission by column. Not connected: `409 atom_unavailable`, rule `source_pending_connection` or
 # `source_pending_trust`, atom `source:<id>`; a failed attempt: the same code with its rule below. Same caps as any query
-# (5 s per read, its own `max_rows`, rows and bytes) and the same result shape; a value of a type the engine does not
+# (the time, rows and bytes of app/limits.json, and its own `max_rows`) and the same result shape; a value of a type the engine does not
 # know comes as text. In `readSnapshot` each source reads its own moment (a snapshot covers only the app's database) and
 # a query with a source that fails fails the call, as any other. A query with a source is prepared there when first
 # used: a wrong one is `422 query_failed`, rule `sql_not_single_read` or `sql_invalid`, with the server's own message;
@@ -88,7 +88,7 @@
 # rows were already read (then they come with `truncated`, except in an export). A server that stops answering fails the
 # read in time, with `source_connection_lost`.
 #
-# Numbers: connect 10 s remote, 5 s local; 5 s per read; at most 4 connections open at once per source, closed after 30
+# Numbers: connect 10 s remote, 5 s local; query_timeout_ms of app/limits.json per read (5 s by default); at most 4 connections open at once per source, closed after 30
 # s without use; for 15 s after a network failure every read of a remote source fails at once with it; a token renewed 2
 # minutes before it expires; 10 minutes of a typed key in memory; 5 connect or trust attempts a minute per source.
 #

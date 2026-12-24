@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { EngineError, LOAD_UPLOAD_MAX_BYTES, loadRunEnded, type Load, type LoadPreview, type LoadRun, type LoadSettings, type LoadUpload, type LoadsApi } from '../../../sdk'
 import { useBusyWhen } from '../ai-person/AiPerson'
-import { screenOf, useAtomIndex } from '../engine/EngineContext'
+import { screenOf, useAtomIndex, useEngine } from '../engine/EngineContext'
 import { useI18n, useT } from '../i18n/I18n'
 import { directionOf } from '../i18n/localize'
 import { EngineErrorNotice } from '../permissions/EngineErrorNotice'
@@ -82,6 +82,7 @@ function LoadBody({ load, api, reload, mayAdjust, pollMs }: { load: Load; api: L
   const index = useAtomIndex()
   const { language } = useI18n()
   const labels = useAtomLabels()
+  const { status } = useEngine()
   const pick = useId()
   const alive = useRef(true)
   const [upload, setUpload] = useState<LoadUpload | null>(null)
@@ -185,8 +186,9 @@ function LoadBody({ load, api, reload, mayAdjust, pollMs }: { load: Load; api: L
     setAsking(null)
     setError(null)
     setPreview(null)
-    if (file.size > LOAD_UPLOAD_MAX_BYTES) {
-      const message = t('load.upload.too_large', { max: sizeText(LOAD_UPLOAD_MAX_BYTES, language) })
+    const max = status?.load_max_bytes ?? LOAD_UPLOAD_MAX_BYTES
+    if (file.size > max) {
+      const message = t('load.upload.too_large', { max: sizeText(max, language) })
       setError(new EngineError(0, 'payload_too_large', message, [{ rule: 'load_upload_too_large', message }]))
       return
     }

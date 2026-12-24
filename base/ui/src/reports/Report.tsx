@@ -46,13 +46,14 @@ function viewerZone(): string {
 function useFormatter(report: ReportDefinition): Formatter {
   const { language, text } = useI18n()
   const t = useT()
+  const maxRows = useEngine().status?.report_max_rows
   return useMemo(() => {
     const timeZone = viewerZone()
     return makeFormatter({
       language, timeZone, today: dayIn(new Date(), timeZone), currency: report.currency, labels: report.labels, values: report.values, text,
-      noValue: t('report.no_value'), nonNumeric: t('report.non_numeric'), yes: t('field.boolean.yes'), no: t('field.boolean.no'),
+      noValue: t('report.no_value'), nonNumeric: t('report.non_numeric'), yes: t('field.boolean.yes'), no: t('field.boolean.no'), maxRows,
     })
-  }, [language, report.currency, report.labels, report.values, text, t])
+  }, [language, report.currency, report.labels, report.values, text, t, maxRows])
 }
 
 export interface ReportProps {

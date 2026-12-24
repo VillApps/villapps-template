@@ -1,5 +1,7 @@
 # An action with code
 
+The action deadlines below apply when there is no resource profile. See `function-ctx.md` to adjust them in `app/limits.json`.
+
 How to add an action that runs your JavaScript and run it from a button in a list or a view of your own; the rest is
 under "More".
 
@@ -58,20 +60,21 @@ The orders come from a capture screen (`capture-screen.md`):
 - `title` and `description` say what the action does, for the person. The owner sees them apart from what the engine
   works out from `asks`, so write what the code really does.
 - `input` is the shape of the data the caller gives (a bounded JSON Schema: `type`, `properties`, `required`, `enum`,
-  limits; no `$ref`, `pattern` or `format`; at most 5 levels). Input that does not fit is refused before the code
-  starts. Without `input`, the action takes none.
+  limits; no `$ref`, `pattern` or `format`), nested as deep as you need. Input that does not fit is refused before the
+  code starts. Without `input`, the action takes none.
 - `triggers.buttons` puts a button in the list of a capture screen. `selection` is `none` (no records), `one` or
   `many` (the records the person chose). A button sends no input (`null`), so an action with a button declares no
   `input`; if it is also called with input from elsewhere, its `input` must admit `null` (`"type": ["object", "null"]`),
   or every press is refused with `function_input_invalid`.
-- `triggers.every`, `triggers.on` and `triggers.entries` run it by itself: see "More".
+- `triggers.every`, `triggers.on` and `triggers.entries` run it by itself: see "More". `triggers.every_in` says whether
+  the schedule runs only in development, only in production or in both (`function-schedule.md`).
 - `timeout`: seconds for one run, 60 by default and 120 at most when someone starts it; a scheduled run has 600 by
   default and 3600 at most.
 - Each property, with its rule: `reference/function.md`.
 
 ## 2. The code
 
-`main.js` is **one module**: no `import`, at most 1 MiB, UTF-8, with a default `async function (ctx)`. If the action
+`main.js` is **one module**: no `import`, at most 1 MiB (`limits.md`), UTF-8, with a default `async function (ctx)`. If the action
 needs a library or several files, write `index.js` instead (`function-libraries.md`). Whatever it returns (anything
 that is JSON) is the run's result; if it throws, the run fails and the error keeps its name and message.
 
@@ -102,6 +105,10 @@ Everything `ctx` has, what `asks` may list and the limits of a run: `function-ct
 - **Nobody else approves.** Not the AI, not a page of the app, not a test. Do not look for a way around it.
 - **It runs with the permissions of whoever runs it.** A person who may not edit orders gets the refusal even if the
   action asked for it, and the action never does more than its `asks` even if the person may.
+- **What has started does not depend on the window.** Closing it, renewing the session, changing the theme or saving
+  another file of the app does not lose what the run is about to save. Taking away the person's access or permission,
+  closing their session from the engine, or revoking or changing the action does: that write answers
+  `permission_denied`.
 
 ## 4. The button in a list
 
@@ -131,3 +138,4 @@ if it refused to start (`functionRule(error)` gives its rule). See `own-view-act
 - `function-entries-recipe.md` — notifying the owner of an entry from a new device, the internet or outside hours.
 - `function-test.md` — testing it with no engine.
 - `function-libraries.md` — libraries and several files (`index.js`).
+- `function-python.md` — packaging a Python program with libraries or a model.

@@ -1,4 +1,5 @@
 import type { Diagnostic } from '../../../sdk'
+import { willPass } from '../../../sdk/errors'
 import { useEngine } from '../engine/EngineContext'
 import { useI18n, useT } from '../i18n/I18n'
 import { LicenseNotice } from '../license/LicenseNotice'
@@ -20,11 +21,14 @@ export function Notices() {
   const errors = diagnostics.filter((d) => d.severity !== 'warning')
   const warnings = diagnostics.filter((d) => d.severity === 'warning')
   if (!loadError && connection !== 'down' && diagnostics.length === 0 && pendingChanges.length === 0 && messageProblems.length === 0 && !status?.license) return null
+  // The engine's own reason, or that nobody answered: the page's technical text says nothing to the person.
+  const unanswered = loadError && willPass(loadError) && (loadError.code === 'unreachable' || loadError.code === 'unexpected_response')
   return (
     <div className="notices">
       {loadError ? (
         <div className="banner banner-error" role="alert">
-          <strong>{t('notice.engine')}</strong> {loadError.message}
+          <strong>{t('notice.engine')}</strong> {unanswered ? t('notice.unanswered') : loadError.message}
+          {willPass(loadError) ? ` ${t('notice.retrying')}` : null}
         </div>
       ) : null}
       {connection === 'down' && !loadError ? (
@@ -62,11 +66,17 @@ export function Notices() {
   )
 }
 
+// What limits.json asks for and does not get: the engine's sentence already says it in full, with the file to change, so
+// the person reads only that. The code stays on the element.
+const SAID_IN_FULL: ReadonlySet<string> = new Set(['limited_by_machine', 'invalid_limits'])
+
 function DiagnosticList({ items, withState }: { items: Diagnostic[]; withState: boolean }) {
   const t = useT()
   return (
     <ul>
-      {items.map((d, i) => (
+      {items.map((d, i) => SAID_IN_FULL.has(d.rule) ? (
+        <li key={`${d.file}:${d.field ?? ''}:${d.rule}:${i}`} data-severity={d.severity} data-rule={d.rule}>{d.message}</li>
+      ) : (
         <li key={`${d.file}:${d.field ?? ''}:${d.rule}:${i}`} data-severity={d.severity}>
           <code className="file">{d.file}</code>
           {d.field ? (

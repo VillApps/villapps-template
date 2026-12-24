@@ -62,7 +62,7 @@ el campo. Esta **reemplaza**: la tabla queda con las filas del archivo y nada m�
 ```
 
 - **Qué archivo.** El más reciente directamente en `app/data/` cuyo nombre casa con `file_pattern` (`*` vale por cualquier
-  cosa), o uno que la persona sube para esa corrida (hasta 256 MiB). `.csv`, `.txt`, `.tsv` y `.xlsx`; no `.xls`. Esos
+  cosa), o uno que la persona sube para esa corrida (hasta 256 MiB; se cambia en `limits.md`). `.csv`, `.txt`, `.tsv` y `.xlsx`; no `.xls`. Esos
   archivos son datos de la persona, no código: pon `data/` en `app/.gitignore`. No son parte de la foto de una app en
   producción: ahí también se lee un archivo nuevo, con el `load.json` de la foto (`production.md`).
 - **Replace quita todo lo que no está en el archivo**, también lo capturado a mano. Úsalo solo en una tabla que es del

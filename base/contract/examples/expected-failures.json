@@ -341,7 +341,7 @@
       "instancePath": "/fields/0/default",
       "keyword": "false schema"
     },
-    "screen/invalid/photo-over-fifty.json": {
+    "screen/invalid/photo-count-over-integer.json": {
       "instancePath": "/fields/0/max_count",
       "keyword": "maximum"
     },
@@ -349,7 +349,7 @@
       "instancePath": "/fields/0/max_seconds",
       "keyword": "false schema"
     },
-    "screen/invalid/video-over-2047-mb.json": {
+    "screen/invalid/video-over-part-cap.json": {
       "instancePath": "/fields/0/max_mb",
       "keyword": "maximum"
     },
@@ -357,7 +357,7 @@
       "instancePath": "/fields/0/max_count",
       "keyword": "false schema"
     },
-    "screen/invalid/audio-over-an-hour.json": {
+    "screen/invalid/audio-seconds-over-integer.json": {
       "instancePath": "/fields/0/max_seconds",
       "keyword": "maximum"
     },
@@ -365,9 +365,17 @@
       "instancePath": "/fields/0",
       "keyword": "required"
     },
-    "screen/invalid/scan-two-files.json": {
+    "screen/invalid/scan-without-files.json": {
       "instancePath": "/fields/0/max_count",
-      "keyword": "const"
+      "keyword": "minimum"
+    },
+    "screen/invalid/file-accepts-unknown-kind.json": {
+      "instancePath": "/fields/0/accept/0",
+      "keyword": "enum"
+    },
+    "screen/invalid/photo-with-accept.json": {
+      "instancePath": "/fields/0/accept",
+      "keyword": "false schema"
     },
     "screen/invalid/scan-mode-of-a-device.json": {
       "instancePath": "/fields/0/mode",

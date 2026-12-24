@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://villapps.com/contract/v1/schemas/field-type.schema.json",
   "title": "Field-type atom (app/field-types/<name>/type.json or base/field-types/<name>/type.json)",
-  "description": "A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with \"type\": \"<this id>\". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).",
+  "description": "A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with \"type\": \"<this id>\". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, accept, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).",
   "type": "object",
   "required": ["kind", "id", "title", "base"],
   "additionalProperties": false,
@@ -24,6 +24,7 @@
     "max_mb": { "$ref": "common.schema.json#/$defs/maxMb" },
     "max_seconds": { "$ref": "common.schema.json#/$defs/maxSeconds" },
     "max_count": { "$ref": "common.schema.json#/$defs/maxCount" },
+    "accept": { "$ref": "common.schema.json#/$defs/fileKinds" },
     "mode": { "$ref": "common.schema.json#/$defs/fieldMode" },
     "measure": { "$ref": "common.schema.json#/$defs/readingMeasure" },
     "service": { "$ref": "common.schema.json#/$defs/bluetoothUuid" },
@@ -102,12 +103,12 @@
       "else": { "properties": { "max_seconds": false } }
     },
     {
-      "if": { "required": ["base"], "properties": { "base": { "const": "photo" } } },
-      "else": {
-        "if": { "required": ["base"], "properties": { "base": { "const": "scan" } } },
-        "then": { "properties": { "max_count": { "const": 1 } } },
-        "else": { "properties": { "max_count": false } }
-      }
+      "if": { "required": ["base"], "properties": { "base": { "enum": ["photo", "scan"] } } },
+      "else": { "properties": { "max_count": false } }
+    },
+    {
+      "if": { "required": ["base"], "properties": { "base": { "const": "file" } } },
+      "else": { "properties": { "accept": false } }
     },
     {
       "if": { "required": ["base"], "properties": { "base": { "const": "scan" } } },

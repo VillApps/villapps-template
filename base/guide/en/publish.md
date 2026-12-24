@@ -8,7 +8,8 @@ npm run publish    # vite build, then asks the engine to take dist/
 ```
 
 - The engine reads `dist/` itself, inside the folder the person approved: the command sends no path. It requires
-  `index.html`, at most 2000 files, 10 MiB per file and 50 MiB in total, and nothing that links outside `dist/`; a
+  `index.html`, nothing that links outside `dist/`, and that it fits on the disk. There is no cap on files or size,
+  unless the machine's operator sets one in `data/limits.json` (`archive_max_entries`, `archive_max_photo_bytes`); a
   rejection says the rule (`page_invalid`) and the file. It keeps the current copy and the previous one.
 - The owner keeps opening the app from the development server; publishing never changes that. Publishing needs no
   confirmation: the page is AI code and always runs under the AI's ceiling (`people.md`).

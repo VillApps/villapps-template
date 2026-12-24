@@ -223,6 +223,13 @@ describe('the window is dressed as the engine screens', () => {
     expect(narrow).not.toMatch(/order:/)
   })
 
+  it('on the menu reduced to icons, the notice of a screen that did not open floats beside the bar, not inside it', () => {
+    const rule = all.filter((r) => /min-width:\s*761px/.test(r.within) && r.prelude === '.menu-collapsed .sidebar .panel-failure').map((r) => r.body).join(';')
+    expect(rule).toMatch(/position:\s*fixed/)
+    expect(rule).toMatch(/inset-inline-start:\s*var\(--rail\)/)
+    expect(rule).toMatch(/max-inline-size:/)
+  })
+
   it('the main button takes the accent, the screen title has its 3px ink rule and the edges are straight', () => {
     expect(body('button.primary')).toMatch(/background:\s*var\(--accent\)/)
     expect(body('.screen-header')).toMatch(/border-block-end:\s*3px solid var\(--ink\)/)

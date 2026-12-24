@@ -14,7 +14,7 @@ export default function ScatterChartView({ chart, rows, format, onSelect }: Char
   const t = useT()
   const legend = useLegend()
   const [zoom, setZoom] = useState<Window2D | null>(null)
-  const { points, truncated } = scatter(chart, rows)
+  const { points, truncated } = scatter(chart, rows, format)
   const all = points.flatMap((list, j) => (legend.isHidden(String(j)) ? [] : list))
   const fx = niceScale(all.map((p) => p[0]), { zero: false })
   const fy = niceScale(all.map((p) => p[1]), { zero: false })

@@ -84,7 +84,7 @@ It feeds reports, own views, tools for AIs, actions with code (`ctx.query`) and 
   is no permission by column or by row of a source: everyone who has the query reads what its account reads.
 - **Not connected**: `409 atom_unavailable`, rule `source_pending_connection` or `source_pending_trust`. `EngineErrorNotice`
   and the pieces of a report already say it and, to the owner, offer the button that opens Sources.
-- **Caps.** Those of any query (`max_rows`, 10,000 rows, 8 MB) and 5 seconds per read: filter and summarise in the SQL.
+- **Caps.** Those of any query: `max_rows`, and the rows, bytes and time the app declares (`limits.md`).
   It needs an index there, not here.
 - **It is not told of changes.** The engine does not know when that database changes: give the view a button that calls
   `refetch` if the person wants to read it again.

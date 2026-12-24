@@ -1,4 +1,4 @@
-import { dateParts, keyComparer } from './data'
+import { dateParts, keyComparer, REPORT_MAX_ROWS } from './data'
 import type { Formatter, Granularity, NumberFormat, ResultColumn } from './types'
 import type { LocalizedText } from '../../../sdk'
 
@@ -24,6 +24,8 @@ export interface FormatterOptions {
   /** "Yes" and "No" of a boolean, as its field type writes them. */
   yes: string
   no: string
+  /** The highest `limit` of a piece in this app (`report_max_rows`); 5000 if absent. */
+  maxRows?: number
 }
 
 /** A declaration setting that cannot be used (e.g. a currency that does not exist): it is reported on the card. */
@@ -137,6 +139,7 @@ export function makeFormatter(options: FormatterOptions): Formatter {
     today: options.today,
     weekStart: weekStartOf(options.language),
     compare: keyComparer(options.language),
+    maxRows: options.maxRows ?? REPORT_MAX_ROWS,
     number: (value, format) => formatNumber(value, format, options),
     key: (key, granularity, column) => (column !== undefined && !granularity ? name(column, key) : undefined) ?? formatKey(key, granularity, options.language, options.noValue),
     date: (value) => formatDate(value, options.language, options.timeZone),

@@ -5020,8 +5020,8 @@ paths:
       description: |
         Used by `npm run publish` (after `vite build`) and by the button on the sharing screen. The engine reads
         `dist/` itself, inside the app folder it approved (the request names no path), and checks that every file
-        stays inside it (no link leaving it), that `index.html` exists, and at most 2000 files, 10 MiB per file and
-        50 MiB in total (`422 validation_failed`, rule `page_invalid`, naming the file). It keeps the new copy and
+        stays inside it (no link leaving it), that `index.html` exists, and that it fits on the disk and in
+        archive_max_entries and archive_max_photo_bytes of data/limits.json, if the machine sets them (`422 validation_failed`, rule `page_invalid`, naming the file). It keeps the new copy and
         the previous one. No confirmation: the page is AI code and always runs under the AI's ceiling. Audited
         (`page_published`).
         Added within v1 (capability `production`): on an app in production, `409 conflict`, rule

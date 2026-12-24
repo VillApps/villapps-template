@@ -36,7 +36,7 @@ Every chart has `query` (and `params`), `type` and `title`; most have `x` (the c
 Other options: `granularity` (`hour`, `day` or `month`) groups a date column without touching the SQL (bar,
 horizontal_bar, line, area, combo, pareto, pie, donut), in the time zone of the person looking (a `date` stays as it was
 stored); `order` names a column (`x` or the `y` of a series, `-` in front for largest first); `limit` caps the
-categories (1 to 5000, default 1000; sankey 100 by default; box up to 50); `detail: false` turns off the click that
+categories (1000 by default, up to `report_max_rows` in `limits.md`; sankey 100 by default; box up to 50); `detail: false` turns off the click that
 lists the rows behind a mark (up to 500; gauge and radar have none). The calendar starts the week on the day the
 person's language uses.
 

@@ -58,6 +58,17 @@ export function isTransient(error: unknown): boolean {
   return error instanceof EngineError && (error.status === 0 || error.status >= 500)
 }
 
+// The rules with which the engine says that the other end did not answer, or that there was no free connection in time.
+const PASSING_RULES: ReadonlySet<string> = new Set(['host_unreachable', 'host_request_failed', 'service_unreachable', 'group_connections_busy'])
+
+/**
+ * Is it worth asking again for as long as it takes? Nobody answered, something in between did (502 and up) or the engine
+ * says that the other end is missing. A 500 of the engine itself is not: it would answer the same.
+ */
+export function willPass(error: unknown): boolean {
+  return error instanceof EngineError && (error.status === 0 || error.status > 500 || error.details.some((detail) => PASSING_RULES.has(detail.rule ?? '')))
+}
+
 /**
   * Performs a read and, if it fails transiently, repeats it up to `retries` times, waiting `baseMs`, double, quadruple…
   * (`pause` is the wait, which can be rejected on abort). Any other error, or running out of attempts, is rethrown as is.

@@ -62,7 +62,7 @@ the field. This one **replaces**: the table ends up with the rows of the file an
 ```
 
 - **Which file.** The newest one directly in `app/data/` whose name matches `file_pattern` (`*` stands for anything), or
-  one the person uploads for that run (up to 256 MiB). `.csv`, `.txt`, `.tsv` and `.xlsx`; not `.xls`. Those files are the
+  one the person uploads for that run (up to 256 MiB; change it in `limits.md`). `.csv`, `.txt`, `.tsv` and `.xlsx`; not `.xls`. Those files are the
   person's data, not code: list `data/` in `app/.gitignore`. They are not part of the photo of an app in production: a
   new file is read there too, with the `load.json` of the photo (`production.md`).
 - **Replace removes everything that is not in the file**, also what was captured by hand. Use it only for a table the

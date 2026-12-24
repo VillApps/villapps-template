@@ -7,8 +7,9 @@
     {
       "name": "campo",
       "label": "Field",
-      "type": "photo",
-      "max_count": 51
+      "type": "scan",
+      "mode": "object",
+      "max_count": 0
     }
   ],
   "list": {

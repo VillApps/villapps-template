@@ -5,7 +5,7 @@ import { keepFocus } from '../components/keepFocus'
 import { useEngine } from '../engine/EngineContext'
 import { useI18n, useT } from '../i18n/I18n'
 import { saveCopy, useFileUrl } from './fileUrls'
-import { clock, sizeText, usdzFits } from './media'
+import { badgeOf, clock, onlyDownloads, sizeText, usdzFits } from './media'
 import { localeOf } from './texts'
 
 // How an already saved file looks: thumbnail, full image, player, 3D scan and copy.
@@ -13,13 +13,7 @@ import { localeOf } from './texts'
 const ScanModel = lazy(() => import('./ScanModel'))
 
 /** What a file is opened with, judged by its content. */
-export const isImage = (file: Pick<FileValue, 'type'>) => file.type.startsWith('image/')
-
-/** The name of what a file without a thumbnail is: its extension. */
-export function badgeOf(type: FileValue['type'] | string, name: string): string {
-  const badge = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'application/pdf': 'PDF', 'video/mp4': 'MP4', 'video/quicktime': 'MOV', 'audio/mp4': 'M4A', 'model/vnd.usdz+zip': '3D' }[type]
-  return badge ?? (/\.([^.]{1,4})$/.exec(name)?.[1] ?? '').toUpperCase()
-}
+export const isImage = (file: { type: string }) => file.type === 'image/jpeg' || file.type === 'image/png'
 
 /** The thumbnail of a saved file, or what it is. */
 export function Thumb({ file }: { file: FileValue }) {
@@ -27,11 +21,13 @@ export function Thumb({ file }: { file: FileValue }) {
   return url ? <img className="file-thumb" src={url} alt="" /> : <span className="file-thumb file-badge" aria-hidden="true">{badgeOf(file.type, file.name)}</span>
 }
 
-export function FileFacts({ name, size, seconds }: { name: string; size: number; seconds: number | null }) {
-  const { language } = useI18n()
+/** Its name, size and duration and, if the page can only download it, what it is. */
+export function FileFacts({ name, type, size, seconds }: { name: string; type: string; size: number; seconds: number | null }) {
+  const { language, t } = useI18n()
   return (
     <span className="file-facts">
       <bdi className="file-name">{name}</bdi>
+      {onlyDownloads(type) ? <span className="muted">{badgeOf(type, name) || t('file.unknown')}</span> : null}
       <bdi className="muted" dir="ltr">
         {sizeText(size, localeOf(language))}
         {seconds === null ? '' : ` · ${clock(seconds)}`}

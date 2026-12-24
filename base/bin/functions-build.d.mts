@@ -1,6 +1,7 @@
 type Env = Record<string, string | undefined>
 
 export const MAIN_LIMIT: number
+export function mainLimit(appDir: string): number
 export const GENERATED_MARK: string
 export const PREAMBLE: string
 export const INTERPRETER_GAPS: readonly string[]
@@ -11,7 +12,7 @@ export type BuildProblem =
   | { kind: 'node_module'; name: string; library: string | null; wants: string; file: string | null; line: number | null }
   /** It imports a file that does not exist (`package` null), a library that is not installed, or one installed with no version for this platform (`installed`). */
   | { kind: 'unresolved'; name: string; wants: string; package: string | null; installed: boolean; file: string | null; line: number | null }
-  /** Even minified it is larger than `limit` (`MAIN_LIMIT`). */
+  /** Even minified it is larger than `limit` (`mainLimit`). */
   | { kind: 'too_large'; name: string; size: number; limit: number }
   /** `index.js` has no `export default`. */
   | { kind: 'no_default'; name: string }

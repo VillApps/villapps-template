@@ -48,6 +48,7 @@ engine, a separate program that stores the data and enforces the permissions the
 | "do something only code can do: change many records by a rule, a calculation, a long loop", a button on a list | `base/guide/en/function.md` |
 | "call another service on the internet" | `base/guide/en/function-http.md` |
 | "something every hour or every day" | `base/guide/en/function-schedule.md` |
+| "it cuts my rows", "it takes longer than allowed", "raise a limit": rows, time, memory, sizes | `base/guide/en/limits.md` |
 | "something each time a record is saved" | `base/guide/en/function-on-save.md` |
 | "a form someone fills without an account, a contact form for a site" | `base/guide/en/entry.md` |
 | "a notice from another service (a webhook)" | `base/guide/en/entry-hook.md` |

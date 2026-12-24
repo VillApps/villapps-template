@@ -1,5 +1,5 @@
 // Actions with code that use libraries or several files. The engine runs one module per action (`main.js`, no
-// `import`, at most 1 MiB) and does not change: when an action has `app/functions/<name>/index.js`, that file is its
+// `import`, at most `definition_max_bytes` of `app/limits.json`, 1 MiB by default) and does not change: when an action has `app/functions/<name>/index.js`, that file is its
 // source, it may import files of `app/` and libraries installed with `npm install <library> -w app`, and this module
 // joins them into the `main.js` the engine reads and the owner approves. `main.js` is generated, goes into git and starts
 // with a mark; without `index.js`, `main.js` is written by hand, as always, and nothing here touches it.
@@ -18,8 +18,18 @@ import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync, unlin
 const here = dirname(fileURLToPath(import.meta.url))
 const templateRoot = resolve(here, '..', '..')
 
-/** The engine's limit for `main.js`, in bytes: it refuses a larger one. */
+/** The engine's limit for `main.js`, in bytes, when the app declares none: it refuses a larger one. */
 export const MAIN_LIMIT = 1024 * 1024
+
+/** The limit of this app: `definition_max_bytes` of its `limits.json`. A wrong file is the engine's to report (`npm run check`). */
+export function mainLimit(appDir) {
+  try {
+    const max = JSON.parse(readFileSync(join(appDir, 'limits.json'), 'utf8')).definition_max_bytes
+    return Number.isSafeInteger(max) && max > 0 ? max : MAIN_LIMIT
+  } catch {
+    return MAIN_LIMIT
+  }
+}
 
 /** The first line of a generated `main.js`: it tells it apart from one written by hand. */
 export const GENERATED_MARK =
@@ -85,11 +95,12 @@ export async function bundleFunction(root, appDir, name) {
     let minified = false
     let { code, exports } = await run(false)
     let size = Buffer.byteLength(code, 'utf8')
-    if (size > MAIN_LIMIT) {
+    const limit = mainLimit(appDir)
+    if (size > limit) {
       minified = true
       ;({ code, exports } = await run(true))
       size = Buffer.byteLength(code, 'utf8')
-      if (size > MAIN_LIMIT) return { ok: false, problem: { kind: 'too_large', name, size, limit: MAIN_LIMIT } }
+      if (size > limit) return { ok: false, problem: { kind: 'too_large', name, size, limit } }
     }
     // Without the mark first, the next join would take it for a hand-written main.js.
     if (!code.startsWith(GENERATED_MARK)) return { ok: false, problem: { kind: 'error', name, message: 'the generated mark is not the first line', file: null, line: null } }
@@ -249,8 +260,8 @@ export function reportLines(report, env = process.env) {
       case 'too_large':
         lines.push(
           say(
-            `La acción ${n} pesa ${bytes(p.size)} bytes y el límite es ${bytes(p.limit)} (1 MiB): ni minificada cabe. Quita librerías. Su main.js anterior sigue igual.`,
-            `The action ${n} is ${bytes(p.size)} bytes and the limit is ${bytes(p.limit)} (1 MiB): even minified it does not fit. Remove libraries. Its previous main.js stays as it was.`,
+            `La acción ${n} pesa ${bytes(p.size)} bytes y el límite es ${bytes(p.limit)}: ni minificada cabe. Quita librerías o sube definition_max_bytes en app/limits.json. Su main.js anterior sigue igual.`,
+            `The action ${n} is ${bytes(p.size)} bytes and the limit is ${bytes(p.limit)}: even minified it does not fit. Remove libraries or raise definition_max_bytes in app/limits.json. Its previous main.js stays as it was.`,
             env,
           ),
         )

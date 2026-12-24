@@ -428,6 +428,11 @@ describe('guide for AIs · each example is true', () => {
     let atoms = 0
     for (const b of allBlocks.filter((x) => x.file?.endsWith('.json'))) {
       const value = JSON.parse(b.code)
+      if (b.file === 'app/limits.json') {
+        const validate = validator('limits.schema.json')
+        expect(validate(value), `${b.page}: ${JSON.stringify(validate.errors)}`).toBe(true)
+        continue
+      }
       const found = kindOf(b.file!)
       if (!found) {
         if (/^app\/messages\/[a-z]{2,3}(-[A-Za-z0-9]{2,8})*\.json$/.test(b.file!)) expect(flatMessages(value), b.file).toBe(true)

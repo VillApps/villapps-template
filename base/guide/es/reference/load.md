@@ -23,8 +23,8 @@ Added within v1 (capability loads). How a file is read into the table of one cap
   - `key` (opcional): lista de `fieldName` (ver `reference/common`), de 1 a 4 elementos, sin repetidos. Fields that identify a row, required by accumulate and ignored by replace. Each one must be the target of a column (engine check, rule load_key_not_mapped).
   - Cuando `mode` es `accumulate`:
     - debe traer `key`
-- `columns` (obligatoria): lista de `column` (abajo), de 1 a 30 elementos.
-- `cleaning` (opcional): objeto. Rows left out before converting; the 200000-row cap counts after this.
+- `columns` (obligatoria): lista de `column` (abajo), al menos 1 elementos. At most load_max_columns (app/limits.json, 30 by default; engine check, rule maxItems).
+- `cleaning` (opcional): objeto. Rows left out before converting; load_max_rows (app/limits.json, 200000 by default) counts after this.
   - `drop_empty_rows` (opcional): true o false. Default false.
   - `drop_rows_with` (opcional): objeto. Rows whose cell in that file column is one of these values, without counting case or outer spaces (TOTAL, Subtotal).
     - `column` (obligatoria): `header` (abajo).

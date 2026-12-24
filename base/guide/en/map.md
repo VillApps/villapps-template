@@ -32,6 +32,7 @@ Every conversation starts with `pick-up`, whatever the request.
 | "do something only code can do: change many records by a rule, a calculation, a long loop", a button on a list | `function` |
 | "call another service on the internet" | `function-http` |
 | "something every hour or every day" | `function-schedule` |
+| "it cuts my rows", "it takes longer than allowed", "raise a limit": rows, time, memory, sizes | `limits` |
 | "something each time a record is saved" | `function-on-save` |
 | "a form someone fills without an account, a contact form for a site" | `entry` |
 | "a notice from another service (a webhook)" | `entry-hook` |

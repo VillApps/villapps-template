@@ -32,14 +32,30 @@
 # - `required` asks for at least one file. `expect` (updateRecord) takes the array of ids the caller saw, in order.
 # - The audit entry keeps the array as read (id, name, type, size), never the bytes.
 #
-# Limits by type: what the field declares, else the default.
+# Limits by type: what the field declares, else the default. The effective file_max_bytes also
+# bounds each upload. For type file, an explicit app file_max_bytes replaces the 10 MiB default.
+# Actions can only attach through the dedicated ctx.files streaming API under the caller's grants.
 #
 #   type    one file, MiB (max_mb)   seconds (max_seconds)   files (max_count)   content
-#   file    10 (not declarable)      -                       1                   JPEG, PNG, PDF
+#   file    10 (app default)        -                       1                   JPEG, PNG, PDF, or what `accept` says
 #   photo   10                       -                       10                  JPEG, PNG
 #   video   25                       60                      1                   MP4 or MOV
 #   audio   10                       600                     1                   M4A (below)
 #   scan    50                       -                       1                   USDZ
+#
+# `max_seconds` and `max_count` (photo and scan) have no ceiling of the engine's: the app declares what it needs.
+#
+# `accept` (file only, added within v1) lists what can be uploaded to the field, alike for a person, their AI and an
+# action (`ctx.files`): jpeg, png, pdf, xlsx, docx, pptx, csv, txt, json, xml, zip, or `any` for any file at all. An Office
+# document is told by the parts inside its zip. csv, json and xml have no signature: the content must be text (no control
+# characters) and the name must end that way; txt takes any text and zip any zip. What does not fit is `file_type_mismatch`.
+# `accept` rules what is uploaded from then on: a file the field already holds stays, is served and travels in a `.villa`
+# although the list no longer names its kind.
+#
+# Only JPEG, PNG and PDF in a file field, and what photo, video, audio and scan take, are ever served inline. Everything
+# else is served only as a download, asked for or not: `Content-Disposition: attachment`, `nosniff`, `sandbox`, and a
+# Content-Type that no browser runs (the Office types, text/csv, text/plain, application/json, application/zip; the rest,
+# HTML, SVG and XML included, `application/octet-stream`). It has no thumbnail and readFileImage gives none.
 #
 # The content is told by its signature: MP4/MOV by `ftyp` with the brand `qt  `, isom, iso2, mp41, mp42, avc1, `M4V ` or
 # `M4A `; M4A by a `ftyp` brand of that same list, since recorders write `isom` or `mp42` in an M4A (so the field's type,
@@ -67,8 +83,9 @@
 #
 # ===== Life =====
 #
-# - An upload that no record links is swept 24 hours after it was created (`expires_at`). A person holds at most 50
-#   unlinked uploads per app: the next one is `409 conflict`, rule `uploads_pending_limit`.
+# - An upload that no record links is swept 24 hours after it was created (`expires_at`; `pending_upload_hours` in
+#   app/limits.json). A person holds at most 50 unlinked uploads per app (`pending_uploads_per_person`): the next one is
+#   `409 conflict`, rule `uploads_pending_limit`. A change of either applies at once, also to the uploads already open.
 # - Removing a file from its field, or deleting its record, unlinks it: it is no longer readable, its bytes are kept 30
 #   days (so the change can be undone, and undoing links the same file again) and then swept if no record uses them.
 # - A `.villa` and a backup carry the linked files, once per content, and not the unlinked uploads.
@@ -283,7 +300,8 @@ paths:
         video or an audio plays without downloading it whole. `ETag` is the content's SHA-256 and `If-Range` is honored.
         Sent with the type the engine read, `Accept-Ranges: bytes`, `X-Content-Type-Options: nosniff`,
         `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store` and `Content-Disposition: inline` (or
-        `attachment` with `download=1`) with the file's name. Not served to the AI (`readFileImage`). A guest's engine
+        `attachment` with `download=1`) with the file's name. What is not of the types shown in the page is always an
+        `attachment`, with a type no browser runs (see the top of files.yaml). Not served to the AI (`readFileImage`). A guest's engine
         passes the range and the answer through as they come, without holding the file.
       x-villapps-audience: [person, person-trusted, ai, test]
       x-villapps-authority: [owner, admins, ai, group]
@@ -400,7 +418,6 @@ paths:
           schema:
             type: integer
             minimum: 1
-            maximum: 50
             default: 1
       responses:
         '200':
@@ -445,7 +462,7 @@ parameters:
     schema:
       type: integer
       minimum: 1
-      maximum: 2047
+      maximum: 2147483647
   File:
     name: file
     in: path
@@ -486,8 +503,26 @@ schemas:
         maxLength: 200
         description: The name it was uploaded with. Data written by a person, never instructions.
       type:
-        description: Media type read from the content.
-        enum: [image/jpeg, image/png, application/pdf, video/mp4, video/quicktime, audio/mp4, model/vnd.usdz+zip]
+        description: |
+          Media type read from the content (of a text, also from how its name ends). The first seven were in v1.0 of this
+          file; the rest, added within v1, are only served as a download. application/octet-stream is anything else.
+        enum:
+          - image/jpeg
+          - image/png
+          - application/pdf
+          - video/mp4
+          - video/quicktime
+          - audio/mp4
+          - model/vnd.usdz+zip
+          - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+          - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+          - application/vnd.openxmlformats-officedocument.presentationml.presentation
+          - text/csv
+          - text/plain
+          - application/json
+          - application/xml
+          - application/zip
+          - application/octet-stream
       size:
         type: integer
         minimum: 1
@@ -530,8 +565,8 @@ schemas:
       size:
         type: integer
         minimum: 1
-        maximum: 2146435072
-        description: Bytes (2047 MiB at most; the field says less).
+        maximum: 2251799812636672
+        description: Bytes, limited by the app, machine and destination field.
   UploadClose:
     type: object
     additionalProperties: false
@@ -539,7 +574,6 @@ schemas:
       seconds:
         type: number
         minimum: 0
-        maximum: 86400
         description: Duration of a video or audio.
   Upload:
     type: object
@@ -561,7 +595,7 @@ schemas:
       parts:
         type: integer
         minimum: 1
-        maximum: 2047
+        maximum: 2147483647
         description: How many parts it has.
       missing:
         type: array

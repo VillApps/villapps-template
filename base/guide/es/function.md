@@ -1,5 +1,7 @@
 # Una acción con código
 
+Los plazos indicados corresponden a una app sin perfil de recursos. Consulta `function-ctx.md` para ajustarlos en `app/limits.json`.
+
 Cómo agregar una acción que corre tu JavaScript y correrla desde un botón de una lista o una vista propia; lo demás está
 en «Más».
 
@@ -58,7 +60,7 @@ Los pedidos vienen de una pantalla de captura (`capture-screen.md`):
 - `title` y `description` dicen qué hace la acción, para la persona. El dueño los ve aparte de lo que el motor deduce de
   `asks`, así que escribe lo que el código de verdad hace.
 - `input` es la forma de los datos que da quien llama (un JSON Schema acotado: `type`, `properties`, `required`,
-  `enum`, límites; sin `$ref`, `pattern` ni `format`; hasta 5 niveles). Una entrada que no cuadra se rechaza antes de
+  `enum`, límites; sin `$ref`, `pattern` ni `format`), con los niveles que necesite. Una entrada que no cuadra se rechaza antes de
   que arranque el código. Sin `input`, la acción no recibe ninguna.
 - `triggers.buttons` pone un botón en la lista de una pantalla de captura. `selection` es `none` (sin registros), `one`
   o `many` (los registros que la persona eligió). Un botón no manda entrada (`null`), así que una acción con botón no
@@ -71,7 +73,7 @@ Los pedidos vienen de una pantalla de captura (`capture-screen.md`):
 
 ## 2. El código
 
-`main.js` es **un solo módulo**: sin `import`, hasta 1 MiB, UTF-8, con una `async function (ctx)` por omisión. Si la
+`main.js` es **un solo módulo**: sin `import`, hasta 1 MiB (`limits.md`), UTF-8, con una `async function (ctx)` por omisión. Si la
 acción necesita una librería o varios archivos, escribe `index.js` en su lugar (`function-libraries.md`). Lo que
 devuelve (cualquier cosa que sea JSON) es el resultado de la corrida; si lanza un error, la corrida falla y el error
 conserva su nombre y su mensaje.
@@ -104,6 +106,8 @@ esté ahí.
 - **Nadie más la aprueba.** Ni la IA, ni una página de la app, ni una prueba. No busques cómo saltarlo.
 - **Corre con los permisos de quien la corre.** Una persona que no puede editar pedidos recibe la negativa aunque la
   acción lo pida, y la acción nunca hace más que su `asks` aunque la persona pueda más.
+- **Cerrar la ventana no detiene lo que ya corre**; quitar el acceso, el permiso o la aprobación, sí
+  (`permission_denied`).
 
 ## 4. El botón en una lista
 
@@ -133,3 +137,4 @@ se negó a empezar (`functionRule(error)` da su regla). Ve `own-view-action.md`.
 - `function-entries-recipe.md` — avisar al dueño de una entrada desde un dispositivo nuevo, internet o fuera de horario.
 - `function-test.md` — probarla sin motor.
 - `function-libraries.md` — librerías y varios archivos (`index.js`).
+- `function-python.md` — empacar un programa de Python con bibliotecas o un modelo.

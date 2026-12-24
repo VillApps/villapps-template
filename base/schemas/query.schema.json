@@ -16,8 +16,7 @@
     "sql": {
       "description": "The statement (PostgreSQL dialect), referencing tables of the app's data schema by name.",
       "type": "string",
-      "minLength": 1,
-      "maxLength": 100000
+      "minLength": 1
     },
     "sql_file": {
       "description": "Name of a .sql file in the same folder holding the statement. Use either sql or sql_file.",
@@ -26,14 +25,14 @@
     },
     "params": {
       "type": "array",
-      "maxItems": 20,
+      "maxItems": 65535,
       "items": { "$ref": "#/$defs/param" }
     },
     "max_rows": {
-      "description": "Row cap for this query; never above the engine cap announced by GET /v1 (limits.query_max_rows). Rows beyond it are dropped and the result says truncated: true.",
+      "description": "Optional lower cap for this query. The effective app limit query_max_rows always applies. Rows beyond it are dropped and the result says truncated: true.",
       "type": "integer",
       "minimum": 1,
-      "maximum": 100000
+      "maximum": 9007199254740991
     },
     "source": {
       "description": "Added within v1 (capability sources): the source atom (an external database) this query reads live, by id, instead of the app's own data. It must exist (engine check, rule unknown_reference). Such a query is not prepared against the app database: the engine prepares and runs it on the source, read-only, once the owner connected it. Running it needs both the query and the source granted.",

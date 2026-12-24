@@ -43,7 +43,8 @@ interface Props {
 
 /** The declared list of a capture screen: columns, order, search, filters, totals and pages. */
 export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect, onPage, selection, initialDrafts, initialSearch, seed, onSeeded }: Props) {
-  const { client, appId, grants, info } = useEngine()
+  const { client, appId, grants, info, status } = useEngine()
+  const limit = Math.min(PAGE_SIZE, status?.list_max_limit ?? Infinity)
   // When the user changes the permissions, the list is read again: what was reserved may come back (or go away).
   const grantsKey = useMemo(() => [...grants.denied].sort().join('|'), [grants])
   const { text, language } = useI18n()
@@ -130,7 +131,7 @@ export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect,
   const load = useCallback(async (alive: () => boolean) => {
     const mine = ++ticket.current
     try {
-      const result = await client.listRecords(appId, screenId, { search: debounced || undefined, filter, order, limit: PAGE_SIZE, cursor, near: near ?? undefined, today: day })
+      const result = await client.listRecords(appId, screenId, { search: debounced || undefined, filter, order, limit, cursor, near: near ?? undefined, today: day })
       if (mine !== ticket.current || !alive()) return
       setPage(result)
       setError(null)
@@ -145,7 +146,7 @@ export function RecordList({ screenId, screen, refreshKey, selectedId, onSelect,
     }
     // `filter` goes by its text: a new array with the same content must not repeat the read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, appId, screenId, debounced, filterKey, order, cursor, nearKey, day, seeded])
+  }, [client, appId, screenId, debounced, filterKey, order, cursor, nearKey, day, seeded, limit])
 
   // Another search, filter or order reads at once; change notices (which arrive often during a load or a
   // sync) do not stack reads: one at a time and at most one every `min_refetch_ms`.

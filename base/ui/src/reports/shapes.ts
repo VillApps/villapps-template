@@ -1,4 +1,4 @@
-import { aggregate, compareValues, DEFAULT_CONTEXT, groupBy, keyOf, parseOrder, toNumber, wallMs, type Row, type ShapeContext } from './data'
+import { aggregate, compareValues, DEFAULT_CONTEXT, groupBy, keyOf, parseOrder, REPORT_MAX_ROWS, toNumber, wallMs, type Row, type ShapeContext } from './data'
 import type { Aggregate, ChartColor, Granularity, Series, WaterfallStep } from './types'
 
 // What each chart type computes from the rows of its query, in pure functions (no React): the same meaning as the
@@ -6,7 +6,6 @@ import type { Aggregate, ChartColor, Granularity, Series, WaterfallStep } from '
 // signal (zero total, null goal, non-numeric…) is returned so it can be reported, never hidden behind an invented number.
 
 export const DEFAULT_LIMIT = 1000
-export const MAX_LIMIT = 5000
 export const SANKEY_DEFAULT_LIMIT = 100
 export const BOX_MAX = 50
 export const OUTLIERS_MAX = 100
@@ -23,7 +22,8 @@ export function checkedOption(name: string, value: number | undefined, min: numb
   return value
 }
 
-const limitOf = (limit: number | undefined, fallback = DEFAULT_LIMIT, max = MAX_LIMIT) => checkedOption('limit', limit, 1, max) ?? fallback
+/** The declared `limit`, or `fallback`, never over what the app allows (`max`). */
+export const limitOf = (limit: number | undefined, max = REPORT_MAX_ROWS, fallback = DEFAULT_LIMIT) => checkedOption('limit', limit, 1, max) ?? Math.min(fallback, max)
 const agg = (s: { aggregate?: Aggregate } | undefined): Aggregate => s?.aggregate ?? 'sum'
 
 // ——— By category: bar, horizontal_bar, line, area, radar, pie, donut, funnel, combo ———
@@ -65,7 +65,7 @@ export function categories(chart: CategoryInput, rows: Row[], ctx: ShapeContext 
   } else {
     entries.sort((a, b) => compareKeys(a.key, b.key))
   }
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   const kept = entries.slice(0, limit)
   return {
     keys: kept.map((e) => e.key),
@@ -161,7 +161,7 @@ export function pareto(chart: { x: string; series: Series[]; granularity?: Granu
     return { key, value, nonNumeric: value !== null && !Number.isFinite(value) }
   })
   groups.sort((a, b) => Number(b.nonNumeric) - Number(a.nonNumeric) || compareValues(a.value, b.value, -1) || compareKeys(a.key, b.key))
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   const bars: ParetoData['bars'] = groups.slice(0, limit).map((g) => ({ ...g, others: false, count: 1 }))
   const rest = groups.slice(limit)
   if (rest.length > 0) {
@@ -229,7 +229,7 @@ export function goal(
     if (order.column !== s?.y) throw new ChartShapeError('order_column', order.column)
     out.sort((a, b) => compareValues(a.actual, b.actual, order.dir) || compareKeys(a.key, b.key))
   } else out.sort((a, b) => (order?.dir ?? 1) * compareKeys(a.key, b.key))
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   return { rows: out.slice(0, limit), truncated: out.length > limit }
 }
 
@@ -411,7 +411,7 @@ export function heatmap(chart: { x: string; y2: string; series: Series[]; limit?
     return { x, y, value: aggregate(list, s?.y ?? '', agg(s)) }
   })
   groups.sort((a, b) => compareKeys(a.x, b.x) || compareKeys(a.y, b.y))
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   const kept = groups.slice(0, limit)
   const xs = [...new Set(kept.map((g) => g.x))].sort(compareKeys)
   const ys = [...new Set(kept.map((g) => g.y))].sort(compareKeys)
@@ -428,11 +428,11 @@ export function heatmap(chart: { x: string; y2: string; series: Series[]; limit?
 
 // ——— Scatter ———
 
-export function scatter(chart: { x: string; series: Series[]; order?: string; limit?: number }, rows: Row[]): { points: Array<Array<[number, number, Row]>>; truncated: boolean } {
+export function scatter(chart: { x: string; series: Series[]; order?: string; limit?: number }, rows: Row[], ctx: ShapeContext = DEFAULT_CONTEXT): { points: Array<Array<[number, number, Row]>>; truncated: boolean } {
   let list = rows
   const order = parseOrder(chart.order)
   if (order) list = [...rows].sort((a, b) => compareValues(toNumber(a[order.column]), toNumber(b[order.column]), order.dir))
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   const kept = list.slice(0, limit)
   const points = chart.series.map((s) => {
     const out: Array<[number, number, Row]> = []
@@ -483,7 +483,7 @@ export function sankey(chart: { source: string; target: string; series: Series[]
   })
   pairs.sort((a, b) => Number(b.signal === 'non_numeric') - Number(a.signal === 'non_numeric')
     || compareValues(a.value, b.value, -1) || compareKeys(a.source, b.source) || compareKeys(a.target, b.target))
-  const limit = limitOf(chart.limit, SANKEY_DEFAULT_LIMIT)
+  const limit = limitOf(chart.limit, ctx.maxRows, SANKEY_DEFAULT_LIMIT)
   const kept = pairs.slice(0, limit)
   const links: SankeyData['links'] = []
   const skipped: SankeyLink[] = []
@@ -561,7 +561,7 @@ export function treemap(chart: { x: string; levels: string[]; series: Series[]; 
   }))
   const bad = (v: number | null) => v === null || !Number.isFinite(v) || v < 0
   leaves.sort((a, b) => Number(b.value !== null && !Number.isFinite(b.value)) - Number(a.value !== null && !Number.isFinite(a.value)) || compareValues(a.value, b.value, -1))
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   const kept = leaves.slice(0, limit)
   const root: TreeNode = { path: [], value: 0, children: [] }
   for (const leaf of kept) {
@@ -716,7 +716,7 @@ export function gantt(chart: { x: string; from: string; to: string; lane?: strin
   })
   const nullsLast = (a: number | null, b: number | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b)
   out.sort((a, b) => nullsLast(a.start, b.start) || nullsLast(a.end, b.end) || compareKeys(a.label, b.label))
-  const limit = limitOf(chart.limit)
+  const limit = limitOf(chart.limit, ctx.maxRows)
   const kept = out.slice(0, limit)
   if (chart.lane) {
     const lanes = [...new Set(kept.map((r) => r.lane))]

@@ -46,16 +46,17 @@
 # the AI, the app page and the control channel those with `started_by` `ai` (the page's runs are `ai`, the group it
 # runs with), so nobody reads the result or the log of a run made with more permissions than theirs. Another run is
 # `404 not_found`, as if it did not exist. Numbers:
-# a run someone starts has the action's `timeout` (default 60 s, at most 120); at `timeout - min(5 s, timeout / 4)`
+# a run someone starts has the action's `timeout` (default 60 s, ceiling 120 unless configured); at `timeout - min(5 s, timeout / 4)`
 # the code is told to stop (`ctx.cancelled()` turns true and a pending `ctx.sleep` wakes) and at the time limit the
-# process is killed; a cancel does the same at once and kills after the same margin. One run of an action at a time;
-# the others wait their turn in order (at most 100 waiting per action) and at most 4 runner processes run at once
-# per engine. Progress is kept at most once every 250 ms; each log line is cut at 1 000 characters and the log keeps
-# its first 100 and its last 99 lines, with a marker line `[… N …]` saying how many were left out. Added within v1:
+# process is killed; a cancel does the same at once and kills after the same margin. One run of an action at a time
+# unless the app declares `action_concurrency`; the others wait their turn in order (at most 100 waiting per action,
+# `action_max_queued`) and the machine and app budgets bound concurrent runs (default 4) per engine. A process that is
+# freed is held for the oldest run that only waits for processes of the machine: no later run overtakes it. Progress is kept at most once every 250 ms; each log line is cut at 1 000 characters and the log keeps
+# its first 100 and its last 99 lines (`action_log_max_lines`, half and half), with a marker line `[… N …]` saying how many were left out. Added within v1:
 # a `ctx.progress` value over 65 536 bytes written as JSON is not kept (the previous one
-# stays) and a log line says so; a result over 1 048 576 bytes written as JSON is not kept and the run ends `failed`
+# stays) and a log line says so; a result over 1 048 576 bytes (`action_output_max_bytes`) written as JSON is not kept and the run ends `failed`
 # with error name `RangeError`. The engine keeps
-# the last 200 runs of each action, in the app's database; they never travel in a `.villa` nor in a backup. When the
+# the last 200 runs of each action (`action_kept_runs`), in the app's database; they never travel in a `.villa` nor in a backup. When the
 # engine starts again, every run left `queued` or `running` becomes `interrupted` with reason `restart`. A runner
 # that cannot put its sandbox on (or a missing runner) ends the run `interrupted` with reason `no_sandbox`: code
 # never runs unsandboxed.
@@ -71,11 +72,11 @@
 #   `function_not_approved` (its state in the message);
 # - the input does not fit the declared `input`: `400 bad_request`, rule `function_input_invalid`, `field` the JSON
 #   Pointer inside the input; an input when the action declares none: the same rule with `field` `/input`; an input
-#   over 65 536 bytes written: `400 bad_request`, rule `function_run_input_too_large`. Nothing starts: no process is
+#   over 65 536 bytes written (`action_input_max_bytes`): `400 bad_request`, rule `function_run_input_too_large`. Nothing starts: no process is
 #   spawned;
 # - `selection` for a screen that has no button of this action: `400 bad_request`, rule `unknown_reference`, field
 #   `/selection/screen`;
-# - 100 runs of the action already waiting: `409 conflict`, rule `function_queue_full`;
+# - 100 runs of the action already waiting (`action_max_queued`): `409 conflict`, rule `function_queue_full`;
 # - an unknown run (or one of another person): `404 not_found`.
 #
 # What the code reads and writes (added within v1). A run
@@ -96,10 +97,48 @@
 #   write not asked for: code `function_write_not_asked` (detail atom `screen:<id>`, options the action). What the
 #   principal may not do comes back as the API says it (`permission_denied` with the atom or field, `not_found`
 #   for a record its row rules hide, `bad_request` for values that do not fit).
+# - `ctx.program(name, input)` sends JSON data to the exact isolated program listed in asks.programs.
+#   Its runtime, executable, code and dependencies are pinned by the approved declaration. A change
+#   requires owner approval. No execution when the declared isolation is unavailable.
+#   A run that declares programs occupies one app slot and two machine process slots (JavaScript
+#   and at most one isolated child). The two processes share the action memory budget.
+#   The program sees no other processes or inherited environment, and no network unless it declares
+#   `network: true`. Then it reaches exactly the `host:port` of `asks.hosts`, with the rules of `ctx.http`
+#   (a name is resolved once and refused if it is private; a private address only if approved as written;
+#   each redirection is checked again), through a local proxy of its call. It finds it, with its credential,
+#   in HTTP_PROXY, HTTPS_PROXY and ALL_PROXY (also in lower case; NODE_USE_ENV_PROXY is set for Node): a
+#   direct connection is refused by the system. Never an address where this engine listens nor one that hands
+#   out the machine's credentials, even if approved. What travels encrypted is not read: TLS must name the
+#   approved host. The engine adds no key to this traffic: a marker of `ctx.secret` travels as a marker.
+#   Each destination, and each refusal, is a line of the run's log. The proxy closes with the program. Of the system it reads its
+#   libraries, random bytes and what `uname` tells (scientific Python libraries ask for it on import).
+#   It writes only in the private output folder of the run, whose path it reads in the VILLAPPS_OUTPUT
+#   variable (TMPDIR is the same folder, for libraries that build their files in a temporary one). Every
+#   program of the same run shares it. No file in it goes over file_max_bytes
+#   (`function_program_file_too_large`), and the program is stopped when the machine's disk reaches the
+#   reserve uploads also respect (`function_program_disk`). It is always removed when the run ends.
+#   The result is one JSON value on standard output, up to action_output_max_bytes (1 MiB by default;
+#   `function_program_output`). A program may answer without reading its whole input. The last lines it
+#   writes to standard error (as many as action_log_max_lines) go to the run's log as `[<name>] <line>`,
+#   with the action's keys replaced as everywhere else. One that ends badly rejects with
+#   `function_program_failed` and `details` `[{exit_code}]` or `[{signal}]`.
+#   The program ends with the run, and also if the engine disappears.
+#   The connector shows the AI at most 20 files of each program of `asks.programs`, and their count in
+#   `files_total`; the owner sees every file with its hash before approving.
+# - `ctx.records.batch(operations)` saves an authorized batch atomically. The app budget bounds its length.
+#   All grants, row and field rules and asks.writes apply to every operation.
+# - `ctx.files.open`, `ctx.files.part` and `ctx.files.close` generate an attachment in fixed-size parts.
+#   The engine checks the destination and caller before linking a complete file to a record.
+# - `ctx.files.attach({file, screen, field, name, seconds, id, values})` attaches a file a program of this run left
+#   in its output folder: `file` is its path inside that folder, `name` defaults to the file's own and the
+#   rest is what `ctx.files.open` takes. The engine reads it in parts and applies the same checks and
+#   limits as `ctx.files.open`, `part` and `close`, and it answers what `close` answers. Only a regular
+#   file, without following links: `file_not_found`, `file_path_invalid`, `file_link_refused`,
+#   `file_not_regular`, `file_hard_links_refused`, `file_too_large`. A refusal publishes nothing.
 # - `ctx.read(path)`: only a path listed in `asks.files`, relative to `app/` (to `own/` of the own folder in an own
 #   function, license.yaml); the engine opens it piece by piece
 #   without following a link in any folder of the path (nor `app/` itself), only a regular file with exactly one
-#   hard link, UTF-8 text of at most 10 MiB, and answers its text. Codes: `function_file_not_asked`,
+#   hard link, UTF-8 text up to read_file_max_bytes (10 MiB by default), and answers its text. Codes: `function_file_not_asked`,
 #   `file_path_invalid` (absolute, `..`, `.`, empty piece, `\`, `:`), `file_not_found`, `file_link_refused`,
 #   `file_not_regular`, `file_hard_links_refused`, `file_too_large`, `file_not_utf8`, `file_unreadable`.
 # - `ctx.notify(screen, record, {to, text})` (added within v1): only when `asks.notify` is true (else code
@@ -147,7 +186,7 @@
 #   header (not together with an `authorization` header). It answers `{status, headers, body}`: the status, the
 #   headers by lowercase name (repeated ones joined with ", ") and the body as text. Every call ends within the run's
 #   time (code `function_http_timeout`) and stops when the run is cancelled (code `function_http_cancelled`); an
-#   answer over 10 MiB is not read (code `function_http_response_too_large`). Other codes: `function_url_invalid`,
+#   answer over http_response_max_bytes (10 MiB by default) is not read (code `function_http_response_too_large`). Other codes: `function_url_invalid`,
 #   `function_host_unresolved`, `function_http_unreachable` (no connection, TLS refused, or cut without an answer).
 # - Keys (`asks.secrets`, each with its own host:port): the owner types each one on the engine screen
 #   (`setFunctionSecret`); the engine keeps it with its own secrets (a file per app, action, key and host:port under
@@ -186,8 +225,14 @@
 # each). While a run of the action is still queued or running no other scheduled run starts; it runs once that one
 # ends. Nobody calls a scheduled run: it runs with the group the owner chose at approval (`ai` or `owner`) cut to
 # `asks`, `started_by` is that group, `ctx.input` is null and its time limit is the scheduled one (default 600 s, at
-# most 3600). An app the owner stopped, or a halted engine, runs none. The engine keeps the last 200 runs of each
-# action with their log, like any other.
+# most 3600 unless configured). An app the owner stopped, or a halted engine, runs none. The engine keeps the last 200 runs of each
+# action with their log, like any other (the app adjusts it with `action_kept_runs`).
+# Added within v1: `triggers.every_in` says where the schedule runs by itself: `development` (while the app is in
+# works), `production` (once its works are closed, app-state.yaml, and in every instance of a system) or `both`, the
+# default. It travels with the app and is part of what the owner approves. Where it does not run no period begins, so
+# it runs at once when the app gets there. A run someone starts (a button, a tool, the owner by hand) works in both.
+# `schedules` in the machine's data/limits.json turns every schedule of an app off on that machine, whatever the
+# action says; it never turns on a schedule the action keeps for the other mode.
 #
 # Calling an AI step (added within v1). `ctx.run(atom, input)` calls
 # an atom listed in `asks.calls` by the same reference written there; in this engine only an AI step
@@ -214,7 +259,7 @@
 #   operations on several screens, a whole load) arrives in one run.
 # - The run is queued before the write answers, then waits its turn like any other run. Nobody calls it: it runs with
 #   the group the owner chose at approval (`started_by` is that group) cut to `asks`, with the time limit of a run
-#   someone starts (default 60 s, at most 120) and `ctx.input` null. If it fails, the data stays saved.
+#   someone starts (default 60 s, ceiling 120 unless configured) and `ctx.input` null. If it fails, the data stays saved.
 # - `ctx.event` is `{link, by, function, changes: [{screen, event, count, records, fields}]}`: `link` is the run's link
 #   in a chain of actions (1 when a person, the AI, a batch or the load wrote; one more for each action triggered by
 #   what another action wrote); `by` who wrote (`owner`, `ai`, `ai:<name>`, `person:<account>`) and `function` the
@@ -222,7 +267,8 @@
 #   `reload`), how many records and the records as the chosen group sees them (`{id, field: value, ...}`; a record or
 #   field it cannot see does not come): the current record for `create` and `edit` (with `fields`, the fields that
 #   changed and it sees), the record before for `delete`, none for `reload` (only the count). At most 2 000 records
-#   are kept per change (past that only the count) and at most 1 000 reach one run.
+#   (`change_max_records`) and 4 MiB (`change_max_bytes`) are kept per change, past that only the count, and at most
+#   1 000 (`action_max_records`) reach one run.
 # - What an action writes never triggers that same action again. A chain of actions triggering each other runs up to
 #   its third link; the fourth does not run and is kept as a run `failed` that never started, its error named
 #   `function_chain_limit`. A trigger that finds 100 runs of the action already waiting is kept `failed` with
@@ -272,8 +318,7 @@
 #   `last_trigger_problem` also counts runs started by an entry.
 #
 # File rules of the atom (engine checks, besides the schema keywords): `function_code_missing` (no main.js next to
-# function.json), `function_code_too_large` (main.js over 1 MiB), `function_code_not_utf8`, `function_input_too_deep`
-# (input nested more than 5 levels), `function_input_too_large` (input over 8192 bytes written),
+# function.json), `function_code_too_large` (main.js over definition_max_bytes of app/limits.json, 1 MiB by default), `function_code_not_utf8`,
 # `function_schedule_out_of_range` (every over 366 days), `secret_host_not_asked` (a key's host:port is not in
 # asks.hosts), `duplicate_id` (two keys with one name) and `unknown_reference` (a query, a screen, an action of a
 # screen or a called atom that does not exist; a tool whose function does not exist).
@@ -794,6 +839,11 @@ schemas:
     type: object
     required: [reads, writes, hosts, secrets, files, calls, runs]
     properties:
+      programs:
+        description: Isolated programs approved with this exact action. Omitted when none are requested.
+        type: object
+        additionalProperties:
+          $ref: './schemas/function.schema.json#/$defs/program'
       reads:
         type: array
         items:
@@ -868,6 +918,9 @@ schemas:
             type: string
           every_minutes:
             type: integer
+          every_in:
+            description: Added within v1. Where the schedule runs by itself, as declared (triggers.every_in); absent when it does not say, and then it runs in both.
+            enum: [development, production, both]
           entries:
             description: Added within v1. The entry events that start it (triggers.entries); absent when none.
             type: array
@@ -918,14 +971,14 @@ schemas:
   FunctionRunState:
     enum: [queued, running, done, failed, interrupted]
   FunctionRunInterruption:
-    description: Why a run was interrupted. deadline, its time limit; cancelled, someone cancelled it; restart, the engine started again with it waiting or running; no_sandbox, the runner could not put its sandbox on (or is missing), so the code never ran.
+    description: Why a run was interrupted. deadline, its time limit; cancelled, someone cancelled it or the owner took away the access of who asked for it; restart, the engine started again with it waiting or running; no_sandbox, the runner could not put its sandbox on (or is missing), so the code never ran.
     enum: [deadline, cancelled, restart, no_sandbox]
   FunctionRunRequest:
     type: object
     additionalProperties: false
     properties:
       input:
-        description: The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written.
+        description: The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written unless the app declares action_input_max_bytes.
       selection:
         description: The records chosen on a list with a button of this action.
         type: object
@@ -935,8 +988,8 @@ schemas:
           screen:
             $ref: './schemas/common.schema.json#/$defs/atomId'
           ids:
+            description: At most 1 000 unless the app declares action_max_records.
             type: array
-            maxItems: 1000
             items:
               type: integer
               minimum: 1
@@ -1035,7 +1088,7 @@ schemas:
               type: integer
               minimum: 0
             ids:
-              description: The ids of the records; null when only the count was kept (a load, or past 2 000 records).
+              description: The ids of the records; null when only the count was kept (a load, or past `change_max_records`).
               type: [array, 'null']
               items:
                 type: integer

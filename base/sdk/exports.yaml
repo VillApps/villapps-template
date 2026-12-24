@@ -58,9 +58,10 @@
 # - XLSX: one sheet (right to left when the language is); a text is always a text cell and a number a numeric cell; no formula and no hyperlink ever. A date
 #   and a date-time (in UTC) are Excel date cells, shown with the date format of whoever opens the file.
 #
-# Numbers: 67,108,864 bytes (64 MiB) per file, of the file as sent. XLSX keeps Excel's own limits: 1,048,576 rows with
-# the heading, 16,384 columns, 32,767 characters per cell. The database read ends at 60 s (a query with a source at the
-# source's own 5 s), and finishing the file at another 60 s.
+# Numbers: 67,108,864 bytes (64 MiB, `export_max_bytes` of `app/limits.json`) per file, of the file as sent. An app that
+# raises it also needs 1 GiB of the disk left free (`409 conflict`, rule `villa_no_space`). XLSX keeps Excel's own limits: 1,048,576 rows with
+# the heading, 16,384 columns, 32,767 characters per cell. The database read ends at 60 s (`export_timeout_seconds`; a query with a source at the
+# app's query_timeout_ms, 5 s by default), and finishing the file at another 60 s.
 #
 # How many. Another one is refused (`export_busy`), it does not wait. The owner's page counts as one person.
 # - Under way (from the request until the file is delivered, or nothing comes out): one per person and app, 16 per engine.
@@ -72,7 +73,7 @@
 # it, or when the whole takes more than 60 s plus one second per 65,536 bytes.
 #
 # Errors (ErrorDetail.rule; the ErrorCode list does not grow):
-# - `413 payload_too_large`: `export_too_large` (over 64 MiB), `export_excel_rows`, `export_excel_columns` and
+# - `413 payload_too_large`: `export_too_large` (over `export_max_bytes`), `export_excel_rows`, `export_excel_columns` and
 #   `export_excel_characters` (XLSX only; the message names the column or the row);
 # - `504 query_timeout`, rule `export_timeout`;
 # - `409 conflict`, rule `export_busy` ("How many" above; the message says which);
@@ -343,10 +344,9 @@ schemas:
       format:
         $ref: '#/schemas/ExportFormat'
       columns:
-        description: 'Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see.'
+        description: 'Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see. At most `export_max_columns` of `app/limits.json` (200 by default).'
         type: array
         minItems: 1
-        maxItems: 200
         uniqueItems: true
         items:
           type: string

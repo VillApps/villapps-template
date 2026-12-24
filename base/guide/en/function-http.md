@@ -54,7 +54,7 @@ export default async function (ctx) {
   `192.168.…`, `10.…` and the like) is refused with `function_host_private`. Use the service's public name. The one
   exception is an IP address written as such in `hosts` (`"192.168.1.20:8080"`, `"127.0.0.1:18690"`): the owner
   approves exactly that address, so the call goes through.
-- **Answers up to 10 MiB**, within the run's time (`function_http_response_too_large`, `function_http_timeout`).
+- **Answers up to 10 MiB** (change it in `limits.md`), within the run's time (`function_http_response_too_large`, `function_http_timeout`).
 - **Keys.** Each key goes in `asks.secrets` with its `name`, a `label` that tells the owner what it is, and the one
   `host` it is for (which must also be in `hosts`). The owner types it on the engine's screen, never in a chat, a file
   or the app: do not ask for it, write it or put it in `app/`. Until every key is typed the action shows

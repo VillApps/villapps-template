@@ -26,7 +26,7 @@ const templateRoot = resolve(here, '..', '..', '..')
 
 /** The schemas an app's files are written against: they live in base/schemas, where the guide and every `$schema` point. */
 export const APP_SCHEMAS = [
-  'ai-step', 'app', 'common', 'entry', 'field-type', 'function', 'invitation', 'load', 'manifest', 'menu', 'query',
+  'ai-step', 'app', 'common', 'entry', 'field-type', 'function', 'invitation', 'limits', 'load', 'manifest', 'menu', 'query',
   'row-rule', 'screen', 'source', 'tool',
 ].map((name) => `${name}.schema.json`)
 

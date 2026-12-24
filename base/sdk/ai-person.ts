@@ -151,6 +151,8 @@ export function watchWindowCommands(client: EngineClient, app: string, handlers:
         }
       } finally {
         clearTimeout(watchdog)
+        // An attempt that ends never leaves its request open.
+        current.abort()
       }
       if (stopped) return
       if (renewed) continue

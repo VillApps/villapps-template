@@ -76,8 +76,8 @@ export function ExportTasks({ status }: { status: string }) {
 |---|---|
 | `denied` | al grupo le falta `action:<pantalla>.export`, o un campo o consulta que pidió: el error lo nombra |
 | `export_query_not_listed` | agrega la consulta a `exports` de esa pantalla |
-| `export_too_large` | pasa de 64 MiB: no se guarda nada, filtra para sacar menos |
+| `export_too_large` | pasa de `export_max_bytes` (64 MiB por omisión, `limits.md`): no se guarda nada |
 | `export_excel_rows`, `export_excel_columns`, `export_excel_characters` | en Excel no cabe: CSV, o filtra |
-| `export_timeout` | tardó más de 60 segundos (5 en una consulta con fuente): filtra, o resume en el SQL |
+| `export_timeout` | tardó más de `export_timeout_seconds` (60) o, en una consulta con fuente, de `query_timeout_ms`: filtra, o súbelo en `limits.md` |
 | `export_busy` | ya hay una tuya en esa app, o varias a la vez: en un momento |
 | `no_window`, `background`, `window_busy`, `cancelled` | pide la ventana de la app; o está en segundo plano, ocupada, o la persona cerró el cuadro |

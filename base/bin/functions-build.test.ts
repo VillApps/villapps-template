@@ -157,6 +157,12 @@ describe('size', () => {
     expect(report.failed[0]).toMatchObject({ kind: 'too_large', name: 'huge', limit: MAIN_LIMIT })
     expect((report.failed[0] as { size: number }).size).toBeGreaterThan(MAIN_LIMIT)
     expect(readFileSync(main, 'utf8')).toBe(GENERATED_MARK + '\nold\n')
+
+    // The app declares more and it fits, unminified; with less, not even a small one does.
+    writeFileSync(join(appDir, 'limits.json'), JSON.stringify({ definition_max_bytes: 2 * MAIN_LIMIT }))
+    expect(await bundleFunction(root, appDir, 'huge')).toMatchObject({ ok: true, minified: false })
+    writeFileSync(join(appDir, 'limits.json'), JSON.stringify({ definition_max_bytes: 10 }))
+    expect(await bundleFunction(root, appDir, 'huge')).toMatchObject({ ok: false, problem: { kind: 'too_large', limit: 10 } })
   })
 })
 

@@ -59,6 +59,8 @@ export async function* readEventStream(body: ReadableStream<Uint8Array>): AsyncG
       }
     }
   } finally {
+    // However it is left (also when the reader fails), the stream is closed: otherwise the connection stays open.
+    void reader.cancel().catch(() => {})
     reader.releaseLock()
   }
 }

@@ -418,6 +418,12 @@ describe('sdk · session', () => {
     setItem.mockRestore()
   })
 
+  it('takes the remembered menu only as a true flag', () => {
+    const read = (menu_collapsed: unknown) => readWindowSession({ __VILLAPPS_SESSION__: { door: 'http://127.0.0.1:41000', token: 't', app: 'my_app', menu_collapsed } as never })
+    expect(read(true)).toHaveProperty('menu_collapsed', true)
+    for (const other of [false, 'true', 1, undefined]) expect(read(other)).not.toHaveProperty('menu_collapsed')
+  })
+
   it('without a window session there is no client', () => {
     expect(readWindowSession({})).toBeNull()
     expect(readWindowSession({ __VILLAPPS_SESSION__: { door: 1, token: 't', app: 'a' } as never })).toBeNull()

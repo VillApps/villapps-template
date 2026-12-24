@@ -354,6 +354,47 @@ schemas:
     type: object
     required: [id, title, folder, folder_exists, status, mode, can_change_folder, can_change_id, can_remove]
     properties:
+      limits:
+        type: object
+        description: |
+          Available for a loaded app. Edit app/limits.json in the app folder. Only the operator or someone with
+          write access to the separate installation file can adjust the machine ceiling in data/limits.json
+          under the engine home. This file has the same numeric keys plus an optional schedules map from app id
+          to boolean (true if unspecified). Set false on a development machine to suppress automatic schedules.
+          The machine file is never part of the imported app. Machine defaults in schema order are 600000 ms,
+          100000 rows, 64 MiB, 10000 operations, 8 GiB, 64 MiB, 3600 s, 86400 s, half of the physical memory
+          and 4 processes. What the engine holds whole in memory (batch_max_bytes, action_message_max_bytes,
+          action_output_max_bytes, action_input_max_bytes, http_response_max_bytes, definition_max_bytes and
+          change_max_bytes) starts at a sixteenth of the physical memory, never under the app default nor over the
+          maximum of the schema. The other keys start at the maximum of the schema. In the machine file concurrency
+          counts processes, and a run with an external program takes two. The machine file also takes
+          archive_max_entries, archive_max_file_bytes (one record file), archive_max_files_bytes (all record files)
+          and archive_max_photo_bytes (the unpacked files of the app itself) for opening .villa archives. The
+          entries and the unpacked files also bound an installed system photo and a published page. Without them only
+          free disk space limits each; what the engine itself backs up is never bounded by them. If the machine file is invalid and there is no earlier valid
+          copy, automatic schedules stay off and errors says why.
+          Each file is at most 64 KiB. Removing a file restores defaults. An invalid edit keeps the last valid
+          values and reports the offending field. Requested values include defaults.
+        required: [requested, effective, limited_by, machine_concurrency, schedules_enabled, errors]
+        properties:
+          requested:
+            $ref: './schemas/limits.schema.json'
+          effective:
+            $ref: './schemas/limits.schema.json'
+          limited_by:
+            type: object
+            additionalProperties: { type: string, enum: [machine] }
+          machine_concurrency: { type: integer }
+          schedules_enabled: { type: boolean }
+          errors:
+            type: array
+            items: { $ref: './openapi.yaml#/components/schemas/Diagnostic' }
+          warnings:
+            type: array
+            description: |
+              One per value written in app/limits.json that this machine lowers (rule limited_by_machine), with what was
+              asked, what applies and the key to raise in data/limits.json. Also in AppStatus.diagnostics as warnings.
+            items: { $ref: './openapi.yaml#/components/schemas/Diagnostic' }
       id:
         $ref: './schemas/common.schema.json#/$defs/appId'
       title:
@@ -515,3 +556,5 @@ schemas:
           encrypted:
             type: boolean
             description: Encrypted with the backup passphrase kept in the engine.
+          missing_programs:
+            $ref: './villa.yaml#/schemas/MissingPrograms'

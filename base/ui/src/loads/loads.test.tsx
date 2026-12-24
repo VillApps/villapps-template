@@ -294,6 +294,19 @@ describe('the loads screen', () => {
     expect(fake.loadUploads).toHaveLength(0)
   })
 
+  it('the app declares how large a load file may be', async () => {
+    const { fake, user } = setup({}, 'accumulate', (f) => { f.statusLimits = { load_max_bytes: 300_000_000 } })
+    const large = new File(['x'], 'large.csv')
+    Object.defineProperty(large, 'size', { value: 268_435_457, configurable: true })
+    await user.upload(await screen.findByLabelText('Choose a file'), large)
+    await waitFor(() => expect(fake.loadUploads).toHaveLength(1))
+    const larger = new File(['x'], 'larger.csv')
+    Object.defineProperty(larger, 'size', { value: 300_000_001 })
+    await user.upload(await screen.findByLabelText('Choose a file'), larger)
+    expect(await screen.findByRole('alert')).toHaveTextContent('load_upload_too_large')
+    expect(fake.loadUploads).toHaveLength(1)
+  })
+
   it('runs, follows the progress and says the counts and what did not get in, by pages', async () => {
     const rejects = Array.from({ length: 120 }, (_, i) => ({ row: i + 2, cells: [{ column: 'Priority', field: 'priority', value: `x${i}`, rule: 'load_not_a_number', message: 'Not a number.' }], rule: null, message: null }))
     const { fake, user } = setup({

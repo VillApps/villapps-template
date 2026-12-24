@@ -17,7 +17,15 @@ export interface WindowSession {
    * the system. The page applies it before painting and again with each renewed session.
    */
   theme?: WindowTheme
+  /**
+   * The person left this app's menu reduced to icons the last time its window was open (`setWindowMenu`). Only the window
+   * of another person's app brings it: its browser storage does not persist.
+   */
+  menu_collapsed?: boolean
 }
+
+/** The engine keeps the menu choice of this window (`setWindowMenu`); without it, the page's own storage is all there is. */
+export const WINDOW_MENU_CAPABILITY = 'window-menu'
 
 /** A forced look of the windows. "As the system" is the absence of a theme. */
 export type WindowTheme = 'light' | 'dark'
@@ -45,6 +53,7 @@ export function parseWindowSession(value: unknown): WindowSession | null {
     app: session.app,
     language: session.language,
     ...(theme ? { theme } : {}),
+    ...(session.menu_collapsed === true ? { menu_collapsed: true } : {}),
   }
 }
 

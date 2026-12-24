@@ -59,8 +59,13 @@
 # content its field does not take, or any other line that does not fit is `villa_damaged`: the whole file is refused, with
 # nothing touched. A file without them is as before. A backup is the same file, so all this holds for it. A .villa of
 # the earlier VillApps desktop app with file fields is still refused, naming the field (`villa_legacy_screen`).
-# Reading limits from then on: manifest.json 128 MiB, 500 000 entries (wider than the ones below, which an earlier engine
-# keeps) and each content 2047 MiB.
+# Reading limits: the number of entries, the size of one record file, of all of them and of the app's own unpacked files
+# are only what the disk holds, unless the machine says less in data/limits.json (archive_max_entries,
+# archive_max_file_bytes, archive_max_files_bytes, archive_max_photo_bytes; app-details.yaml, getAppDetails). An export or a
+# backup the engine writes carries everything the app has, whatever its size. One that an earlier engine would not
+# read (a photo over 5000 files or 256 MiB, a content over 2047 MiB, over 450 000 files, a path over 512 bytes) has as
+# `motor_minimo` the engine that wrote it, so an earlier one refuses it with `villa_needs_engine`; any other keeps its
+# `motor_minimo` and opens in an earlier engine as before.
 # `openVilla` also reads a .villa of the earlier VillApps desktop app (a zip with `datos.dump`, plain or in
 # the VILLACIF envelope without `tipo: motor`): its database listing goes through the whitelist (anything outside it
 # is `422 validation_failed`, rule `villa_legacy_not_allowed`, with nothing touched) and the data of its `app`
@@ -92,9 +97,10 @@
 # (export with data), villa_into_not_empty, app_restoring (that app is already being restored; nothing changed, try again
 # when it ends), backup_passphrase_short (added within v1: export with data through the local AI door
 # when the backup passphrase kept in the engine is too short to encrypt with) and villa_app_changed (something was saved in the app after what would be lost was counted;
-# nothing was changed and what was kept ready stays); 413 payload_too_large: villa_too_large (a reading limit:
-# villa.json 64 KiB, manifest.json 32 MiB, 100 000 entries, a data part 64 MiB uncompressed or 100 000 records, the
-# photo 5000 files or 256 MiB); 422 validation_failed: villa_format_newer, villa_needs_engine (the
+# nothing was changed and what was kept ready stays); 413 payload_too_large: villa_too_large (a reading limit
+# of the machine, naming its key of data/limits.json; or villa.json over 2 MiB, a manifest.json larger than its entries
+# take, a path over 4096 bytes, a data part over 64 MiB uncompressed or 100 000 records, unless it is a single
+# record, which goes alone in its part and takes up to 1 GiB); 422 validation_failed: villa_format_newer, villa_needs_engine (the
 # file's oldest engine is newer than this one), villa_passphrase_short,
 # villa_passphrase_required, villa_wrong_passphrase, villa_tampered, villa_damaged, villa_unexpected_entry and
 # villa_entry_mismatch (`field` names the entry), villa_refused, villa_no_base, villa_relation_missing,
@@ -594,7 +600,8 @@ paths:
         Without a plan with a folder, `409 conflict`, rule `backup_not_set_up`; without the passphrase,
         `backup_no_passphrase`; with one saved that cannot be read now, `500`, rule `backup_passphrase_unreadable`
         (nothing is written, never in clear); with the folder missing (a disk that is not connected: it is never created here),
-        `backup_folder_missing`; with less than the database size plus 1 GiB free, `villa_no_space`. An instance of a
+        `backup_folder_missing`; with less free than the database, the record files and the app's own files take plus 1 GiB,
+        `villa_no_space`, before writing. An instance of a
         system is backed up like any app.
       x-villapps-audience: [person-trusted, ai, test]
       x-villapps-authority: [owner, admin_device, ai]
@@ -618,6 +625,8 @@ paths:
                 properties:
                   backup:
                     $ref: '#/schemas/AppBackup'
+                  missing_programs:
+                    $ref: '#/schemas/MissingPrograms'
         '400':
           $ref: './openapi.yaml#/components/responses/BadRequest'
         '403':
@@ -737,6 +746,12 @@ responses:
         schema:
           $ref: './openapi.yaml#/components/schemas/Error'
 schemas:
+  MissingPrograms:
+    type: array
+    minItems: 1
+    items:
+      type: string
+    description: "Added within v1. The program packages this copy does not carry whole: `app/programs/<name>`, a file its approved action pins that is not in the app folder, changed or is a link; `own/programs/<name>`, a package of the own layer of an instance, which a copy does not carry. Absent when nothing is missing. The files the actions pin are carried even if git ignores them."
   AppBackup:
     type: object
     required: [backup, kind, at, size, encrypted]

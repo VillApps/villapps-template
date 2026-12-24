@@ -24,12 +24,12 @@ cifra diga «No es un número»: nunca se salta. `max` y `min` de una columna de
 
 `tables` enseña filas de una consulta: `columns` (nombres, o `{ column, label, format, align, wrap }`, con `format` como
 en los indicadores, `date` o `datetime`), `order` (cualquier columna, `-` delante de mayor a menor), `limit` (20 filas
-por omisión, hasta 5000; debajo se dice cuántas hay), `highlight` (reglas con `column`; `row: true` tiñe la fila) y
+por omisión, hasta `report_max_rows`, 5000 por omisión; debajo se dice cuántas hay), `highlight` (reglas con `column`; `row: true` tiñe la fila) y
 `note`, un renglón al pie.
 
 `grouped` junta filas en niveles que se abren y cierran, con subtotales en cada uno y el total general: `group_by` (1 a
 5 columnas), `granularity` por columna de fecha, `open_levels` (niveles abiertos al empezar, 1 por omisión), `columns`
 (como las de una tabla, más `aggregate` para resumirla, `band` y `visible`), `bands` (`{ name, label, color }`, sobre la
 cabecera), `order` (una columna con agregado o una de `group_by`), `limit` (filas de detalle: 1000 por omisión, hasta
-5000; los subtotales son siempre de todas), `detail: false` y `highlight`. Cada cabecera ordena con un clic. Un subtotal
-suma lo que llegó de la consulta: los topes de la consulta son los de `reports.md`, paso 1: 10,000 filas y 8 MB.
+`report_max_rows`; los subtotales son siempre de todas), `detail: false` y `highlight`. Cada cabecera ordena con un clic. Un subtotal
+suma lo que llegó de la consulta: sus topes son los que declara la app (`limits.md`); si llegó cortada, lo dice.

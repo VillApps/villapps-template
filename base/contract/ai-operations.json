@@ -1778,7 +1778,6 @@
             "properties": {
               "seconds": {
                 "description": "Duration of a video or audio.",
-                "maximum": 86400,
                 "minimum": 0,
                 "type": "number"
               }
@@ -3374,8 +3373,8 @@
                 "$ref": "#/$defs/schemas_common_schema_json__defs_atomId"
               },
               "size": {
-                "description": "Bytes (2047 MiB at most; the field says less).",
-                "maximum": 2146435072,
+                "description": "Bytes, limited by the app, machine and destination field.",
+                "maximum": 2251799812636672,
                 "minimum": 1,
                 "type": "integer"
               }
@@ -3852,12 +3851,11 @@
             "additionalProperties": false,
             "properties": {
               "columns": {
-                "description": "Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see.",
+                "description": "Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see. At most `export_max_columns` of `app/limits.json` (200 by default).",
                 "items": {
                   "pattern": "^[a-z][a-z0-9_]{0,62}$",
                   "type": "string"
                 },
-                "maxItems": 200,
                 "minItems": 1,
                 "type": "array",
                 "uniqueItems": true
@@ -3948,7 +3946,7 @@
             "description": "Field name. The engine-owned column names are reserved."
           },
           "schemas_common_schema_json__defs_filter": {
-            "description": "List filter: its items are combined with AND. Groups nest at most two levels below this list; at most 50 conditions in total (engine check, rule too_many_conditions).",
+            "description": "List filter: its items are combined with AND. Groups nest at most two levels below this list; at most filter_max_conditions conditions in total (app/limits.json, 50 by default; engine check, rule too_many_conditions).",
             "items": {
               "anyOf": [
                 {
@@ -3959,7 +3957,6 @@
                 }
               ]
             },
-            "maxItems": 10,
             "minItems": 1,
             "type": "array"
           },
@@ -4039,7 +4036,6 @@
                     }
                   ]
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               },
@@ -4054,7 +4050,6 @@
                     }
                   ]
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               }
@@ -4071,7 +4066,6 @@
                 "items": {
                   "$ref": "#/$defs/schemas_common_schema_json__defs_filterCondition"
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               },
@@ -4079,7 +4073,6 @@
                 "items": {
                   "$ref": "#/$defs/schemas_common_schema_json__defs_filterCondition"
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               }
@@ -9212,10 +9205,10 @@
             "additionalProperties": false,
             "properties": {
               "records": {
+                "description": "At most print_max_records of app/limits.json, 500 when absent.",
                 "items": {
                   "$ref": "#/$defs/openapi_yaml_components_schemas_RecordId"
                 },
-                "maxItems": 500,
                 "minItems": 1,
                 "type": "array",
                 "uniqueItems": true
@@ -9776,6 +9769,7 @@
         "additionalProperties": false,
         "properties": {
           "queries": {
+            "description": "At most read_max_queries of app/limits.json, 32 when absent.",
             "items": {
               "additionalProperties": false,
               "properties": {
@@ -9791,7 +9785,6 @@
               ],
               "type": "object"
             },
-            "maxItems": 32,
             "minItems": 1,
             "type": "array"
           }
@@ -12205,10 +12198,11 @@
             "type": "boolean"
           },
           "operations": {
+            "description": "The effective batch_max_operations in AppDetails.limits applies to the entire batch (default 100).",
             "items": {
               "$ref": "#/$defs/openapi_yaml_components_schemas_BatchOperation"
             },
-            "maxItems": 100,
+            "maxItems": 2147483647,
             "minItems": 1,
             "type": "array"
           }
@@ -12268,18 +12262,18 @@
             "additionalProperties": false,
             "properties": {
               "input": {
-                "description": "The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written."
+                "description": "The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written unless the app declares action_input_max_bytes."
               },
               "selection": {
                 "additionalProperties": false,
                 "description": "The records chosen on a list with a button of this action.",
                 "properties": {
                   "ids": {
+                    "description": "At most 1 000 unless the app declares action_max_records.",
                     "items": {
                       "minimum": 1,
                       "type": "integer"
                     },
-                    "maxItems": 1000,
                     "type": "array"
                   },
                   "screen": {
@@ -14665,7 +14659,7 @@
             "description": "A field name or one of the columns the engine adds to every table."
           },
           "schemas_common_schema_json__defs_filter": {
-            "description": "List filter: its items are combined with AND. Groups nest at most two levels below this list; at most 50 conditions in total (engine check, rule too_many_conditions).",
+            "description": "List filter: its items are combined with AND. Groups nest at most two levels below this list; at most filter_max_conditions conditions in total (app/limits.json, 50 by default; engine check, rule too_many_conditions).",
             "items": {
               "anyOf": [
                 {
@@ -14676,7 +14670,6 @@
                 }
               ]
             },
-            "maxItems": 10,
             "minItems": 1,
             "type": "array"
           },
@@ -14756,7 +14749,6 @@
                     }
                   ]
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               },
@@ -14771,7 +14763,6 @@
                     }
                   ]
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               }
@@ -14788,7 +14779,6 @@
                 "items": {
                   "$ref": "#/$defs/schemas_common_schema_json__defs_filterCondition"
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               },
@@ -14796,7 +14786,6 @@
                 "items": {
                   "$ref": "#/$defs/schemas_common_schema_json__defs_filterCondition"
                 },
-                "maxItems": 10,
                 "minItems": 1,
                 "type": "array"
               }

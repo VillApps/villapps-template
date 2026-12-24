@@ -1,0 +1,19 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "campo",
+      "label": "Field",
+      "type": "audio",
+      "max_seconds": 2147483648
+    }
+  ],
+  "list": {
+    "columns": [
+      "campo"
+    ]
+  }
+}

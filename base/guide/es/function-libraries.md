@@ -1,5 +1,7 @@
 # Librerías y varios archivos en una acción
 
+Para ejecutar una biblioteca que requiere Node, usa un programa autorizado con `ctx.program`. Consulta `function-ctx.md`.
+
 Cómo una acción con código usa una librería o se parte en varios archivos (`index.js`), y qué librerías funcionan.
 Pertenece a `function.md`.
 
@@ -19,7 +21,7 @@ instaladas con `npm install <librería> -w app` (en `app/package.json`; nunca en
   importa o en el código de una librería (una versión nueva que cambia lo que entra) cambia `main.js` y por eso
   devuelve la acción a esperar aprobación: díselo a la persona. Una versión nueva con el mismo código no cambia nada ni
   pide nada.
-- **Límites.** `main.js` sigue teniendo 1 MiB; la base lo achica (minificado) solo cuando no cabe, y si ni así cabe, el
+- **Límites.** `main.js` mide hasta 1 MiB (se cambia en `limits.md`); la base lo achica (minificado) solo cuando no cabe, y si ni así cabe, el
   mensaje dice el tamaño. Los módulos de Node (`fs`, `net`, `http`, `stream`, `util`…) se rechazan al unir, con un
   mensaje que nombra la librería que los pidió. El intérprete que corre el código no tiene `Intl`, `Buffer`, `console`
   (usa `ctx.log`), números al azar (`crypto`) ni `Function` o `eval`: una librería que los necesita se une bien y

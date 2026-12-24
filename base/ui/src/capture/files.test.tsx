@@ -50,6 +50,14 @@ const mp4Bytes = (seconds: number) => {
 }
 const video = (name: string, seconds: number) => new File([mp4Bytes(seconds)], name, { type: 'video/mp4' })
 
+/** The engine refused a file next to its field: the person reads the sentence, and the code stays on the element. */
+async function refused(box: HTMLElement, rule: string) {
+  const said = await waitFor(() => box.querySelector(`[data-rule="${rule}"]`) ?? Promise.reject(new Error(rule)))
+  expect(said).toBeInTheDocument()
+  expect(said.textContent).toMatch(/\w+ \w+/)
+  expect(said).not.toHaveTextContent(rule)
+}
+
 /** Uploads and links a file, as if the record already had it. */
 async function stored(fake: FakeEngine, field: string, file: File, seconds?: number): Promise<FileValue> {
   const { FileUpload, uploadEntry } = await import('../../../sdk')
@@ -100,6 +108,49 @@ async function openRecord(fake: FakeEngine, values: Record<string, unknown>) {
 }
 
 const sentValues = (fake: FakeEngine) => (fake.requests.filter((r) => /\/records(\/\d+)?$/.test(r.path) && r.method !== 'GET').at(-1)!.body as { values: Record<string, unknown> }).values
+
+describe('a file field that declares what it accepts', () => {
+  const accepting = (accept: string[]) => FIELDS.map((f) => (f.name === 'doc' ? ({ ...f, accept } as FieldRule) : f))
+
+  it('offers those kinds, says them, and what is saved shows its name, type and size with only a download', async () => {
+    const fake = engine(accepting(['csv', 'xlsx']))
+    const { user, input, field } = await newRecord(fake)
+    expect((await input('Document')).accept).toContain('.xlsx')
+    const doc = within(field('doc'))
+    expect(doc.getByText(/CSV, XLSX/)).toBeInTheDocument()
+    expect(doc.queryByRole('button', { name: 'Take photo' })).toBeNull()
+    await user.upload(await input('Document'), new File(['a,b\n1,2\n'], 'sales.csv', { type: 'text/csv' }))
+    await waitFor(() => expect(doc.getByText(/Uploaded/)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText(/saved/i, { selector: '[role=status]' })
+    expect((fake.tables.gear![0]!.doc as FileValue[])[0]).toMatchObject({ name: 'sales.csv', type: 'text/csv' })
+  })
+
+  it('a kind it does not declare is refused by the engine and it says so', async () => {
+    const fake = engine(accepting(['csv']))
+    const { input, field } = await newRecord(fake)
+    fireEvent.change(await input('Document'), { target: { files: [new File(['<script>'], 'page.html', { type: 'text/html' })] } })
+    await refused(field('doc'), 'file_type_mismatch')
+  })
+
+  it('with any file, an SVG or a page is never drawn: only its facts and the download', async () => {
+    const fake = engine(accepting(['any']))
+    const svg = await stored(fake, 'doc', new File(['<svg onload="alert(1)"/>'], 'draw\u202egvs.svg', { type: 'image/svg+xml' }))
+    expect(svg.type).toBe('application/octet-stream')
+    const names: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download)
+    })
+    const { user, field } = await openRecord(fake, { doc: [svg] })
+    const doc = within(field('doc'))
+    expect(await doc.findByText('SVG', { selector: '.muted' })).toBeInTheDocument()
+    expect(doc.getByText(/24 B/)).toBeInTheDocument()
+    expect(field('doc').querySelector('img, iframe, object, embed')).toBeNull()
+    expect(doc.queryByRole('button', { name: /^View/ })).toBeNull()
+    await user.click(doc.getByRole('button', { name: /Save a copy/ }))
+    await waitFor(() => expect(names).toEqual(['drawgvs.svg']))
+  })
+})
 
 describe('upload and save', () => {
   it('several photos are uploaded, reordered, one is removed and they are saved in their order; what was removed is cancelled in the engine', async () => {
@@ -179,7 +230,7 @@ describe('upload and save', () => {
     fake.files.full = true
     const { user, input, field } = await newRecord(fake)
     await user.upload(await input('Document'), pdf('a.pdf'))
-    expect(await within(field('doc')).findByText('uploads_pending_limit')).toBeInTheDocument()
+    await refused(field('doc'), 'uploads_pending_limit')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/could not be uploaded/)).toBeInTheDocument()
     expect(fake.tables.gear ?? []).toHaveLength(0)
@@ -216,10 +267,10 @@ describe('upload and save', () => {
     const { user, input, field } = await newRecord(fake)
     await user.upload(await input('Photos'), new File(['MZ program'], 'virus.jpg', { type: 'image/jpeg' }))
     await user.upload(await input('Photos'), jpeg('huge.jpg', 1_048_577))
-    expect(await within(field('photos')).findByText('file_type_mismatch')).toBeInTheDocument()
-    expect(await within(field('photos')).findByText('file_too_large')).toBeInTheDocument()
+    await refused(field('photos'), 'file_type_mismatch')
+    await refused(field('photos'), 'file_too_large')
     await user.upload(await input('Clip'), video('long.mp4', 11))
-    expect(await within(field('clip')).findByText('file_too_long')).toBeInTheDocument()
+    await refused(field('clip'), 'file_too_long')
     expect(screen.queryByRole('button', { name: /^Retry/ })).toBeNull()
   })
 

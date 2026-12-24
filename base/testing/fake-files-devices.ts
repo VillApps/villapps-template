@@ -17,6 +17,25 @@ const TYPES: Record<FileFieldType, { max: number; count: number; seconds: number
   scan: { max: 50, count: 1, seconds: null, content: ['model/vnd.usdz+zip'] },
 }
 
+const OFFICE = 'application/vnd.openxmlformats-officedocument.'
+const TEXTS: Record<string, string> = { csv: 'text/csv', txt: 'text/plain', json: 'application/json', xml: 'application/xml' }
+
+/** What a `file` field that declares `accept` reads, as the engine does: the content and, for a text, how its name ends. `null`: not declared. */
+function declaredType(bytes: Uint8Array, name: string, accept: readonly string[]): string | null {
+  const known = contentType(bytes)
+  const all = new TextDecoder().decode(bytes)
+  const ending = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
+  const [kind, type] =
+    known === 'image/jpeg' ? ['jpeg', known]
+    : known === 'image/png' ? ['png', known]
+    : known === 'application/pdf' ? ['pdf', known]
+    : all.startsWith('PK') ? (all.includes('xl/workbook') ? ['xlsx', `${OFFICE}spreadsheetml.sheet`] : ['zip', 'application/zip'])
+    : known === null && !bytes.includes(0) ? [ending in TEXTS ? ending : 'txt', TEXTS[ending] ?? 'application/octet-stream']
+    : ['', 'application/octet-stream']
+  const wider = kind === 'xlsx' ? 'zip' : kind in TEXTS ? 'txt' : 'any'
+  return [kind, wider, 'any'].some((k) => accept.includes(k)) ? type : null
+}
+
 /** The content type by its signature, as the engine reads it. */
 function contentType(bytes: Uint8Array): FileContentType | null {
   const text = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to))
@@ -160,8 +179,10 @@ export class FakeFiles {
     }
     const read = contentType(this.bytes(held).slice(0, 16))
     // Like the engine: the container's mark does not tell audio from video; the field decides.
+    const accept = field.type === 'file' ? (field as { accept?: readonly string[] }).accept : undefined
+    const declared = accept ? declaredType(this.bytes(held), upload.name, accept) : null
     const type = field.type === 'audio' && (read === 'video/mp4' || read === 'video/quicktime') ? 'audio/mp4' : read
-    if (!type || !kind.content.includes(type)) return fail('file_type_mismatch', `${field.name} takes ${kind.content.join(', ')}.`)
+    if (accept ? declared === null : !type || !kind.content.includes(type)) return fail('file_type_mismatch', `${field.name} takes ${kind.content.join(', ')}.`)
     if (kind.seconds !== null) {
       if (body?.seconds === undefined) return fail('file_duration_missing', 'Say how many seconds it lasts.')
       const cap = field.max_seconds ?? kind.seconds
@@ -169,7 +190,7 @@ export class FakeFiles {
       upload.seconds = body.seconds
     }
     upload.state = 'closed'
-    upload.type = type
+    upload.type = declared ?? type
     return this.json(200, upload)
   }
 

@@ -122,6 +122,8 @@ export function watchNotices(client: EngineClient, app: string, handlers: Notice
         }
       } finally {
         clearTimeout(watchdog)
+        // An attempt that ends never leaves its request open.
+        current.abort()
       }
       if (stopped) return
       if (renewed) continue

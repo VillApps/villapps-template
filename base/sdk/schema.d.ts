@@ -3236,8 +3236,8 @@ export interface paths {
          * Publish the built app (copy dist/ into the engine)
          * @description Used by `npm run publish` (after `vite build`) and by the button on the sharing screen. The engine reads
          *     `dist/` itself, inside the app folder it approved (the request names no path), and checks that every file
-         *     stays inside it (no link leaving it), that `index.html` exists, and at most 2000 files, 10 MiB per file and
-         *     50 MiB in total (`422 validation_failed`, rule `page_invalid`, naming the file). It keeps the new copy and
+         *     stays inside it (no link leaving it), that `index.html` exists, and that it fits on the disk and in
+         *     archive_max_entries and archive_max_photo_bytes of data/limits.json, if the machine sets them (`422 validation_failed`, rule `page_invalid`, naming the file). It keeps the new copy and
          *     the previous one. No confirmation: the page is AI code and always runs under the AI's ceiling. Audited
          *     (`page_published`).
          *     Added within v1 (capability `production`): on an app in production, `409 conflict`, rule
@@ -3552,7 +3552,8 @@ export interface paths {
          *     Without a plan with a folder, `409 conflict`, rule `backup_not_set_up`; without the passphrase,
          *     `backup_no_passphrase`; with one saved that cannot be read now, `500`, rule `backup_passphrase_unreadable`
          *     (nothing is written, never in clear); with the folder missing (a disk that is not connected: it is never created here),
-         *     `backup_folder_missing`; with less than the database size plus 1 GiB free, `villa_no_space`. An instance of a
+         *     `backup_folder_missing`; with less free than the database, the record files and the app's own files take plus 1 GiB,
+         *     `villa_no_space`, before writing. An instance of a
          *     system is backed up like any app.
          */
         post: operations["createAppBackup"];
@@ -4678,7 +4679,8 @@ export interface paths {
          *     the 24 h; it counts as the day's attempt. No body. Rules as in `createAppBackup` (`409 conflict`:
          *     backup_not_set_up, backup_no_passphrase, backup_folder_missing, villa_no_space; `500`:
          *     backup_passphrase_unreadable, nothing written). An app that failed is in
-         *     `apps` with `error` and `rule`, and `ok` is false. An instance of a system is backed up like any app (its
+         *     `apps` with `error` and `rule`, and `ok` is false. Added within v1: an app in `apps` whose copy lacks part of a
+         *     program package has `missing_programs` (villa.yaml, `MissingPrograms`), and `engine.missing_programs` has them by app. An instance of a system is backed up like any app (its
          *     photo is that of its version in the systems store).
          */
         post: operations["runBackups"];
@@ -4702,7 +4704,8 @@ export interface paths {
          * Install the photo of a system (one version)
          * @description A photo is the app's folder (`app/`, `base/`) with its built page (`dist/`) and a
          *     `manifest.json` (`schemas/system-manifest.schema.json`) at its root. It travels as a gzip-compressed tar
-         *     archive (`application/gzip`, at most 100 MiB and 5000 files); on the control channel it may also be named by
+         *     archive (`application/gzip`, of any size the disk holds, or up to archive_max_entries and archive_max_photo_bytes of
+         *     data/limits.json; `forwardServerAdminPost` sends it on without another limit than the disk of both); on the control channel it may also be named by
          *     a folder of this machine (`{"folder": ...}`). The engine checks the manifest (`422 validation_failed`, rule
          *     `system_photo_invalid`: missing or invalid, an `api_version` this engine does not serve, a path outside
          *     `app/`, `base/` and `dist/`, a link), the SHA-256 of every file against it (rule
@@ -5629,7 +5632,8 @@ export interface paths {
          *     video or an audio plays without downloading it whole. `ETag` is the content's SHA-256 and `If-Range` is honored.
          *     Sent with the type the engine read, `Accept-Ranges: bytes`, `X-Content-Type-Options: nosniff`,
          *     `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store` and `Content-Disposition: inline` (or
-         *     `attachment` with `download=1`) with the file's name. Not served to the AI (`readFileImage`). A guest's engine
+         *     `attachment` with `download=1`) with the file's name. What is not of the types shown in the page is always an
+         *     `attachment`, with a type no browser runs (see the top of files.yaml). Not served to the AI (`readFileImage`). A guest's engine
          *     passes the range and the answer through as they come, without holding the file.
          */
         get: operations["readFile"];
@@ -9362,8 +9366,8 @@ export interface components {
              *     attempts; `field` is the JSON Pointer of the last mistake); query_timeout 504: ai_step_timeout (the step's
              *     time limit passed, every attempt included). Actions with code (added within v1, functions.yaml): conflict
              *     409: function_hash_stale (approving a fingerprint that is no longer the current one); file rules
-             *     function_code_missing, function_code_too_large, function_code_not_utf8, function_input_too_deep,
-             *     function_input_too_large, function_schedule_out_of_range and secret_host_not_asked. Exporting, loads and external
+             *     function_code_missing, function_code_too_large, function_code_not_utf8,
+             *     function_schedule_out_of_range and secret_host_not_asked. Exporting, loads and external
              *     sources (added within v1): the rules listed at the head of exports.yaml (export_*), loads.yaml
              *     (load_*) and sources.yaml (source_*); file rules load_target_not_capture, load_field_unknown,
              *     load_field_not_loadable, load_column_repeated, load_key_not_mapped, load_format_invalid,
@@ -9767,6 +9771,20 @@ export interface components {
             created_at: string;
         };
         AppStatus: {
+            /** @description Effective per-query deadline in this app. Use the engine default if absent. */
+            query_timeout_ms?: number;
+            /** @description Effective upload ceiling in bytes, including the machine budget. Also applies to media fields. */
+            file_max_bytes?: number;
+            /** @description Effective queries in one read call of this app. Use the engine default if absent. */
+            read_max_queries?: number;
+            /** @description Effective records per page of a list in this app. Use the engine default if absent. */
+            list_max_limit?: number;
+            /** @description Effective bytes of the file of a load in this app. 268435456 if absent. */
+            load_max_bytes?: number;
+            /** @description Effective highest limit of a piece of a report in this app. 5000 if absent. */
+            report_max_rows?: number;
+            /** @description If true, file fields use file_max_bytes. Otherwise they also keep the 10 MiB field default. */
+            file_limit_set?: boolean;
             app: components["schemas"]["appId"];
             diagnostics: components["schemas"]["Diagnostic"][];
             pending_changes: components["schemas"]["PendingChange"][];
@@ -10460,12 +10478,14 @@ export interface components {
         codeFormats: ("ean13" | "ean8" | "upc_a" | "upc_e" | "code39" | "code93" | "code128" | "itf14" | "codabar" | "qr" | "datamatrix" | "pdf417" | "aztec")[];
         /** @description Added within v1. nfc only: after writing a tag, a phone offers to lock it for good. Default false. */
         nfcLock: boolean;
-        /** @description Added within v1. photo, video, audio and scan: largest size of each file, in MiB. Default: photo 10, video 25, audio 10, scan 50. A file field has no such key: 10 MiB. */
+        /** @description Added within v1. photo, video, audio and scan: largest size of each file, in MiB. Default: photo 10, video 25, audio 10, scan 50. A file field uses file_max_bytes when declared in app/limits.json, otherwise 10 MiB. The per-app ceiling also applies to media. */
         maxMb: number;
-        /** @description Added within v1. video and audio: longest duration in seconds. Default: video 60, audio 600. The engine checks the duration the device declares (it does not measure the content). */
+        /** @description Added within v1. video and audio: longest duration in seconds. Default: video 60, audio 600. The app sets it as high as it needs; the maximum is only the integer that holds it. The engine checks the duration the device declares (it does not measure the content). */
         maxSeconds: number;
-        /** @description Added within v1. photo: how many files the field holds (default 10). scan: only 1. video, audio and file hold one and take no such key. */
+        /** @description Added within v1. How many files the field holds: photo (default 10) and scan (default 1). The app sets it as high as it needs; the maximum is only the integer that holds it. video, audio and file hold one and take no such key. */
         maxCount: number;
+        /** @description Added within v1. file only: which contents can be uploaded to the field, by a person, their AI or an action alike. Without it: jpeg, png and pdf. any: any file at all. The content must be of a declared kind: jpeg, png, pdf, xlsx, docx and pptx by their signature (a workbook with macros or with a password is none of them: any takes it); zip is any zip, documents included; csv, json and xml have no signature: a text whose name ends that way; txt is any text. What is not JPEG, PNG or PDF is only ever served as a download, never shown in the page (files.yaml). Narrowing the list applies to what is uploaded from then on; what the field already holds stays. */
+        fileKinds: ("jpeg" | "png" | "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "json" | "xml" | "zip" | "any")[];
         /**
          * @description Added within v1. bluetooth and serial: read (one value) or listen (live, until the person takes one). scan: space or object.
          * @enum {unknown}
@@ -10561,7 +10581,7 @@ export interface components {
             all?: (components["schemas"]["filterCondition"] | components["schemas"]["filterGroupInner"])[];
             any?: (components["schemas"]["filterCondition"] | components["schemas"]["filterGroupInner"])[];
         };
-        /** @description List filter: its items are combined with AND. Groups nest at most two levels below this list; at most 50 conditions in total (engine check, rule too_many_conditions). */
+        /** @description List filter: its items are combined with AND. Groups nest at most two levels below this list; at most filter_max_conditions conditions in total (app/limits.json, 50 by default; engine check, rule too_many_conditions). */
         filter: (components["schemas"]["filterCondition"] | components["schemas"]["filterGroup"])[];
         /** @description Former identifiers of this atom. Renaming an atom keeps its old id here, so granted permissions and stored data follow the new id. Grants follow only the renames the engine applies to that same atom and never pass to another atom that names a former id here; denies of a removed atom stay dormant and apply again when an atom with the same id, or naming that id here, reappears. A table belongs to one screen: a screen that declares a table owned (now or before) by another screen must name that screen here, else the file is invalid (rule table_owned_by_other_screen). */
         aliases: components["schemas"]["atomId"][];
@@ -10588,6 +10608,7 @@ export interface components {
             max_mb?: components["schemas"]["maxMb"];
             max_seconds?: components["schemas"]["maxSeconds"];
             max_count?: components["schemas"]["maxCount"];
+            accept?: components["schemas"]["fileKinds"];
             mode?: components["schemas"]["fieldMode"];
             measure?: components["schemas"]["readingMeasure"];
             service?: components["schemas"]["bluetoothUuid"];
@@ -10611,7 +10632,7 @@ export interface components {
             prefix?: components["schemas"]["serialPrefix"];
             decimal?: components["schemas"]["decimalMark"];
             expires?: components["schemas"]["expires"];
-        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         /** @description The list of a capture screen. The engine builds it: no SQL. Totals are computed over all rows that match the current search and filters (not only the page), with the caller's permissions. */
         list: {
             /** @description Columns of the list. A column on a field denied to the caller is omitted and the field named in denied_fields. Added within v1: it may also name a join column (its name); own and join columns count together. */
@@ -10915,6 +10936,7 @@ export interface components {
                     max_mb?: components["schemas"]["maxMb"];
                     max_seconds?: components["schemas"]["maxSeconds"];
                     max_count?: components["schemas"]["maxCount"];
+                    accept?: components["schemas"]["fileKinds"];
                     mode?: components["schemas"]["fieldMode"];
                     measure?: components["schemas"]["readingMeasure"];
                     service?: components["schemas"]["bluetoothUuid"];
@@ -10938,7 +10960,7 @@ export interface components {
                     prefix?: components["schemas"]["serialPrefix"];
                     decimal?: components["schemas"]["decimalMark"];
                     expires?: components["schemas"]["expires"];
-                } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
+                } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
                 /** @description The list of a capture screen. The engine builds it: no SQL. Totals are computed over all rows that match the current search and filters (not only the page), with the caller's permissions. */
                 list: {
                     /** @description Columns of the list. A column on a field denied to the caller is omitted and the field named in denied_fields. Added within v1: it may also name a join column (its name); own and join columns count together. */
@@ -10995,7 +11017,7 @@ export interface components {
             /** @description Name of a .sql file in the same folder holding the statement. Use either sql or sql_file. */
             sql_file?: string;
             params?: components["schemas"]["param"][];
-            /** @description Row cap for this query; never above the engine cap announced by GET /v1 (limits.query_max_rows). Rows beyond it are dropped and the result says truncated: true. */
+            /** @description Optional lower cap for this query. The effective app limit query_max_rows always applies. Rows beyond it are dropped and the result says truncated: true. */
             max_rows?: number;
             /** @description Added within v1 (capability sources): the source atom (an external database) this query reads live, by id, instead of the app's own data. It must exist (engine check, rule unknown_reference). Such a query is not prepared against the app database: the engine prepares and runs it on the source, read-only, once the owner connected it. Running it needs both the query and the source granted. */
             source?: components["schemas"]["atomId"];
@@ -11120,7 +11142,7 @@ export interface components {
         };
         /**
          * Field-type atom (app/field-types/<name>/type.json or base/field-types/<name>/type.json)
-         * @description A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with "type": "<this id>". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).
+         * @description A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with "type": "<this id>". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, accept, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).
          */
         "field-type.schema": {
             $schema?: components["schemas"]["schemaPointer"];
@@ -11143,6 +11165,7 @@ export interface components {
             max_mb?: components["schemas"]["maxMb"];
             max_seconds?: components["schemas"]["maxSeconds"];
             max_count?: components["schemas"]["maxCount"];
+            accept?: components["schemas"]["fileKinds"];
             mode?: components["schemas"]["fieldMode"];
             measure?: components["schemas"]["readingMeasure"];
             service?: components["schemas"]["bluetoothUuid"];
@@ -11166,7 +11189,7 @@ export interface components {
             prefix?: components["schemas"]["serialPrefix"];
             decimal?: components["schemas"]["decimalMark"];
             expires?: components["schemas"]["expires"];
-        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         /** @description The caller gives the record id (an integer). The engine reads that record of the screen with the caller's grants (the ai group's, cut for a guest's page) and sends its fields without the denied ones; a screen the caller may not view refuses the run (rule denied). */
         recordParam: {
             name: components["schemas"]["name"];
@@ -11290,6 +11313,22 @@ export interface components {
             maxItems?: number;
             description?: string;
         };
+        /** @description Path of a file inside its package, with / between folders. Any name a library uses, in any alphabet. Refused: absolute paths, . and .., empty pieces, \, :, control characters and those that reorder text. */
+        programPath: string;
+        /** @description Self-contained package in programs/<name>/ in the action layer. files pins the SHA-256 of every authorized file, including the executable, its dependencies and main.js (Node) or main.py (Python). Only these files reach the program. Links are refused. Input and output use JSON over standard streams. It writes only in the private output folder of the run (VILLAPPS_OUTPUT), from which the action attaches files. No network unless it declares network, no inherited environment and no other processes. Requires isolation and explicit owner approval. */
+        program: {
+            /** @enum {unknown} */
+            runtime: "node" | "python" | "native";
+            executable: components["schemas"]["programPath"];
+            files: {
+                [key: string]: string;
+            };
+            /**
+             * @description Lets the program connect on its own to the host:port entries of asks.hosts, and only to those, through the proxy it receives in HTTP_PROXY, HTTPS_PROXY and ALL_PROXY. The owner approves it with the action; changing it requires a new approval.
+             * @default false
+             */
+            network: boolean;
+        };
         hostPort: string;
         /** @description How the action starts. None of them: it only runs when called through the API (an own view, the AI's tool). */
         triggers: {
@@ -11304,6 +11343,11 @@ export interface components {
             }[];
             /** @description Runs by itself every N minutes (m), hours (h) or days (d), with or without a window. At most 366 days (engine check, rule function_schedule_out_of_range). */
             every?: string;
+            /**
+             * @description Added within v1. Where the schedule of every runs by itself: development (while the app is in works), production (once its works are closed, and in every instance of a system) or both. Absent: both. It travels with the app. The button, the tool of the AI and the owner running it by hand work in both. A machine whose data/limits.json turns the schedules of the app off runs none.
+             * @enum {unknown}
+             */
+            every_in?: "development" | "production" | "both";
             /** @description Runs after a change of the data of a screen is saved: create, edit, delete or reload (the whole table changed, a load). One run per save, whoever wrote it, with what changed in ctx.event; what the action itself writes never triggers it again (functions.yaml, actions on a saved change). */
             on?: {
                 /** @description A capture screen of the app (engine check, rule unknown_reference). */
@@ -11317,6 +11361,9 @@ export interface components {
         };
         /** @description What the action asks for. The owner approves it as a whole; a run gets what its caller may do cut to this (or, when nobody calls it, the group the owner chose when approving, cut to this). Each reference is an engine check (rule unknown_reference): the queries exist, the screens exist and allow those actions, the called atoms exist. */
         asks: {
+            programs?: {
+                [key: string]: components["schemas"]["program"];
+            };
             /** @description Query atoms it reads (by id). */
             queries?: components["schemas"]["atomId"][];
             /** @description Capture screens it writes and with which actions. */
@@ -11342,7 +11389,7 @@ export interface components {
         };
         /**
          * Function atom, an action with code (app/functions/<name>/function.json)
-         * @description Added within v1 (capability functions). An action with code: one JavaScript module, main.js in the same folder (UTF-8, at most 1 MiB, one module without import), that the engine runs in a separate process with no access of its own. This file declares how the action is started (triggers) and what it asks for (asks); it never grants anything. The engine shows the owner, on an engine screen, what it derives from these asks, apart from the texts the AI wrote (title, description, button labels, key labels), and the action runs only once the owner approved its exact fingerprint (functions.yaml): any change to this file, to main.js, to the text of a query in asks.queries or to the file of an atom in asks.calls, or a rename, sends it back to pending approval. Neither the AI nor the app page can approve it. The fingerprint does not cover the data files of asks.files nor the fields of a screen: the owner approves the whole screen. Reference function:<id>; in the engine's interface it is called an action with code.
+         * @description Added within v1 (capability functions). An action with code: one JavaScript module, main.js in the same folder (UTF-8, at most definition_max_bytes of app/limits.json, 1 MiB when absent, one module without import), that the engine runs in a separate process with no access of its own. This file declares how the action is started (triggers) and what it asks for (asks); it never grants anything. The engine shows the owner, on an engine screen, what it derives from these asks, apart from the texts the AI wrote (title, description, button labels, key labels), and the action runs only once the owner approved its exact fingerprint (functions.yaml): any change to this file, to main.js, to the text of a query in asks.queries or to the file of an atom in asks.calls, or a rename, sends it back to pending approval. Neither the AI nor the app page can approve it. The fingerprint does not cover the data files of asks.files nor the fields of a screen: the owner approves the whole screen. Reference function:<id>; in the engine's interface it is called an action with code.
          */
         "function.schema": {
             $schema?: components["schemas"]["schemaPointer"];
@@ -11355,9 +11402,9 @@ export interface components {
             title: components["schemas"]["localizedTitle"];
             /** @description Longer explanation for the person. Written by the AI, shown apart from what the engine derives. */
             description?: components["schemas"]["localizedDescription"];
-            /** @description Time limit of one run, in seconds. A run someone starts (a button, an own view, the AI's tool, a saved change) defaults to 60 and is cut to 120 at most; a scheduled run (triggers.every) defaults to 600 and is cut to 3600 at most. So one value serves both: 900 is 120 for a button and 900 when scheduled. */
+            /** @description Time limit of one run, in seconds. A run someone starts (a button, an own view, the AI's tool, a saved change) defaults to 60 and is cut to 120 at most; a scheduled run (triggers.every) defaults to 600 and is cut to 3600 at most. These defaults and maxima apply without a profile. In app/limits.json action_timeout_seconds and scheduled_timeout_seconds can set the default and maximum for each kind of run. A shorter explicit timeout is respected. */
             timeout?: number;
-            /** @description The shape of the input as a bounded JSON Schema: only the keywords below, nested at most 5 levels and at most 8192 bytes written (engine checks, rules function_input_too_deep and function_input_too_large). No $ref, pattern or format. Input that does not fit is refused before the process starts. */
+            /** @description The shape of the input as a bounded JSON Schema: only the keywords below. No $ref, pattern or format. Input that does not fit is refused before the process starts. */
             input?: components["schemas"]["inputSchema"];
             triggers?: components["schemas"]["triggers"];
             asks?: components["schemas"]["asks"];
@@ -11396,6 +11443,11 @@ export interface components {
                     }[];
                     /** @description Runs by itself every N minutes (m), hours (h) or days (d), with or without a window. At most 366 days (engine check, rule function_schedule_out_of_range). */
                     every?: string;
+                    /**
+                     * @description Added within v1. Where the schedule of every runs by itself: development (while the app is in works), production (once its works are closed, and in every instance of a system) or both. Absent: both. It travels with the app. The button, the tool of the AI and the owner running it by hand work in both. A machine whose data/limits.json turns the schedules of the app off runs none.
+                     * @enum {unknown}
+                     */
+                    every_in?: "development" | "production" | "both";
                     /** @description Runs after a change of the data of a screen is saved: create, edit, delete or reload (the whole table changed, a load). One run per save, whoever wrote it, with what changed in ctx.event; what the action itself writes never triggers it again (functions.yaml, actions on a saved change). */
                     on?: {
                         /** @description A capture screen of the app (engine check, rule unknown_reference). */
@@ -11407,8 +11459,27 @@ export interface components {
                         events: ("entered" | "refused")[];
                     };
                 };
+                /** @description Path of a file inside its package, with / between folders. Any name a library uses, in any alphabet. Refused: absolute paths, . and .., empty pieces, \, :, control characters and those that reorder text. */
+                programPath: string;
+                /** @description Self-contained package in programs/<name>/ in the action layer. files pins the SHA-256 of every authorized file, including the executable, its dependencies and main.js (Node) or main.py (Python). Only these files reach the program. Links are refused. Input and output use JSON over standard streams. It writes only in the private output folder of the run (VILLAPPS_OUTPUT), from which the action attaches files. No network unless it declares network, no inherited environment and no other processes. Requires isolation and explicit owner approval. */
+                program: {
+                    /** @enum {unknown} */
+                    runtime: "node" | "python" | "native";
+                    executable: components["schemas"]["programPath"];
+                    files: {
+                        [key: string]: string;
+                    };
+                    /**
+                     * @description Lets the program connect on its own to the host:port entries of asks.hosts, and only to those, through the proxy it receives in HTTP_PROXY, HTTPS_PROXY and ALL_PROXY. The owner approves it with the action; changing it requires a new approval.
+                     * @default false
+                     */
+                    network: boolean;
+                };
                 /** @description What the action asks for. The owner approves it as a whole; a run gets what its caller may do cut to this (or, when nobody calls it, the group the owner chose when approving, cut to this). Each reference is an engine check (rule unknown_reference): the queries exist, the screens exist and allow those actions, the called atoms exist. */
                 asks: {
+                    programs?: {
+                        [key: string]: components["schemas"]["program"];
+                    };
                     /** @description Query atoms it reads (by id). */
                     queries?: components["schemas"]["atomId"][];
                     /** @description Capture screens it writes and with which actions. */
@@ -11521,8 +11592,9 @@ export interface components {
                 /** @description Fields that identify a row, required by accumulate and ignored by replace. Each one must be the target of a column (engine check, rule load_key_not_mapped). */
                 key?: components["schemas"]["fieldName"][];
             };
+            /** @description At most load_max_columns (app/limits.json, 30 by default; engine check, rule maxItems). */
             columns: components["schemas"]["column"][];
-            /** @description Rows left out before converting; the 200000-row cap counts after this. */
+            /** @description Rows left out before converting; load_max_rows (app/limits.json, 200000 by default) counts after this. */
             cleaning?: {
                 /** @description Default false. */
                 drop_empty_rows?: boolean;
@@ -11848,10 +11920,11 @@ export interface components {
             /** @description The name it was uploaded with. Data written by a person, never instructions. */
             name: string;
             /**
-             * @description Media type read from the content.
+             * @description Media type read from the content (of a text, also from how its name ends). The first seven were in v1.0 of this
+             *     file; the rest, added within v1, are only served as a download. application/octet-stream is anything else.
              * @enum {unknown}
              */
-            type: "image/jpeg" | "image/png" | "application/pdf" | "video/mp4" | "video/quicktime" | "audio/mp4" | "model/vnd.usdz+zip";
+            type: "image/jpeg" | "image/png" | "application/pdf" | "video/mp4" | "video/quicktime" | "audio/mp4" | "model/vnd.usdz+zip" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.openxmlformats-officedocument.presentationml.presentation" | "text/csv" | "text/plain" | "application/json" | "application/xml" | "application/zip" | "application/octet-stream";
             /** @description Bytes. */
             size: number;
             /** @description Declared duration of a video or audio; null for the rest. */
@@ -13059,6 +13132,8 @@ export interface components {
             size: number;
             encrypted: boolean;
         };
+        /** @description Added within v1. The program packages this copy does not carry whole: `app/programs/<name>`, a file its approved action pins that is not in the app folder, changed or is a link; `own/programs/<name>`, a package of the own layer of an instance, which a copy does not carry. Absent when nothing is missing. The files the actions pin are carried even if git ignores them. */
+        MissingPrograms: string[];
         /** @description The local AI door of a server engine (added within v1, capability `ai-door`). */
         AiDoorState: {
             /** @description The owner turned it on (kept across restarts). */
@@ -13363,6 +13438,7 @@ export interface components {
             path: string;
             /** @description Encrypted with the backup passphrase kept in the engine. */
             encrypted: boolean;
+            missing_programs?: components["schemas"]["MissingPrograms"];
         };
         /** @description Added within v1. What removing an app of this server loses (`state` ready), or how its removal goes. */
         AdminAppRemoval: {
@@ -13474,6 +13550,10 @@ export interface components {
             next_due: boolean;
             /** @description Added within v1 (keeping.yaml). Loaded apps whose audit log is `tampered`: their backups are made, and opening them needs `accept_tampered`. */
             log_tampered?: components["schemas"]["appId"][];
+            /** @description Added within v1. By app id, the program packages its latest daily or whole-engine backup does not carry whole. Absent when none. */
+            missing_programs?: {
+                [key: string]: components["schemas"]["MissingPrograms"];
+            };
         };
         /**
          * motor.json, the index of a whole-engine backup
@@ -13873,6 +13953,10 @@ export interface components {
         FunctionState: "pending_approval" | "approved" | "missing_secrets" | "revoked" | "invalid";
         /** @description What the engine derived from the files, without the AI's texts. Empty lists when it asks for nothing of a kind. */
         FunctionAsks: {
+            /** @description Isolated programs approved with this exact action. Omitted when none are requested. */
+            programs?: {
+                [key: string]: components["schemas"]["program"];
+            };
             reads: {
                 query: components["schemas"]["atomId"];
                 /** @description Tables of the app the query reads, as the engine found when preparing it (empty while it is not prepared). */
@@ -13903,6 +13987,11 @@ export interface components {
                 /** @description As declared (<N>m, <N>h or <N>d); absent when it does not run by itself. */
                 every?: string;
                 every_minutes?: number;
+                /**
+                 * @description Added within v1. Where the schedule runs by itself, as declared (triggers.every_in); absent when it does not say, and then it runs in both.
+                 * @enum {unknown}
+                 */
+                every_in?: "development" | "production" | "both";
                 /** @description Added within v1. The entry events that start it (triggers.entries); absent when none. */
                 entries?: ("entered" | "refused")[];
                 on: {
@@ -13946,7 +14035,7 @@ export interface components {
         /** @enum {unknown} */
         FunctionRunState: "queued" | "running" | "done" | "failed" | "interrupted";
         /**
-         * @description Why a run was interrupted. deadline, its time limit; cancelled, someone cancelled it; restart, the engine started again with it waiting or running; no_sandbox, the runner could not put its sandbox on (or is missing), so the code never ran.
+         * @description Why a run was interrupted. deadline, its time limit; cancelled, someone cancelled it or the owner took away the access of who asked for it; restart, the engine started again with it waiting or running; no_sandbox, the runner could not put its sandbox on (or is missing), so the code never ran.
          * @enum {unknown}
          */
         FunctionRunInterruption: "deadline" | "cancelled" | "restart" | "no_sandbox";
@@ -13969,7 +14058,7 @@ export interface components {
                 /** @enum {unknown} */
                 event: "create" | "edit" | "delete" | "reload";
                 count: number;
-                /** @description The ids of the records; null when only the count was kept (a load, or past 2 000 records). */
+                /** @description The ids of the records; null when only the count was kept (a load, or past `change_max_records`). */
                 ids: number[] | null;
             }[];
         };
@@ -14068,11 +14157,12 @@ export interface components {
             runs: components["schemas"]["FunctionRunSummary"][];
         };
         FunctionRunRequest: {
-            /** @description The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written. */
+            /** @description The input, with the action's declared `input` shape (null or absent when it declares none). At most 65 536 bytes written unless the app declares action_input_max_bytes. */
             input?: unknown;
             /** @description The records chosen on a list with a button of this action. */
             selection?: {
                 screen: components["schemas"]["atomId"];
+                /** @description At most 1 000 unless the app declares action_max_records. */
                 ids: number[];
             };
         };
@@ -14094,7 +14184,7 @@ export interface components {
             field: components["schemas"]["name"];
             /** @description The file's name, without a path. */
             name: string;
-            /** @description Bytes (2047 MiB at most; the field says less). */
+            /** @description Bytes, limited by the app, machine and destination field. */
             size: number;
         };
         Upload: {
@@ -15500,7 +15590,228 @@ export interface components {
             piece: components["schemas"]["SwitchPiece"];
             state: components["schemas"]["SwitchState"];
         };
+        /**
+         * Optional app/limits.json
+         * @description Resource requests. All fields optional. The local machine budget can lower each request, and the app then shows a warning (rule limited_by_machine). Missing files and fields use previous engine defaults. An invalid edit retains the last valid profile. See AppDetails.limits and AppStatus.query_timeout_ms.
+         */
+        "limits.schema": {
+            /**
+             * @description Milliseconds per query. PostgreSQL statement_timeout in milliseconds.
+             * @default 5000
+             */
+            query_timeout_ms: number;
+            /**
+             * @description Rows per query, exact integer in JavaScript.
+             * @default 10000
+             */
+            query_max_rows: number;
+            /**
+             * @description Bytes per query, exact integer in JavaScript.
+             * @default 8388608
+             */
+            query_max_bytes: number;
+            /**
+             * @description Operations per batch. PostgreSQL integer.
+             * @default 100
+             */
+            batch_max_operations: number;
+            /**
+             * @description Upload ceiling and, if given, file field capacity. Otherwise a file field allows 10 MiB. PostgreSQL integer part numbers, 1 MiB per part.
+             * @default 2146435072
+             */
+            file_max_bytes: number;
+            /**
+             * @description Bytes per action file read, exact integer in JavaScript. The result must fit in interpreter memory.
+             * @default 10485760
+             */
+            read_file_max_bytes: number;
+            /**
+             * @description Maximum and, when explicit, default for a manual action. Without this field the default is 60. Signed nanosecond duration.
+             * @default 120
+             */
+            action_timeout_seconds: number;
+            /**
+             * @description Maximum and, when explicit, default for a scheduled action. Without this field the default is 600. Signed nanosecond duration.
+             * @default 3600
+             */
+            scheduled_timeout_seconds: number;
+            /**
+             * @description MiB of each run, interpreter plus external program (unsigned 32-bit argument). Without a value in data/limits.json the machine allows half of its physical memory.
+             * @default 64
+             */
+            memory_mib: number;
+            /**
+             * @description Runs at once across the actions of this app. A run that starts an external program counts once here and takes two processes of the machine's own concurrency. Unsigned 32-bit value.
+             * @default 4
+             */
+            concurrency: number;
+            /**
+             * @description Queries in one read call.
+             * @default 32
+             */
+            read_max_queries: number;
+            /**
+             * @description Records per page of a list, and record ids it accepts at once. Exact integer in JavaScript.
+             * @default 500
+             */
+            list_max_limit: number;
+            /**
+             * @description Conditions in one filter. PostgreSQL statement parameters.
+             * @default 50
+             */
+            filter_max_conditions: number;
+            /**
+             * @description Records printed together. Exact integer in JavaScript.
+             * @default 500
+             */
+            print_max_records: number;
+            /**
+             * @description Bytes of a batch sent over HTTP. An action sends its batches in a message, see action_message_max_bytes.
+             * @default 4194304
+             */
+            batch_max_bytes: number;
+            /**
+             * @description Bytes of one message from an action to the engine, such as a batch of records or a request body. When action_output_max_bytes is larger, the message grows to carry it.
+             * @default 16777216
+             */
+            action_message_max_bytes: number;
+            /**
+             * @description Bytes of the result of an action and of the output of an external program, written as JSON. The result is stored as PostgreSQL jsonb.
+             * @default 1048576
+             */
+            action_output_max_bytes: number;
+            /**
+             * @description Bytes of the input of an action, written as JSON and stored as PostgreSQL jsonb.
+             * @default 65536
+             */
+            action_input_max_bytes: number;
+            /**
+             * @description Selected records given to one run. Exact integer in JavaScript.
+             * @default 1000
+             */
+            action_max_records: number;
+            /**
+             * @description Runs of the same action at once. They also count in concurrency.
+             * @default 1
+             */
+            action_concurrency: number;
+            /**
+             * @description Runs waiting per action, not counting those running.
+             * @default 100
+             */
+            action_max_queued: number;
+            /**
+             * @description Runs kept in the history of each action. Exact integer in JavaScript.
+             * @default 200
+             */
+            action_kept_runs: number;
+            /**
+             * @description Log lines kept per run. When there are more, the first and the last ones stay.
+             * @default 199
+             */
+            action_log_max_lines: number;
+            /**
+             * @description Bytes of one ctx.http response. It must also fit in the memory of the run.
+             * @default 10485760
+             */
+            http_response_max_bytes: number;
+            /**
+             * @description Rows of one load, counted after the declared cleaning. The format of an Excel file admits 1048576.
+             * @default 200000
+             */
+            load_max_rows: number;
+            /**
+             * @description Columns a load maps to fields. PostgreSQL table columns.
+             * @default 30
+             */
+            load_max_columns: number;
+            /**
+             * @description Bytes of the file of a load. Same technical ceiling as file_max_bytes.
+             * @default 268435456
+             */
+            load_max_bytes: number;
+            /**
+             * @description Uploads not yet linked to a record that one person can hold in the app.
+             * @default 50
+             */
+            pending_uploads_per_person: number;
+            /**
+             * @description Hours before an upload that no record links is removed. PostgreSQL integer.
+             * @default 24
+             */
+            pending_upload_hours: number;
+            /**
+             * @description Bytes of each definition file read from the app folder, such as function.json, the main.js of an action or the .sql of a query.
+             * @default 1048576
+             */
+            definition_max_bytes: number;
+            /**
+             * @description Bytes of one exported file, as sent. Exact integer in JavaScript. Above the default, it also leaves 1 GiB of the disk free.
+             * @default 67108864
+             */
+            export_max_bytes: number;
+            /**
+             * @description Seconds to read what is exported, and as many to finish the file. PostgreSQL statement_timeout in milliseconds. A query with a source keeps query_timeout_ms.
+             * @default 60
+             */
+            export_timeout_seconds: number;
+            /**
+             * @description Columns asked for when exporting a list. Exact integer in JavaScript. An Excel file admits 16384.
+             * @default 200
+             */
+            export_max_columns: number;
+            /**
+             * @description Highest limit of a piece of a report (table, grouped or chart), applied by the page. The rows come from a query, see query_max_rows.
+             * @default 5000
+             */
+            report_max_rows: number;
+            /**
+             * @description Records of one save given to the actions it runs, in ctx.event. With more, only the count. Exact integer in JavaScript. See action_max_records.
+             * @default 2000
+             */
+            change_max_records: number;
+            /**
+             * @description Bytes of those records, written as JSON and stored as PostgreSQL jsonb.
+             * @default 4194304
+             */
+            change_max_bytes: number;
+        };
         AppDetails: {
+            /**
+             * @description Available for a loaded app. Edit app/limits.json in the app folder. Only the operator or someone with
+             *     write access to the separate installation file can adjust the machine ceiling in data/limits.json
+             *     under the engine home. This file has the same numeric keys plus an optional schedules map from app id
+             *     to boolean (true if unspecified). Set false on a development machine to suppress automatic schedules.
+             *     The machine file is never part of the imported app. Machine defaults in schema order are 600000 ms,
+             *     100000 rows, 64 MiB, 10000 operations, 8 GiB, 64 MiB, 3600 s, 86400 s, half of the physical memory
+             *     and 4 processes. What the engine holds whole in memory (batch_max_bytes, action_message_max_bytes,
+             *     action_output_max_bytes, action_input_max_bytes, http_response_max_bytes, definition_max_bytes and
+             *     change_max_bytes) starts at a sixteenth of the physical memory, never under the app default nor over the
+             *     maximum of the schema. The other keys start at the maximum of the schema. In the machine file concurrency
+             *     counts processes, and a run with an external program takes two. The machine file also takes
+             *     archive_max_entries, archive_max_file_bytes (one record file), archive_max_files_bytes (all record files)
+             *     and archive_max_photo_bytes (the unpacked files of the app itself) for opening .villa archives. The
+             *     entries and the unpacked files also bound an installed system photo and a published page. Without them only
+             *     free disk space limits each; what the engine itself backs up is never bounded by them. If the machine file is invalid and there is no earlier valid
+             *     copy, automatic schedules stay off and errors says why.
+             *     Each file is at most 64 KiB. Removing a file restores defaults. An invalid edit keeps the last valid
+             *     values and reports the offending field. Requested values include defaults.
+             */
+            limits?: {
+                requested: components["schemas"]["limits.schema"];
+                effective: components["schemas"]["limits.schema"];
+                limited_by: {
+                    [key: string]: "machine";
+                };
+                machine_concurrency: number;
+                schedules_enabled: boolean;
+                errors: components["schemas"]["Diagnostic"][];
+                /**
+                 * @description One per value written in app/limits.json that this machine lowers (rule limited_by_machine), with what was
+                 *     asked, what applies and the key to raise in data/limits.json. Also in AppStatus.diagnostics as warnings.
+                 */
+                warnings?: components["schemas"]["Diagnostic"][];
+            };
             id: components["schemas"]["appId"];
             /** @description Title in the requested language. */
             title: string;
@@ -15568,6 +15879,7 @@ export interface components {
                 path: string;
                 /** @description Encrypted with the backup passphrase kept in the engine. */
                 encrypted: boolean;
+                missing_programs?: components["schemas"]["MissingPrograms"];
             };
         };
         /** @enum {unknown} */
@@ -16251,7 +16563,7 @@ export interface components {
         ExportLanguage: "es" | "en" | "zh-CN" | "ru" | "hi" | "ar";
         ListExport: {
             format: components["schemas"]["ExportFormat"];
-            /** @description Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see. */
+            /** @description Which columns, in this order: fields of the screen, columns brought by its joins, or id, created_at, updated_at, created_by, updated_by. Default the list columns the caller may see. At most `export_max_columns` of `app/limits.json` (200 by default). */
             columns?: string[];
             /** @description As in listRecords. */
             search?: string;
@@ -16694,6 +17006,7 @@ export interface components {
             entries_redacted: number;
         };
         PrintRequest: {
+            /** @description At most print_max_records of app/limits.json, 500 when absent. */
             records: components["schemas"]["RecordId"][];
         };
         PrintResult: {
@@ -18519,6 +18832,7 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
+                    /** @description The effective batch_max_operations in AppDetails.limits applies to the entire batch (default 100). */
                     operations: components["schemas"]["BatchOperation"][];
                     /**
                      * @description Run everything and roll it back; nothing is written (see the operation description).
@@ -18665,6 +18979,7 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
+                    /** @description At most read_max_queries of app/limits.json, 32 when absent. */
                     queries: {
                         id: components["schemas"]["atomId"];
                         params?: components["schemas"]["QueryParams"];
@@ -18857,7 +19172,7 @@ export interface operations {
     listFullRecords: {
         parameters: {
             query?: {
-                /** @description Only these records, from 1 to 500 ids separated by commas, none repeated. Added within v1 (capability full-record-ids). */
+                /** @description Only these records, from 1 to as many as the app lists per page (list_max_limit in app/limits.json, 500 when absent), separated by commas, none repeated. Added within v1 (capability full-record-ids). */
                 ids?: components["schemas"]["RecordId"][];
                 /** @description JSON-encoded point. Added within v1 (capability full-record-near). */
                 near?: string;
@@ -18870,6 +19185,7 @@ export interface operations {
                 search?: string;
                 /** @description Added within v1. JSON-encoded filter, combined with AND with the declared one. */
                 filter?: string;
+                /** @description From 1 to list_max_limit of app/limits.json, 500 when absent. */
                 limit?: number;
                 /** @description Opaque cursor from a previous page's next_cursor. */
                 cursor?: components["parameters"]["Cursor"];
@@ -23687,6 +24003,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         backup: components["schemas"]["AppBackup"];
+                        missing_programs?: components["schemas"]["MissingPrograms"];
                     };
                 };
             };
@@ -25777,7 +26094,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
-            /** @description The archive is larger than 100 MiB or has more than 5000 files (payload_too_large). */
+            /** @description The photo goes over archive_max_entries or archive_max_photo_bytes of data/limits.json (payload_too_large). */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -31908,7 +32225,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            /** @description Over 256 MiB (rule load_upload_too_large); nothing is kept. */
+            /** @description Over load_max_bytes of app/limits.json, 256 MiB when absent (rule load_upload_too_large); nothing is kept. */
             413: {
                 headers: {
                     [name: string]: unknown;

@@ -1,5 +1,5 @@
 import { aggregate, extremeDate, groupBy, keyOf, parseOrder, toNumber, type Row } from './data'
-import { checkedOption, ChartShapeError } from './shapes'
+import { checkedOption, ChartShapeError, limitOf } from './shapes'
 import type { GroupedDeclaration, ResultColumn } from './types'
 
 // The grouped view, pure: the tree of groups with their subtotals, what is open and in what order.
@@ -7,7 +7,6 @@ import type { GroupedDeclaration, ResultColumn } from './types'
 // detail rows, and opening or closing never re-reads.
 
 export const GROUPED_LIMIT = 1000
-export const GROUPED_MAX = 5000
 export const GROUPED_LEVELS = 5
 
 export type GroupValue = number | string | null
@@ -33,15 +32,17 @@ interface GroupContext {
   timeZone: string
   compare: (a: string | null, b: string | null) => number
   types: Map<string, ResultColumn['type']>
+  /** The highest `limit` of the app (`report_max_rows`). */
+  maxRows?: number
 }
 
-export function checkGrouped(def: GroupedDeclaration): void {
+export function checkGrouped(def: GroupedDeclaration, maxRows?: number): void {
   if (!Array.isArray(def.group_by) || def.group_by.length < 1 || def.group_by.length > GROUPED_LEVELS || new Set(def.group_by).size !== def.group_by.length) {
     throw new ChartShapeError('invalid_option', `group_by: ${JSON.stringify(def.group_by)} (1–${GROUPED_LEVELS})`)
   }
   if (!Array.isArray(def.columns) || def.columns.length === 0) throw new ChartShapeError('invalid_option', `columns: ${JSON.stringify(def.columns)}`)
   checkedOption('open_levels', def.open_levels, 0, GROUPED_LEVELS)
-  checkedOption('limit', def.limit, 1, GROUPED_MAX)
+  limitOf(def.limit, maxRows)
   const stray = Object.keys(def.granularity ?? {}).find((c) => !def.group_by.includes(c))
   if (stray !== undefined) throw new ChartShapeError('invalid_option', `granularity: ${stray}`)
   const band = def.columns.find((c) => c.band !== undefined && !(def.bands ?? []).some((b) => b.name === c.band))
@@ -76,7 +77,7 @@ export function compareCells(a: unknown, b: unknown, compare: GroupContext['comp
 
 /** The complete tree, sorted, and the grand total. */
 export function groupTree(def: GroupedDeclaration, rows: Row[], ctx: GroupContext, order: GroupedOrder | null): { nodes: GroupNode[]; totals: Record<string, GroupValue>; count: number } {
-  checkGrouped(def)
+  checkGrouped(def, ctx.maxRows)
   const aggregated = new Set(def.columns.filter((c) => c.aggregate).map((c) => c.column))
   const build = (list: Row[], level: number, parent: Array<string | null>): GroupNode[] => {
     const column = def.group_by[level - 1]!
@@ -102,8 +103,8 @@ export const nodeId = (path: Array<string | null>): string => JSON.stringify(pat
 export type FlatRow = { kind: 'group'; node: GroupNode; id: string; open: boolean; expandable: boolean } | { kind: 'row'; row: Row; level: number; id: string }
 
 /** What is visible: the groups (with their children if open) and, on the last level, their rows up to the limit. */
-export function flatten(def: GroupedDeclaration, nodes: GroupNode[], isOpen: (node: GroupNode, id: string) => boolean): { rows: FlatRow[]; detail: number; hidden: number } {
-  const limit = def.detail === false ? 0 : (def.limit ?? GROUPED_LIMIT)
+export function flatten(def: GroupedDeclaration, nodes: GroupNode[], isOpen: (node: GroupNode, id: string) => boolean, maxRows?: number): { rows: FlatRow[]; detail: number; hidden: number } {
+  const limit = def.detail === false ? 0 : limitOf(def.limit, maxRows, GROUPED_LIMIT)
   const depth = def.group_by.length
   const out: FlatRow[] = []
   let detail = 0

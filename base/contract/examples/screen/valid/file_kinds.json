@@ -1,0 +1,49 @@
+{
+  "kind": "screen",
+  "id": "app.ejemplo",
+  "title": "Example",
+  "table": "ejemplo",
+  "fields": [
+    {
+      "name": "tabla",
+      "label": "Table",
+      "type": "file",
+      "accept": [
+        "xlsx",
+        "csv"
+      ]
+    },
+    {
+      "name": "cualquiera",
+      "label": "Anything",
+      "type": "file",
+      "accept": [
+        "any"
+      ]
+    },
+    {
+      "name": "fotos",
+      "label": "Photos",
+      "type": "photo",
+      "max_count": 200
+    },
+    {
+      "name": "cuartos",
+      "label": "Rooms",
+      "type": "scan",
+      "mode": "space",
+      "max_count": 3
+    },
+    {
+      "name": "clase",
+      "label": "Class",
+      "type": "video",
+      "max_seconds": 14400
+    }
+  ],
+  "list": {
+    "columns": [
+      "created_at"
+    ]
+  }
+}

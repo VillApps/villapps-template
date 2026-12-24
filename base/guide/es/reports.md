@@ -8,8 +8,8 @@ reporte por estar ahí.
 ## 1. La consulta
 
 El reporte lee solo con consultas, que el motor corre con los permisos de la IA (`own-view.md`, paso 1).
-**Resume en el SQL.** Una consulta devuelve como mucho 10,000 filas (y 8 MB); más allá su resultado llega cortado, y cada
-indicador y gráfica sobre ella lo dice en lugar de enseñar una cifra sacada de parte de las filas. Por eso una consulta
+**Resume en el SQL.** Si la app no declara otra cosa, una consulta devuelve hasta 10 000 filas y 8 MiB en 5 segundos (los
+tres se cambian en `app/limits.json`, `limits.md`); más allá su resultado llega cortado, y cada indicador y gráfica sobre ella lo dice en lugar de enseñar una cifra sacada de parte de las filas. Por eso una consulta
 de reporte agrupa en su propio SQL (`group by`, con parámetros para acotarla) y devuelve una fila por categoría que
 pinta; el reporte vuelve a sumar esas filas, así que una `sum` de conteos es el conteo. Un promedio sobre filas
 resumidas no es el promedio de las filas: calcúlalo en el SQL. `scatter`, `histogram` y `box` pintan una fila por

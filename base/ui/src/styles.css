@@ -178,6 +178,8 @@ code, pre { font-family: var(--codigo); font-size: 0.85em; }
   .menu-collapsed .menu-leaf .pending-badge { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-inline-size: 1.1rem; padding-inline: var(--space-2); }
   /* The name as a tooltip, on hover and on keyboard focus: fixed, so the menu's own scroll does not cut it. */
   .menu-collapsed .sidebar [data-tip]:is(:hover, :focus-visible)::after { content: attr(data-tip); position: fixed; inset-inline-start: var(--rail); /* own-measure: the tooltip starts where the bar ends */ margin-inline-start: var(--space-3); z-index: 30; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--sobre); font-size: var(--text-strong); font-weight: 600; white-space: nowrap; pointer-events: none; }
+  /* A screen of the engine that did not open says so beside the bar: inside the narrow bar its words would make a column too tall to be seen. */
+  .menu-collapsed .sidebar .panel-failure { position: fixed; inset-inline-start: var(--rail); /* own-measure: the notice starts where the bar ends */ margin-inline-start: var(--space-3); z-index: 30; max-inline-size: 22rem; /* own-measure: a notice of a few lines beside the bar */ padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface); box-shadow: var(--sheet-shadow); }
 }
 
 .screen-header { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-5); padding-block-end: var(--space-5); border-block-end: 3px solid var(--ink); margin-block-end: var(--space-6); }

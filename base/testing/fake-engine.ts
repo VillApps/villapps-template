@@ -1,4 +1,4 @@
-import { BASE_FIELD_TYPES, EngineClient, type Load, type LoadInput, type LoadPreview, type LoadReject, type LoadRun, type LoadSettings, type ListExport, type QueryExport, type UploadTransport, localDay, MAP_CAPABILITY, PIECES_CAPABILITY, type Brand, type DetailOf, type LayoutPart, type LayoutParts, type Near, type Notice, type NoticeRecipient, type NoticeRequest, type WindowSession, type AtomEntry, type AtomRef, type AuditEntry, type ChangeEvent, type Diagnostic, type EngineInfo, type ErrorCode, type FieldRule, type Me, type PanelName, type PendingChange, type QueryParams, type ResultColumn, type ScreenDefinition, type LicenseStatus } from '../sdk'
+import { BASE_FIELD_TYPES, EngineClient, type Load, type LoadInput, type LoadPreview, type LoadReject, type LoadRun, type LoadSettings, type ListExport, type QueryExport, type UploadTransport, localDay, MAP_CAPABILITY, PIECES_CAPABILITY, WINDOW_MENU_CAPABILITY, type Brand, type DetailOf, type LayoutPart, type LayoutParts, type Near, type Notice, type NoticeRecipient, type NoticeRequest, type WindowSession, type AtomEntry, type AtomRef, type AuditEntry, type ChangeEvent, type Diagnostic, type EngineInfo, type ErrorCode, type FieldRule, type Me, type PanelName, type PendingChange, type QueryParams, type ResultColumn, type ScreenDefinition, type LicenseStatus } from '../sdk'
 import { checkCode, isFileFieldType, nfcText, parseDeviceValue, parseLink, parseLocation, parseReading, type FileEntry, type FileValue } from '../sdk'
 import { FakeDevices, FakeFiles } from './fake-files-devices'
 import { FakeAiPerson } from './fake-ai-person'
@@ -217,6 +217,10 @@ export class FakeEngine {
   minRefetchMs = 250
   /** The row cap of a query (`limits.query_max_rows`): the rows beyond it are cut and the response says `truncated`. */
   queryMaxRows = 10_000
+  /** Records printed together (`print_max_records`). */
+  printMaxRecords = 500
+  /** What the app declares in `app/limits.json`, as `GET …/status` tells the page. */
+  statusLimits: { read_max_queries?: number; list_max_limit?: number; load_max_bytes?: number; report_max_rows?: number } = {}
   /** Every `read` call that arrived: the ids of the queries it asked for, in order. */
   reads: Array<Array<{ id: string; params?: QueryParams }>> = []
   /** Every `queries/{id}/run` call that arrived. */
@@ -241,12 +245,17 @@ export class FakeEngine {
   panels: Array<{ panel: PanelName; args: Record<string, unknown> }> = []
   /** While it has a value, opening an engine screen answers that error. */
   panelFailure: { status: number; code: ErrorCode; message: string } | null = null
+  /** While true, opening an engine screen answers `opened: false` (the engine took the request but showed nothing). */
+  panelNotOpened = false
   /** Every AI step run that arrived (`answerAiStep` gives its fixed answers). */
   aiStepRuns: FakeAiStepRun[] = []
   /** Every run of an action with code that arrived (`defineFunction` and `answerFunction` prepare them). */
   functionRuns: FakeFunctionRun[] = []
   /** What this engine announces in `GET /v1`; removing a capability is being an engine that does not bring it. */
   capabilities: string[] = [...INFO.capabilities]
+  /** What the page told the engine about its menu (`setWindowMenu`, capability `window-menu`), in order. */
+  windowMenus: boolean[] = []
+  windowMenuFails = false
   /** The creations made with `Idempotency-Key` and the record each one left. */
   creations = new Map<string, number>()
   private lastInserted = 0
@@ -590,7 +599,7 @@ export class FakeEngine {
   }
 
   private printed(entry: AtomEntry, screen: ScreenDefinition, table: string, records: number[]): Response {
-    if (records.length < 1 || records.length > 500) return this.error(400, 'bad_request', 'From 1 to 500 records.')
+    if (records.length < 1 || records.length > this.printMaxRecords) return this.error(400, 'bad_request', `From 1 to ${this.printMaxRecords} records.`)
     this.prints.push({ screen: entry.id, records })
     const rows = records.map((id) => (this.tables[table] ?? []).find((x) => x.id === id))
     const missing = rows.findIndex((r) => r === undefined)
@@ -797,11 +806,16 @@ export class FakeEngine {
     if (!m) return this.error(404, 'not_found', `No such route ${path}`)
     const rest = m[1]!
     if (method === 'GET' && rest === 'atoms') return this.json(200, { atoms: this.atoms })
-    if (method === 'GET' && rest === 'status') return this.json(200, { app: this.appId, diagnostics: this.diagnostics, pending_changes: this.pendingChanges, ...(this.license ? { license: this.license } : {}) })
+    if (method === 'GET' && rest === 'status') return this.json(200, { app: this.appId, ...this.statusLimits, diagnostics: this.diagnostics, pending_changes: this.pendingChanges, ...(this.license ? { license: this.license } : {}) })
     if (method === 'GET' && rest === 'license') return this.json(200, { license: this.license })
     if (method === 'GET' && rest === 'changes') return this.stream(request, signal)
     // Granting, confirming and seeing what is denied belong to the engine, in its screens: the page's door does not serve them.
     if (/^(grants|full\/|pending\/)/.test(rest)) return this.error(403, 'audience_denied', 'This route is only for the engine screens.', [{ rule: 'audience_denied', message: 'Only the engine screens may do this.' }])
+    if (method === 'PUT' && rest === 'window/menu' && this.capabilities.includes(WINDOW_MENU_CAPABILITY)) {
+      if (this.windowMenuFails) return this.error(500, 'internal_error', 'The menu could not be saved.')
+      this.windowMenus.push((request.body as { collapsed: boolean }).collapsed)
+      return this.json(200, request.body)
+    }
     const panel = /^panels\/([^/]+)\/open$/.exec(rest)
     if (method === 'POST' && panel) return this.openPanel(panel[1]!, (request.body ?? {}) as Record<string, unknown>)
     const person = this.ai.route(request, rest, signal)
@@ -1426,7 +1440,7 @@ export class FakeEngine {
     if (panel === 'undo' && args.focus !== undefined && typeof args.focus !== 'string') return bad('focus is a call id.')
     this.panels.push({ panel: panel as PanelName, args })
     if (this.panelFailure) return this.error(this.panelFailure.status, this.panelFailure.code, this.panelFailure.message)
-    return this.json(202, { opened: true })
+    return this.json(202, { opened: !this.panelNotOpened })
   }
 
   // — log —

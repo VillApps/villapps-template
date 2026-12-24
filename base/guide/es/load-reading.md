@@ -13,5 +13,6 @@ de captura; `from` es el encabezado del archivo y `to` el campo (`load.md`).
   campo de lugar, liga, código, NFC o aparato toma su texto, revisado como si se escribiera; una fecha pasada en un campo
   con `expires` entra (`reference/screen.md`). Los decimales de más se redondean con un aviso, nunca en una llave.
 - `cleaning` deja fuera filas vacías y filas de totales antes que nada.
-- Topes: 30 columnas, 200 000 filas después de la limpieza y 4 MiB por fila en las columnas que la carga nombra. Cada
+- Topes: 30 columnas y 200 000 filas después de la limpieza (los dos se cambian en `limits.md`), y 4 MiB por fila por cada
+  30 columnas que la carga nombra. Cada
   propiedad, con su regla: `reference/load.md`.

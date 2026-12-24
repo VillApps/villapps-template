@@ -68,6 +68,18 @@ const saveHeaders = (options: SaveOptions): Record<string, string> => ({
   ...(options.live ? { [LIVE_HEADER]: liveHeader(options.live) } : {}),
 })
 
+/** The JSON of an answer. If it was announced as JSON and cannot be read, it was cut on the way: the same as no answer. */
+async function readJson<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T
+  } catch (error) {
+    const { name } = error as { name?: string }
+    if (name === 'AbortError') throw error
+    if (name !== 'SyntaxError' || response.headers.get('Content-Type')?.includes('json')) throw new EngineError(0, 'unreachable', 'La respuesta del motor llegó cortada.')
+    throw new EngineError(response.status, 'unexpected_response', 'El motor contestó algo que no es JSON.')
+  }
+}
+
 const paging = ({ limit, cursor }: { limit?: number; cursor?: string }): string => {
   const query = new URLSearchParams()
   if (limit !== undefined) query.set('limit', String(limit))
@@ -213,30 +225,26 @@ export class EngineClient {
 
   private async json<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>, options: { signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
     const response = await this.send(method, path, body, extra, options.signal, [], options.keepalive)
-    try {
-      return (await response.json()) as T
-    } catch {
-      throw new EngineError(response.status, 'unexpected_response', 'El motor contestó algo que no es JSON.')
-    }
+    return readJson<T>(response)
   }
 
   // — engine and apps —
-  getEngine(): Promise<EngineInfo> {
-    return this.json('GET', '/v1')
+  getEngine(signal?: AbortSignal): Promise<EngineInfo> {
+    return this.json('GET', '/v1', undefined, undefined, { signal })
   }
 
-  async listApps(): Promise<AppInfo[]> {
-    return (await this.json<{ apps: AppInfo[] }>('GET', '/v1/apps')).apps
+  async listApps(signal?: AbortSignal): Promise<AppInfo[]> {
+    return (await this.json<{ apps: AppInfo[] }>('GET', '/v1/apps', undefined, undefined, { signal })).apps
   }
 
   // — atoms and state —
-  async listAtoms(app: string, kind?: AtomEntry['kind']): Promise<AtomEntry[]> {
+  async listAtoms(app: string, kind?: AtomEntry['kind'], signal?: AbortSignal): Promise<AtomEntry[]> {
     const query = kind ? `?kind=${enc(kind)}` : ''
-    return (await this.json<{ atoms: AtomEntry[] }>('GET', `/v1/apps/${enc(app)}/atoms${query}`)).atoms
+    return (await this.json<{ atoms: AtomEntry[] }>('GET', `/v1/apps/${enc(app)}/atoms${query}`, undefined, undefined, { signal })).atoms
   }
 
-  getStatus(app: string): Promise<AppStatus> {
-    return this.json('GET', `/v1/apps/${enc(app)}/status`)
+  getStatus(app: string, signal?: AbortSignal): Promise<AppStatus> {
+    return this.json('GET', `/v1/apps/${enc(app)}/status`, undefined, undefined, { signal })
   }
 
   // — records —
@@ -325,7 +333,7 @@ export class EngineClient {
   }
 
   /**
-   * What is to be printed: the records (from 1 to 500), in the requested order and as seen by whoever uses the page. If the
+   * What is to be printed: the records (from 1 to `print_max_records` of `app/limits.json`, 500 by default), in the requested order and as seen by whoever uses the page. If the
    * screen asks for it to be noted (`keeping.log`), the engine leaves one entry per record before answering; if one cannot be
    * seen, it delivers none. Whoever prints draws what this returns and nothing more. The AI cannot call it.
    */
@@ -445,12 +453,7 @@ export class EngineClient {
     const body = { queries: queries.map((q) => (q.params && Object.keys(q.params).length > 0 ? { id: q.id, params: q.params } : { id: q.id })) }
     const response = await this.send('POST', `/v1/apps/${enc(app)}/read`, body, extra, options.signal, [304])
     if (response.status === 304) return null
-    let parsed: ReadSnapshot
-    try {
-      parsed = (await response.json()) as ReadSnapshot
-    } catch {
-      throw new EngineError(response.status, 'unexpected_response', 'El motor contestó algo que no es JSON.')
-    }
+    const parsed = await readJson<ReadSnapshot>(response)
     if (!Array.isArray(parsed.results) || parsed.results.length !== queries.length) {
       throw new EngineError(response.status, 'unexpected_response', 'La lectura no trae un resultado por consulta.')
     }
@@ -575,6 +578,11 @@ export class EngineClient {
   async openPanel<P extends PanelName>(app: string, panel: P, ...args: {} extends PanelArguments[P] ? [args?: PanelArguments[P]] : [args: PanelArguments[P]]): Promise<boolean> {
     const out = await this.json<{ opened: boolean }>('POST', `/v1/apps/${enc(app)}/panels/${panel}/open`, args[0] ?? {})
     return out.opened
+  }
+
+  /** Tells the engine whether the menu is reduced to icons in this window (capability `window-menu`); it goes out even if the window is closing. */
+  async setWindowMenu(app: string, collapsed: boolean): Promise<void> {
+    await this.json('PUT', `/v1/apps/${enc(app)}/window/menu`, { collapsed }, undefined, { keepalive: true })
   }
 
   /**

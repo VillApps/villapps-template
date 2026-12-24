@@ -1,5 +1,6 @@
 import type { EngineClient } from './client'
-import { EngineError } from './errors'
+import { EngineError, willPass } from './errors'
+import { QUERY_RETRY_MS, QUERY_TIMEOUT_RETRIES } from './timing'
 import type { ChangeEvent, QueryParams, QueryResult, ReadQueryResult } from './types'
 
 /** What a screen sees of a query it declared it reads. */
@@ -29,17 +30,20 @@ export interface QueryStoreOptions {
 
 /** What the engine may take beyond its queries in a read: waiting for a free connection (10 s) and a margin. */
 const READ_WAIT_EXTRA_MS = 15_000
-/** Cap of the wait, even with many slow queries in one read. */
-const READ_WAIT_MAX_MS = 180_000
-
-/**
-  * How long to wait, in ms, for a read of `queries` queries that does not answer: without a cap, a single hung request (a
-  * mirror or a network that drops mid-response) left every query in the window without updating until a reload. The
-  * engine runs the queries of a read one after another, each with up to `limits.query_timeout_ms` (5 s if unknown), and
-  * may first wait for a free connection: the wait covers all that with a margin, up to 3 minutes.
- */
+/** Allow each query its effective app deadline, as well as the initial wait for a connection. */
 export function queryReadWait(queries: number, queryTimeoutMs = 5_000): number {
-  return Math.min(READ_WAIT_MAX_MS, Math.max(1, queries) * queryTimeoutMs + READ_WAIT_EXTRA_MS)
+  return Math.max(1, queries) * queryTimeoutMs + READ_WAIT_EXTRA_MS
+}
+
+// A delay above the signed 32-bit timer range would otherwise fire immediately.
+function scheduleDeadline(remaining: number, expire: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  function schedule(ms: number) {
+    const step = Math.min(ms, 2_147_483_647)
+    timer = setTimeout(ms > step ? () => schedule(ms - step) : expire, step)
+  }
+  schedule(remaining)
+  return () => clearTimeout(timer)
 }
 
 interface Entry {
@@ -52,6 +56,9 @@ interface Entry {
   dirty: boolean
   /** If the reason is a change notice, the re-read respects the minimum interval. */
   byChange: boolean
+  /** Transient failures in a row and the retry that is waiting. */
+  failures: number
+  retry?: ReturnType<typeof setTimeout>
 }
 
 const LOADING: QueryState = Object.freeze({ loading: true, refreshing: false, result: null, error: null })
@@ -76,6 +83,18 @@ export class QueryStore {
   private timer: ReturnType<typeof setTimeout> | null = null
   private timerDue = 0
   private running = false
+  private profileUpdate: Promise<void> | null = null
+
+  /** An atom change can also change the timeout. Defer reads until the latest status arrives. */
+  waitForProfile(update: Promise<void>): void {
+    this.profileUpdate = update
+    const finish = () => {
+      if (this.profileUpdate !== update) return
+      this.profileUpdate = null
+      this.schedule()
+    }
+    void update.then(finish, finish)
+  }
   private lastReadAt = 0
 
   constructor(private readonly options: QueryStoreOptions) {}
@@ -85,7 +104,7 @@ export class QueryStore {
     const key = queryKey(id, params)
     let entry = this.entries.get(key)
     if (!entry) {
-      entry = { key, id, params: params && Object.keys(params).length > 0 ? { ...params } : undefined, listeners: new Set(), state: LOADING, dirty: true, byChange: false }
+      entry = { key, id, params: params && Object.keys(params).length > 0 ? { ...params } : undefined, listeners: new Set(), state: LOADING, dirty: true, byChange: false, failures: 0 }
       this.entries.set(key, entry)
       this.schedule()
     }
@@ -95,7 +114,9 @@ export class QueryStore {
       if (!current) return
       current.listeners.delete(listener)
       // With no one reading it, it is no longer requested (React resubscribes at the same instant if it only remounted).
-      if (current.listeners.size === 0) this.entries.delete(key)
+      if (current.listeners.size > 0) return
+      clearTimeout(current.retry)
+      this.entries.delete(key)
     }
   }
 
@@ -136,6 +157,25 @@ export class QueryStore {
     if (this.entries.size > 0) this.schedule()
   }
 
+  /** Is there any query left with an error and not about to be read again? */
+  get failed(): boolean {
+    return [...this.entries.values()].some((entry) => entry.state.error && !entry.dirty)
+  }
+
+  private fail(entry: Entry, error: EngineError): void {
+    clearTimeout(entry.retry)
+    if (willPass(error) && (error.code !== 'query_timeout' || entry.failures < QUERY_TIMEOUT_RETRIES)) {
+      entry.retry = setTimeout(
+        () => {
+          entry.dirty = true
+          this.schedule()
+        },
+        Math.min(QUERY_RETRY_MS.max, QUERY_RETRY_MS.min * 2 ** entry.failures++),
+      )
+    }
+    this.setState(entry, { loading: false, refreshing: false, error })
+  }
+
   /** How many queries are being listened to (for tests and diagnostics). */
   get size(): number {
     return this.entries.size
@@ -143,7 +183,7 @@ export class QueryStore {
 
   // — reading —
   private schedule(): void {
-    if (this.running) return
+    if (this.running || this.profileUpdate) return
     const dirty = [...this.entries.values()].filter((e) => e.dirty)
     if (dirty.length === 0) return
     const minRefetch = this.options.limits?.().minRefetchMs ?? 250
@@ -166,7 +206,7 @@ export class QueryStore {
   }
 
   private async flush(): Promise<void> {
-    if (this.running) return
+    if (this.running || this.profileUpdate) return
     this.running = true
     try {
       const maxQueries = this.options.limits?.().maxQueries ?? 32
@@ -192,14 +232,15 @@ export class QueryStore {
   /** Reads a batch in a single call. Returns the query that failed alone, if the engine said which. */
   private async readBatch(batch: Entry[]): Promise<Entry | null> {
     const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let cancelDeadline: (() => void) | undefined
     // If it does not answer in time it is cut and counts as engine unreachable: the queries keep their last result with
     // the error and the next notice reads again.
     const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
+      const wait = this.options.readWaitMs ?? queryReadWait(batch.length, this.options.limits?.().queryTimeoutMs)
+      cancelDeadline = scheduleDeadline(wait, () => {
         controller.abort()
         reject(new EngineError(0, 'unreachable', 'La lectura de las consultas no contestó a tiempo.'))
-      }, this.options.readWaitMs ?? queryReadWait(batch.length, this.options.limits?.().queryTimeoutMs))
+      })
     })
     try {
       const snapshot = await Promise.race([
@@ -216,6 +257,8 @@ export class QueryStore {
         if (!entry || this.entries.get(entry.key) !== entry) return
         const { id: _id, ...data } = result
         void _id
+        clearTimeout(entry.retry)
+        entry.failures = 0
         this.setState(entry, { loading: false, refreshing: false, result: data, error: null })
       })
       return null
@@ -224,14 +267,14 @@ export class QueryStore {
       const index = error.details.find((d) => typeof d.index === 'number')?.index
       const culprit = index !== undefined ? batch[index] : undefined
       if (culprit && batch.length > 1) {
-        if (this.entries.get(culprit.key) === culprit) this.setState(culprit, { loading: false, refreshing: false, error })
+        if (this.entries.get(culprit.key) === culprit) this.fail(culprit, error)
         return culprit
       }
       // Without knowing which one it was (or it is already the only one): all keep the error, with the last good result they had.
-      for (const entry of batch) if (this.entries.get(entry.key) === entry) this.setState(entry, { loading: false, refreshing: false, error })
+      for (const entry of batch) if (this.entries.get(entry.key) === entry) this.fail(entry, error)
       return null
     } finally {
-      clearTimeout(timer)
+      cancelDeadline?.()
     }
   }
 }

@@ -438,7 +438,7 @@ schemas:
       records:
         type: array
         minItems: 1
-        maxItems: 500
+        description: At most print_max_records of app/limits.json, 500 when absent.
         uniqueItems: true
         items:
           $ref: './openapi.yaml#/components/schemas/RecordId'

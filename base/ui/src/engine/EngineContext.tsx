@@ -19,6 +19,8 @@ import {
   type MenuDefinition,
   type ScreenDefinition,
 } from '../../../sdk'
+import { willPass } from '../../../sdk/errors'
+import { LOAD_RETRY_MS, LOAD_TIMEOUT_MS } from '../../../sdk/timing'
 
 export interface EngineState {
   client: EngineClient
@@ -83,9 +85,16 @@ class ChangeCounterStore {
   resync(): void {
     this.put({ ...this.snapshot, resyncVersion: this.snapshot.resyncVersion + 1 })
   }
+  private pending = false
   private put(next: ChangeCounters): void {
     this.snapshot = next
-    for (const listener of [...this.listeners]) listener()
+    // A burst of notices repaints once: repainting on each one breaks React ("Maximum update depth exceeded").
+    if (this.pending) return
+    this.pending = true
+    setTimeout(() => {
+      this.pending = false
+      for (const listener of [...this.listeners]) listener()
+    }, 0)
   }
 }
 
@@ -98,6 +107,9 @@ export function useEngine(): EngineCore {
   if (!value) throw new Error('useEngine se usa dentro de <EngineProvider>.')
   return value
 }
+
+/** How the change stream is, or `null` outside the engine. */
+export const useConnection = (): ChangeStatus | null => useContext(EngineContext)?.connection ?? null
 
 function useCounterStore(): ChangeCounterStore {
   const store = useContext(CountersContext)
@@ -139,9 +151,17 @@ export function EngineProvider(props: ProviderProps) {
   const alive = useRef(true)
   const reading = useRef(0)
   const engineRead = useRef(false)
+  /** The app was read at least once: there is something good on screen. */
+  const loaded = useRef(false)
+  /** The last read of the app failed; how many in a row did, how many of them were cut, and the next attempt. */
+  const failed = useRef(false)
+  const failures = useRef(0)
+  const cuts = useRef(0)
+  const retry = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** What waits for the first read to end, well or badly: opening the stream. */
+  const settled = useRef<() => void>(undefined)
   // The query store reads the latest atoms and limits without being rebuilt every time they change.
-  const latest = useRef<{ atoms: AtomEntry[]; info: EngineInfo | null }>({ atoms: [], info: null })
-  latest.current = { atoms, info }
+  const latest = useRef<{ atoms: AtomEntry[]; info: EngineInfo | null; status: AppStatus | null }>({ atoms: [], info: null, status: null })
   const queries = useMemo(
     () =>
       new QueryStore({
@@ -153,8 +173,8 @@ export function EngineProvider(props: ProviderProps) {
         },
         limits: () => ({
           minRefetchMs: latest.current.info?.limits.min_refetch_ms,
-          maxQueries: latest.current.info?.limits.read_max_queries,
-          queryTimeoutMs: latest.current.info?.limits.query_timeout_ms,
+          maxQueries: latest.current.status?.read_max_queries ?? latest.current.info?.limits.read_max_queries,
+          queryTimeoutMs: latest.current.status?.query_timeout_ms ?? latest.current.info?.limits.query_timeout_ms,
         }),
       }),
     [client, appId],
@@ -162,54 +182,77 @@ export function EngineProvider(props: ProviderProps) {
 
   // What the engine offers is read once; if that read failed, every re-read tries it again: without it the page
   // would be left without a home page, brand or mode until reloaded.
-  const readEngine = useCallback(async () => {
-    const engine = await client.getEngine()
+  const readEngine = useCallback(async (signal?: AbortSignal) => {
+    const engine = await client.getEngine(signal)
     if (!alive.current) return null
     engineRead.current = true
+    latest.current.info = engine
     setInfo(engine)
     return engine
   }, [client])
 
-  const readAtoms = useCallback(async () => {
+  /**
+   * Reads the app, with a deadline. What passes by itself is asked again, further and further apart; meanwhile an app that is
+   * already on screen stays as it was, without an error: the stream says whether there is a connection.
+   */
+  const readApp = useCallback(async (): Promise<void> => {
     const ticket = ++reading.current
+    clearTimeout(retry.current)
+    failed.current = false
+    const deadline = new AbortController()
+    const { signal } = deadline
+    const timer = setTimeout(() => deadline.abort(), Math.min(LOAD_TIMEOUT_MS.max, LOAD_TIMEOUT_MS.min * 2 ** cuts.current))
     try {
-      if (!engineRead.current) await readEngine().catch(() => null)
-      const [nextAtoms, nextStatus, apps] = await Promise.all([client.listAtoms(appId), client.getStatus(appId), client.listApps()])
+      if (!engineRead.current) await readEngine(signal).catch(() => null)
+      const [nextAtoms, nextStatus, apps] = await Promise.all([client.listAtoms(appId, undefined, signal), client.getStatus(appId, signal), client.listApps(signal)])
       if (!alive.current || ticket !== reading.current) return
+      latest.current.atoms = nextAtoms
+      latest.current.status = nextStatus
       setAtoms(nextAtoms)
       setStatus(nextStatus)
       setApp(apps.find((a) => a.id === appId) ?? apps[0] ?? null)
       setLoadError(null)
+      setLoading(false)
+      loaded.current = true
+      failures.current = 0
+      cuts.current = 0
+      settled.current?.()
     } catch (error) {
       if (!alive.current || ticket !== reading.current) return
-      setLoadError(error instanceof EngineError ? error : new EngineError(0, 'unreachable', String(error)))
+      const failure = error instanceof EngineError ? error : new EngineError(0, 'unreachable', signal.aborted ? 'El motor no contestó a tiempo.' : String(error))
+      const streamed = changes === 'stream'
+      const again = streamed && willPass(failure)
+      failed.current = true
+      if (signal.aborted) cuts.current += 1
+      if (again) retry.current = setTimeout(() => void readApp(), Math.min(LOAD_RETRY_MS.max, LOAD_RETRY_MS.min * 2 ** failures.current++))
+      // A withdrawn session (401) is read again when the stream opens with the new one.
+      if (!loaded.current || !(again || (streamed && failure.status === 401))) setLoadError(failure)
+      if (again) return
+      setLoading(false)
+      settled.current?.()
     } finally {
-      if (alive.current && ticket === reading.current) setLoading(false)
+      clearTimeout(timer)
     }
-  }, [client, appId, readEngine])
+  }, [client, appId, changes, readEngine])
 
   const resync = useCallback(() => {
+    queries.waitForProfile(readApp())
     queries.notifyResync()
-    void readAtoms()
     counters.resync()
-  }, [queries, readAtoms, counters])
+  }, [queries, readApp, counters])
 
   useEffect(() => {
     alive.current = true
     engineRead.current = false
+    loaded.current = false
+    failures.current = 0
+    cuts.current = 0
     let stop: (() => void) | undefined
-    ;(async () => {
-      let heartbeatSeconds = 15
-      try {
-        const engine = await readEngine()
-        if (!engine) return
-        heartbeatSeconds = engine.limits.heartbeat_s
-      } catch (error) {
-        if (!alive.current) return
-        setLoadError(error instanceof EngineError ? error : new EngineError(0, 'unreachable', String(error)))
-      }
-      await readAtoms()
-      if (!alive.current) return
+    let wasDown = false
+    // The only way back from a cut is the stream opening again: only then is everything re-read, because by then there is
+    // someone to answer.
+    settled.current = () => {
+      settled.current = undefined
       if (changes === 'manual') {
         setConnection('live')
         return
@@ -219,33 +262,45 @@ export function EngineProvider(props: ProviderProps) {
         appId,
         {
           onChange: (event) => {
+            if (event.atoms_changed) queries.waitForProfile(readApp())
             queries.notifyChange(event)
             counters.change(event.tables)
-            if (event.atoms_changed) void readAtoms()
           },
           // Also when the stream opens without a `Last-Event-ID` proving continuity (the first time and after a drop with no
           // notices seen): something may have changed between the read and the stream, so everything is re-read, once. What the
           // person is typing in an open form is left alone: it is only rebuilt if its permissions or the record change.
-          onResync: resync,
+          onResync: () => {
+            wasDown = false
+            resync()
+          },
           onStatus: (next) => {
             if (!alive.current) return
+            if (next === 'down') wasDown = true
+            // With continuity proven no change was lost, but what was asked for during the cut failed.
+            if (next === 'live' && (wasDown || failed.current || queries.failed)) {
+              wasDown = false
+              resync()
+            }
             setConnection(next)
           },
         },
-        { heartbeatSeconds },
+        { heartbeatSeconds: latest.current.info?.limits.heartbeat_s ?? 15 },
       )
-    })()
+    }
+    void readApp()
     return () => {
       alive.current = false
+      settled.current = undefined
+      clearTimeout(retry.current)
       stop?.()
     }
-  }, [client, appId, changes, readAtoms, readEngine, queries, resync, counters])
+  }, [client, appId, changes, readApp, queries, resync, counters])
 
   const grants = useMemo(() => grantsOf(atoms), [atoms])
   const pendingChanges = useMemo(() => pendingOf(status), [status])
   const value = useMemo<EngineCore>(
-    () => ({ client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, reload: readAtoms, resync, embedded: changes === 'manual', queries }),
-    [client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, readAtoms, resync, changes, queries],
+    () => ({ client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, reload: readApp, resync, embedded: changes === 'manual', queries }),
+    [client, appId, app, info, atoms, status, grants, pendingChanges, loading, loadError, connection, readApp, resync, changes, queries],
   )
   return (
     <CountersContext.Provider value={counters}>

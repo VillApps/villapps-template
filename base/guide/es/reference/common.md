@@ -142,15 +142,19 @@ Added within v1. nfc only: after writing a tag, a phone offers to lock it for go
 
 ## maxMb
 
-Added within v1. photo, video, audio and scan: largest size of each file, in MiB. Default: photo 10, video 25, audio 10, scan 50. A file field has no such key: 10 MiB. (entero, de 1 a 2047)
+Added within v1. photo, video, audio and scan: largest size of each file, in MiB. Default: photo 10, video 25, audio 10, scan 50. A file field uses file_max_bytes when declared in app/limits.json, otherwise 10 MiB. The per-app ceiling also applies to media. (entero, de 1 a 2147483647)
 
 ## maxSeconds
 
-Added within v1. video and audio: longest duration in seconds. Default: video 60, audio 600. The engine checks the duration the device declares (it does not measure the content). (entero, de 1 a 3600)
+Added within v1. video and audio: longest duration in seconds. Default: video 60, audio 600. The app sets it as high as it needs; the maximum is only the integer that holds it. The engine checks the duration the device declares (it does not measure the content). (entero, de 1 a 2147483647)
 
 ## maxCount
 
-Added within v1. photo: how many files the field holds (default 10). scan: only 1. video, audio and file hold one and take no such key. (entero, de 1 a 50)
+Added within v1. How many files the field holds: photo (default 10) and scan (default 1). The app sets it as high as it needs; the maximum is only the integer that holds it. video, audio and file hold one and take no such key. (entero, de 1 a 2147483647)
+
+## fileKinds
+
+Added within v1. file only: which contents can be uploaded to the field, by a person, their AI or an action alike. Without it: jpeg, png and pdf. any: any file at all. The content must be of a declared kind: jpeg, png, pdf, xlsx, docx and pptx by their signature (a workbook with macros or with a password is none of them: any takes it); zip is any zip, documents included; csv, json and xml have no signature: a text whose name ends that way; txt is any text. What is not JPEG, PNG or PDF is only ever served as a download, never shown in the page (files.yaml). Narrowing the list applies to what is uploaded from then on; what the field already holds stays. (lista de uno de `jpeg`, `png`, `pdf`, `xlsx`, `docx`, `pptx`, `csv`, `txt`, `json`, `xml`, `zip`, `any`, al menos 1 elementos, sin repetidos)
 
 ## fieldMode
 
@@ -316,8 +320,8 @@ Innermost group: conditions only.
 
 ### Propiedades
 
-- `all` (opcional): lista de `filterCondition` (ver `reference/common`), de 1 a 10 elementos.
-- `any` (opcional): lista de `filterCondition` (ver `reference/common`), de 1 a 10 elementos.
+- `all` (opcional): lista de `filterCondition` (ver `reference/common`), al menos 1 elementos.
+- `any` (opcional): lista de `filterCondition` (ver `reference/common`), al menos 1 elementos.
 
 ## filterGroup
 
@@ -325,12 +329,12 @@ A group combining its children with all (AND) or any (OR).
 
 ### Propiedades
 
-- `all` (opcional): lista de `filterCondition` (ver `reference/common`) o `filterGroupInner` (ver `reference/common`), de 1 a 10 elementos.
-- `any` (opcional): lista de `filterCondition` (ver `reference/common`) o `filterGroupInner` (ver `reference/common`), de 1 a 10 elementos.
+- `all` (opcional): lista de `filterCondition` (ver `reference/common`) o `filterGroupInner` (ver `reference/common`), al menos 1 elementos.
+- `any` (opcional): lista de `filterCondition` (ver `reference/common`) o `filterGroupInner` (ver `reference/common`), al menos 1 elementos.
 
 ## filter
 
-List filter: its items are combined with AND. Groups nest at most two levels below this list; at most 50 conditions in total (engine check, rule too_many_conditions). (lista de `filterCondition` (ver `reference/common`) o `filterGroup` (ver `reference/common`), de 1 a 10 elementos)
+List filter: its items are combined with AND. Groups nest at most two levels below this list; at most filter_max_conditions conditions in total (app/limits.json, 50 by default; engine check, rule too_many_conditions). (lista de `filterCondition` (ver `reference/common`) o `filterGroup` (ver `reference/common`), al menos 1 elementos)
 
 ## schemaPointer
 

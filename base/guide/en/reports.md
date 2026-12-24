@@ -7,8 +7,8 @@ draws from a declaration: **indicators** (a figure that sums up a column) and **
 ## 1. The query
 
 The report reads only through queries, which the engine runs with the permissions of the AI (`own-view.md`, step 1).
-**Summarise in the SQL.** A query returns at most 10,000 rows (and 8 MB); past that its result arrives cut, and every
-indicator and chart over it says so instead of showing a figure drawn from part of the rows. So a report query groups
+**Summarise in the SQL.** Unless the app declares otherwise, a query returns up to 10,000 rows and 8 MiB in 5 seconds (all three
+change in `app/limits.json`, `limits.md`); past that its result arrives cut, and every indicator and chart over it says so instead of showing a figure drawn from part of the rows. So a report query groups
 in its own SQL (`group by`, with parameters to narrow it) and returns one row per category it draws; the report adds
 those rows up again, so a `sum` of counts is the count. An average over summarised rows is not the average of the
 rows: compute it in the SQL. `scatter`, `histogram` and `box` draw one row per observation: their query returns just

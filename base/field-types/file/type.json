@@ -2,6 +2,6 @@
   "kind": "field-type",
   "id": "base.file",
   "title": { "es": "Archivo", "en": "File" },
-  "description": { "es": "Una imagen o un PDF.", "en": "An image or a PDF." },
+  "description": { "es": "Una imagen, un PDF o lo que el campo declare en `accept`.", "en": "An image, a PDF or what the field declares in `accept`." },
   "base": "file"
 }

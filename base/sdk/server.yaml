@@ -2611,7 +2611,8 @@ paths:
         the 24 h; it counts as the day's attempt. No body. Rules as in `createAppBackup` (`409 conflict`:
         backup_not_set_up, backup_no_passphrase, backup_folder_missing, villa_no_space; `500`:
         backup_passphrase_unreadable, nothing written). An app that failed is in
-        `apps` with `error` and `rule`, and `ok` is false. An instance of a system is backed up like any app (its
+        `apps` with `error` and `rule`, and `ok` is false. Added within v1: an app in `apps` whose copy lacks part of a
+        program package has `missing_programs` (villa.yaml, `MissingPrograms`), and `engine.missing_programs` has them by app. An instance of a system is backed up like any app (its
         photo is that of its version in the systems store).
       x-villapps-audience: [person-trusted, ai, test]
       x-villapps-authority: [owner, admin_device]
@@ -2888,7 +2889,8 @@ paths:
       description: |
         A photo is the app's folder (`app/`, `base/`) with its built page (`dist/`) and a
         `manifest.json` (`schemas/system-manifest.schema.json`) at its root. It travels as a gzip-compressed tar
-        archive (`application/gzip`, at most 100 MiB and 5000 files); on the control channel it may also be named by
+        archive (`application/gzip`, of any size the disk holds, or up to archive_max_entries and archive_max_photo_bytes of
+        data/limits.json; `forwardServerAdminPost` sends it on without another limit than the disk of both); on the control channel it may also be named by
         a folder of this machine (`{"folder": ...}`). The engine checks the manifest (`422 validation_failed`, rule
         `system_photo_invalid`: missing or invalid, an `api_version` this engine does not serve, a path outside
         `app/`, `base/` and `dist/`, a link), the SHA-256 of every file against it (rule
@@ -2955,7 +2957,7 @@ paths:
         '409':
           $ref: './openapi.yaml#/components/responses/Conflict'
         '413':
-          description: The archive is larger than 100 MiB or has more than 5000 files (payload_too_large).
+          description: The photo goes over archive_max_entries or archive_max_photo_bytes of data/limits.json (payload_too_large).
           content:
             application/json:
               schema:
@@ -3593,6 +3595,11 @@ schemas:
         items:
           $ref: './schemas/common.schema.json#/$defs/appId'
         description: "Added within v1 (keeping.yaml). Loaded apps whose audit log is `tampered`: their backups are made, and opening them needs `accept_tampered`."
+      missing_programs:
+        type: object
+        additionalProperties:
+          $ref: './villa.yaml#/schemas/MissingPrograms'
+        description: "Added within v1. By app id, the program packages its latest daily or whole-engine backup does not carry whole. Absent when none."
   Halted:
     description: Set while the engine started stopped by the crash cap (3 starts without a clean end in 10 minutes); only the network door's entry routes and /v1/admin answer, the apps do not (rule `crash_limit_halted`), until the owner restarts it (`POST /v1/admin/engine/restart`). Null otherwise.
     oneOf:
@@ -3852,6 +3859,8 @@ schemas:
       encrypted:
         type: boolean
         description: Encrypted with the backup passphrase kept in the engine.
+      missing_programs:
+        $ref: './villa.yaml#/schemas/MissingPrograms'
   AdminAppRemoved:
     type: object
     required: [id, state]

@@ -87,7 +87,7 @@ cualquiera.
   permiso por columna ni por fila de una fuente: quien tiene la consulta lee lo que lee su cuenta.
 - **Sin conectar**: `409 atom_unavailable`, regla `source_pending_connection` o `source_pending_trust`. `EngineErrorNotice`
   y las piezas de un reporte ya lo dicen y, a quien es dueño, le dan el botón que abre Fuentes.
-- **Topes.** Los de cualquier consulta (`max_rows`, 10 000 filas, 8 MB) y 5 segundos por lectura: filtra y resume en el SQL.
+- **Topes.** Los de cualquier consulta: `max_rows` y las filas, los bytes y el plazo que declara la app (`limits.md`).
   El índice que haga falta es de allá, no de aquí.
 - **Nadie le avisa de los cambios.** El motor no sabe cuándo cambia esa base: ponle a la vista un botón que llame a
   `refetch` si la persona quiere leerla de nuevo.

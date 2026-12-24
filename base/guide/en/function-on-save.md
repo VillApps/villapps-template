@@ -1,5 +1,7 @@
 # An action when a record is saved
 
+The action deadlines below apply when there is no resource profile. See `function-ctx.md` to adjust them in `app/limits.json`.
+
 How to make an action with code run by itself after a record of a screen is created, edited or deleted
 (`triggers.on`). It belongs to `function.md`, which shows how to write the action, the orders screen `app.orders` and
 how the owner approves it.
@@ -68,7 +70,9 @@ export default async function (ctx) {
   event: `{ screen, event, count, records }`. In `records` each record arrives as `ctx.selection` brings them (its
   `id` and its fields by name), only with what the action's group may see: for `create` and `edit` the record as it
   is now (an `edit` also brings `fields`, the fields that changed), for `delete` the record as it was, for `reload`
-  none (only `count`). At most 1 000 records reach one run: when `count` is larger, read the rest with a query.
+  none (only `count`). At most `action_max_records` records reach one run (1 000 by default), and a
+  save of over `change_max_records` (2 000) brings only the count; both are raised in `limits.md`. When `count` is
+  larger, read the rest with a query.
 - **Whose permissions.** Nobody calls it, so, as with a schedule, the owner chooses when approving it which group it
   runs as (`ai` or `owner`), always cut to `asks`. It gets no input (`ctx.input` is `null`) and has the time limit of
   a run someone starts (`timeout`, 60 s by default, 120 at most).

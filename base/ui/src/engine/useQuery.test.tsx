@@ -38,6 +38,31 @@ function mount(fake: FakeEngine, ui: React.ReactNode, strict = false) {
 }
 
 describe('useQuery', () => {
+  it('waits for the new app limits before re-reading an atom change', async () => {
+    const fake = new FakeEngine()
+    fake.minRefetchMs = 0
+    const client = fake.client()
+    render(<EngineProvider client={client} appId={fake.appId}><Counts /></EngineProvider>)
+    await streamOpen(fake)
+    await waitFor(() => expect(fake.reads).toHaveLength(1))
+    const getStatus = client.getStatus.bind(client)
+    let resume!: () => void
+    const gate = new Promise<void>((resolve) => { resume = resolve })
+    let waiting = false
+    client.getStatus = async (app) => {
+      waiting = true
+      await gate
+      return { ...(await getStatus(app)), query_timeout_ms: 210_000 }
+    }
+    fake.insert('notes', { title: 'after', status: 'open' })
+    act(() => { fake.notify({ tables: ['notes'], atoms_changed: true }) })
+    await waitFor(() => expect(waiting).toBe(true))
+    expect(fake.reads).toHaveLength(1)
+    await act(async () => { resume() })
+    expect(await screen.findByText('open=1')).toBeInTheDocument()
+    expect(fake.reads).toHaveLength(2)
+  })
+
   it('reads the query, renders it and stays up to date without reloading when the engine notifies', async () => {
     const fake = new FakeEngine()
     fake.insert('notes', { title: 'a', status: 'open', priority: 1 })

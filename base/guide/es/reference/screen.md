@@ -193,6 +193,7 @@ A field (and a field atom). type is one of the base types (twenty-two; nine in v
 - `max_mb` (opcional): `maxMb` (ver `reference/common`).
 - `max_seconds` (opcional): `maxSeconds` (ver `reference/common`).
 - `max_count` (opcional): `maxCount` (ver `reference/common`).
+- `accept` (opcional): `fileKinds` (ver `reference/common`).
 - `mode` (opcional): `fieldMode` (ver `reference/common`).
 - `measure` (opcional): `readingMeasure` (ver `reference/common`).
 - `service` (opcional): `bluetoothUuid` (ver `reference/common`).
@@ -265,9 +266,10 @@ A field (and a field atom). type is one of the base types (twenty-two; nine in v
   - no se permite: `max_mb`
 - A menos que `type` es uno de `video`, `audio`:
   - no se permite: `max_seconds`
-- A menos que `type` es `photo`:
-  - Cuando `type` es `scan`:
-    - `max_count`: exactamente `1`
+- A menos que `type` es uno de `photo`, `scan`:
+  - no se permite: `max_count`
+- A menos que `type` es `file`:
+  - no se permite: `accept`
 - Cuando `type` es `scan`:
   - debe traer `mode`
   - `mode`: uno de `space`, `object`

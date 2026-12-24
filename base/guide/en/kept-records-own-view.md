@@ -12,7 +12,7 @@ From `@villapps/base`:
   `<Corrections entry recordId />` lists its corrections and lets add one (`entry` is the atom of its screen).
 - `keepingRule(error)` gives the rule of a refusal (`record_frozen`, `record_retired`, `record_kept_reference`,
   `read_log_unavailable`) or `null`.
-- `usePrintRecords()` gives `print(screen, ids)` (1 to 500 records), `sheet`, which the view renders anywhere, `busy`,
+- `usePrintRecords()` gives `print(screen, ids)` (up to 500 records; change it in `limits.md`), `sheet`, which the view renders anywhere, `busy`,
   `error` and `notice`: it asks the engine for what to print, the engine notes it, and what prints is what it answered.
   Print a screen with `log: ["print"]` only that way. Show what did not come out with `<EngineErrorNotice error />`, and
   `notice` (the person closed the dialog) as a notice. The AI cannot print.

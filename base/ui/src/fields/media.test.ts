@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { acceptedBrand, captureName, captureProblem, clock, fileLimits, fitPhoto, mp4Seconds, nearSizeLimit, recordingFormat, recordingSeconds, sizeText, usdzFits } from './media'
+import { acceptedBrand, badgeOf, captureName, captureProblem, clock, fileLimits, fitPhoto, mp4Seconds, nearSizeLimit, onlyDownloads, recordingFormat, recordingSeconds, sizeText, usdzFits } from './media'
 
 const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
 const text = (s: string) => [...s].map((c) => c.charCodeAt(0))
@@ -9,6 +9,17 @@ const ftyp = (major: string, ...compatible: string[]) => box('ftyp', [...text(ma
 const mvhd = (scale: number, units: number) => box('mvhd', [...u32(0), ...u32(0), ...u32(0), ...u32(scale), ...u32(units)])
 
 describe('limits and capture', () => {
+  it('uses the app file limit and caps each media field at the machine ceiling', () => {
+    const profile = { file_max_bytes: 4096 * 1_048_576, file_limit_set: true }
+    expect(fileLimits('file', {}, profile).mb).toBe(4096)
+    expect(fileLimits('file', {}, { ...profile, file_limit_set: false }).mb).toBe(10)
+    expect(fileLimits('video', { max_mb: 30 }, profile).mb).toBe(30)
+    const small = { file_limit_set: false, file_max_bytes: 2_621_440 }
+    for (const kind of ['file', 'video', 'photo', 'scan', 'audio'] as const) {
+      expect(fileLimits(kind, {}, small)).toMatchObject({ mb: 2.5, bytes: small.file_max_bytes })
+    }
+  })
+
   it('those of each type, or those the field declares', () => {
     expect(fileLimits('photo', {})).toMatchObject({ mb: 10, count: 10, seconds: null, bytes: 10 * 1_048_576 })
     expect(fileLimits('photo', { max_mb: 3, max_count: 2 })).toMatchObject({ mb: 3, count: 2 })
@@ -16,6 +27,23 @@ describe('limits and capture', () => {
     expect(fileLimits('audio', { max_seconds: 30 })).toMatchObject({ mb: 10, seconds: 30 })
     expect(fileLimits('scan', {})).toMatchObject({ mb: 50, count: 1 })
     expect(fileLimits('file', { max_mb: 99 })).toMatchObject({ mb: 10, count: 1 })
+    expect(fileLimits('scan', { max_count: 3 }).count).toBe(3)
+    expect(fileLimits('photo', { max_count: 200 }).count).toBe(200)
+  })
+
+  it('a file field offers what it declares; without declaring, what it always took', () => {
+    expect(fileLimits('file', {})).toMatchObject({ kinds: null, photo: true, accept: 'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf' })
+    const table = fileLimits('file', { accept: ['csv', 'xlsx'] })
+    expect(table).toMatchObject({ kinds: ['CSV', 'XLSX'], photo: false })
+    expect(table.accept.split(',')).toEqual(expect.arrayContaining(['.csv', 'text/csv', '.xlsx']))
+    expect(fileLimits('file', { accept: ['any'] })).toMatchObject({ kinds: 'any', photo: true, accept: '' })
+    expect(fileLimits('photo', { accept: ['any'] })).toMatchObject({ kinds: null, photo: true })
+  })
+
+  it('says what a file is and whether the page only downloads it', () => {
+    expect([badgeOf('text/csv', 'x'), badgeOf('application/octet-stream', 'plan.dwg'), badgeOf('application/octet-stream', 'plan')]).toEqual(['CSV', 'DWG', ''])
+    expect(['image/svg+xml', 'text/html', 'text/csv', 'application/octet-stream', ''].every(onlyDownloads)).toBe(true)
+    expect(['image/jpeg', 'image/png', 'application/pdf', 'video/mp4', 'audio/mp4'].some(onlyDownloads)).toBe(false)
   })
 
   it('only MP4 with H.264 and AAC is recorded: with webm alone, there is no format', () => {

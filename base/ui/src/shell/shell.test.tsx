@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EngineClient } from '../../../sdk'
 import { App } from '../App'
 import { atomEntry, brokenScreenDiagnostic } from '../../../testing/fixtures'
@@ -131,6 +131,33 @@ describe('shell · «Messages» in the foot of the menu', () => {
     await waitFor(() => expect(fake.panels).toEqual([{ panel: 'messages', args: {} }]))
   })
 
+  it('with the menu reduced to icons, a refusal of the engine is said next to the button, with its reason', async () => {
+    const user = userEvent.setup()
+    window.localStorage.clear()
+    const fake = new FakeEngine()
+    fake.panelFailure = { status: 409, code: 'conflict', message: 'A screen of this app is already open.' }
+    const { container } = renderApp(fake)
+    const nav = await screen.findByRole('navigation', { name: 'App menu' })
+    await user.click(nav.querySelector<HTMLButtonElement>('.sidebar-toggle')!)
+    expect(container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    await user.click(within(nav.querySelector('.sidebar-foot') as HTMLElement).getByRole('button', { name: 'Messages' }))
+    const alert = await within(nav.querySelector('.sidebar-foot') as HTMLElement).findByRole('alert')
+    expect(alert).toHaveClass('panel-failure')
+    expect(alert).toHaveTextContent('The engine screen could not be opened. A screen of this app is already open.')
+    window.localStorage.clear()
+  })
+
+  it('an engine that answers it did not open the screen is not silence: the button says so', async () => {
+    const user = userEvent.setup()
+    const fake = new FakeEngine()
+    fake.panelNotOpened = true
+    renderApp(fake)
+    const nav = await screen.findByRole('navigation', { name: 'App menu' })
+    await user.click(within(nav.querySelector('.sidebar-foot') as HTMLElement).getByRole('button', { name: 'Messages' }))
+    await waitFor(() => expect(fake.panels).toEqual([{ panel: 'messages', args: {} }]))
+    expect(await within(nav.querySelector('.sidebar-foot') as HTMLElement).findByRole('alert')).toHaveTextContent('The engine screen could not be opened.')
+  })
+
   it.each(Object.keys(words))('says «Messages» in %s', async (language) => {
     const fake = new FakeEngine()
     const { container } = renderApp(fake, { language })
@@ -207,6 +234,22 @@ describe('shell · engine notices', () => {
     expect(within(status).getByText('class_not_supported')).toBeInTheDocument()
     expect(within(status).queryByText(/unavailable/)).toBeNull()
     expect(screen.queryByRole('alert', { name: 'Some app files have problems' })).toBeNull()
+  })
+
+  it('a trimmed or rejected limit is read as the plain sentence of the engine, without codes', async () => {
+    const fake = new FakeEngine()
+    const trimmed = 'Rows per query: the app asks for 1000000 and this computer allows 100000.'
+    const broken = 'app/limits.json was not applied: "memoria" is not a VillApps limit.'
+    fake.diagnostics = [
+      { ...brokenScreenDiagnostic, file: 'app/limits.json', atom: undefined, field: '/query_max_rows', rule: 'limited_by_machine', severity: 'warning', using_last_valid: false, message: trimmed },
+      { ...brokenScreenDiagnostic, file: 'app/limits.json', atom: undefined, field: '/memoria', rule: 'invalid_limits', message: broken },
+    ]
+    renderApp(fake)
+    const warnings = await screen.findByRole('status', { name: 'Notes about the app files (nothing stops working)' })
+    expect(within(warnings).getByRole('listitem')).toHaveTextContent(trimmed)
+    expect(within(warnings).getByRole('listitem').textContent).toBe(trimmed)
+    expect(within(warnings).getByRole('listitem')).toHaveAttribute('data-rule', 'limited_by_machine')
+    expect(within(screen.getByRole('alert', { name: 'Some app files have problems' })).getByRole('listitem').textContent).toBe(broken)
   })
 
   it('a piece that never had a valid version says why', async () => {
@@ -336,6 +379,109 @@ describe('shell · menu reduced to icons', () => {
   const toggle = (nav: HTMLElement) => nav.querySelector<HTMLButtonElement>('.sidebar-toggle')!
 
   beforeEach(() => window.localStorage.clear())
+  afterEach(() => {
+    delete (window as { __VILLAPPS_SESSION__?: unknown }).__VILLAPPS_SESSION__
+  })
+
+  // The window of another person's app: a new, empty storage in each opening and the choice in the session.
+  const remote = (menu_collapsed?: boolean) => {
+    const fake = setup()
+    fake.capabilities.push('window-menu')
+    window.__VILLAPPS_SESSION__ = { door: 'http://127.0.0.1:41000', token: 't', app: fake.appId, ...(menu_collapsed ? { menu_collapsed } : {}) }
+    return fake
+  }
+
+  it('what the engine remembered is there from the first paint, and each press is told to it', async () => {
+    const user = userEvent.setup()
+    const fake = remote(true)
+    const painted: boolean[] = []
+    const watch = new MutationObserver(() => {
+      const shell = document.querySelector('.shell')
+      if (shell) painted.push(shell.classList.contains('menu-collapsed'))
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    const first = renderApp(fake)
+    const nav = await menu()
+    watch.disconnect()
+    expect(painted.length).toBeGreaterThan(0)
+    expect(painted).not.toContain(false)
+    for (const told of [false, true, false]) {
+      await user.click(toggle(nav))
+      await waitFor(() => expect(fake.windowMenus.at(-1)).toBe(told))
+    }
+    // The page reloads in the same window: the last press wins over what the window was opened with.
+    first.unmount()
+    const second = renderApp(fake)
+    await menu()
+    expect(second.container.querySelector('.shell')).not.toHaveClass('menu-collapsed')
+  })
+
+  it('the second press does not wait for the first, and the last choice stays even if the first arrives late', async () => {
+    const user = userEvent.setup()
+    // What the engine keeps; the first save only reaches it when it is let through.
+    const kept: boolean[] = []
+    let letThrough = () => {}
+    const save = vi.spyOn(EngineClient.prototype, 'setWindowMenu').mockImplementation(async (_app, collapsed) => {
+      if (save.mock.calls.length === 1) await new Promise<void>((resolve) => { letThrough = resolve })
+      kept.push(collapsed)
+    })
+    renderApp(remote())
+    const nav = await menu()
+    await user.click(toggle(nav))
+    await user.click(toggle(nav))
+    expect(kept).toEqual([false])
+    await act(async () => letThrough())
+    expect(kept).toEqual([false, true, false])
+    save.mockRestore()
+  })
+
+  it('a press made before the engine says what it can do is told to it afterwards; without a press, nothing is', async () => {
+    const user = userEvent.setup()
+    const fake = remote()
+    const info = await fake.client('en').getEngine()
+    let answer = () => {}
+    const getEngine = vi.spyOn(EngineClient.prototype, 'getEngine').mockImplementation(() => new Promise((resolve) => { answer = () => resolve(info) }))
+    const first = renderApp(fake)
+    await user.click(toggle(await menu()))
+    expect(fake.windowMenus).toEqual([])
+    await act(async () => answer())
+    await waitFor(() => expect(fake.windowMenus).toEqual([true]))
+    first.unmount()
+    renderApp(fake)
+    await menu()
+    await act(async () => answer())
+    await screen.findByRole('link', { name: /Tasks/ })
+    expect(fake.windowMenus).toEqual([true])
+    getEngine.mockRestore()
+  })
+
+  it('an engine without the capability is not told, and the choice stays in the storage of the page', async () => {
+    const user = userEvent.setup()
+    const fake = setup()
+    const called = vi.spyOn(EngineClient.prototype, 'setWindowMenu')
+    renderApp(fake)
+    await user.click(toggle(await menu()))
+    expect(called).not.toHaveBeenCalled()
+    expect(readCollapsed(fake.appId)).toBe(true)
+    called.mockRestore()
+  })
+
+  it('an engine that fails to keep the choice does not break the menu nor show an error', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fake = remote()
+    fake.windowMenuFails = true
+    const { container } = renderApp(fake)
+    const nav = await menu()
+    await user.click(toggle(nav))
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('The engine could not keep the menu choice', expect.anything()))
+    expect(container.querySelector('.shell')).toHaveClass('menu-collapsed')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fake.windowMenuFails = false
+    await user.click(toggle(nav))
+    await waitFor(() => expect(fake.windowMenus).toEqual([false]))
+    warn.mockRestore()
+  })
 
   it('starts open; its button reduces it and another press brings it back', async () => {
     const user = userEvent.setup()

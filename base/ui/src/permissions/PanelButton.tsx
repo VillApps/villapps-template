@@ -15,22 +15,26 @@ type Props<P extends PanelName> = {
 
 /**
  * A button that asks the engine to open one of its screens. The person decides there; the button reads nothing of that
- * screen. If the engine could not open it, the button says so next to itself. Inside another app (a phone) there are
- * no engine screens to open and the button does not appear.
+ * screen. If the engine could not open it, or answered that it did not (`opened: false`), the button says so next to
+ * itself; on the menu reduced to icons the notice floats beside the bar (styles.css), where it can be read. Inside another
+ * app (a phone) there are no engine screens to open and the button does not appear.
  */
 export function PanelButton<P extends PanelName>({ panel, args, className, tip, children }: Props<P>) {
   const { embedded } = useEngine()
   const open = useOpenPanel()
   const t = useT()
-  const [failure, setFailure] = useState<EngineError | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const click = async () => {
     setBusy(true)
     setFailure(null)
     try {
-      await (open as (panel: P, args?: PanelArguments[P]) => Promise<boolean>)(panel, args)
+      const opened = await (open as (panel: P, args?: PanelArguments[P]) => Promise<boolean>)(panel, args)
+      // Without a screen and without an error the person would see nothing at all: it is said like a failure.
+      if (!opened) setFailure(t('panel.failed'))
     } catch (error) {
-      setFailure(error instanceof EngineError ? error : new EngineError(0, 'unreachable', String(error)))
+      const message = error instanceof EngineError ? error.message : String(error)
+      setFailure(`${t('panel.failed')} ${message}`)
     } finally {
       setBusy(false)
     }
@@ -43,7 +47,7 @@ export function PanelButton<P extends PanelName>({ panel, args, className, tip, 
       </button>
       {failure ? (
         <span className="panel-failure" role="alert">
-          {t('panel.failed')} {failure.message}
+          {failure}
         </span>
       ) : null}
     </>

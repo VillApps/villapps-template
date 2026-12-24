@@ -13,5 +13,6 @@ A load is `app/loads/<name>/load.json` (id `app.<name>`): it reads a spreadsheet
   files (`attachment_person_only`: the person attaches them). A location, link, code, NFC or device field takes its text,
   checked as if typed; a past date in a field that `expires` enters (`reference/screen.md`). Extra decimals are rounded with a warning, never in a key.
 - `cleaning` leaves out empty rows and rows of totals before anything else.
-- Caps: 30 columns, 200,000 rows after the cleaning, and 4 MiB per row in the columns the load names. Each property, with
+- Caps: 30 columns and 200,000 rows after the cleaning (both change in `limits.md`), and 4 MiB per row for every 30 columns
+  the load names. Each property, with
   its rule: `reference/load.md`.

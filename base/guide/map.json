@@ -26,6 +26,7 @@
  { "page": "function", "en": "\"do something only code can do: change many records by a rule, a calculation, a long loop\", a button on a list", "es": "«hacer algo que solo el código puede: cambiar muchos registros con una regla, un cálculo, un ciclo largo», un botón en una lista" },
  { "page": "function-http", "en": "\"call another service on the internet\"", "es": "«llamar a otro servicio de internet»" },
  { "page": "function-schedule", "en": "\"something every hour or every day\"", "es": "«algo cada hora o cada día»" },
+ { "page": "limits", "en": "\"it cuts my rows\", \"it takes longer than allowed\", \"raise a limit\": rows, time, memory, sizes", "es": "«me corta las filas», «tarda más de lo permitido», «sube un tope»: filas, tiempo, memoria, tamaños" },
  { "page": "function-on-save", "en": "\"something each time a record is saved\"", "es": "«algo cada vez que se guarda un registro»" },
  { "page": "entry", "en": "\"a form someone fills without an account, a contact form for a site\"", "es": "«un formulario que alguien llena sin cuenta, un formulario de contacto para un sitio»" },
  { "page": "entry-hook", "en": "\"a notice from another service (a webhook)\"", "es": "«un aviso de otro servicio (un webhook)»" },

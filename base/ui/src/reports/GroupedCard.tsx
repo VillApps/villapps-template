@@ -50,7 +50,7 @@ function GroupedBody({ grouped, piece, format }: { grouped: GroupedDeclaration; 
   const shaped = useMemo(
     () =>
       shapeOrProblem(() => {
-        const tree = groupTree(grouped, piece.records, { timeZone: format.timeZone, compare: format.compare, types }, effective)
+        const tree = groupTree(grouped, piece.records, { timeZone: format.timeZone, compare: format.compare, types, maxRows: format.maxRows }, effective)
         // A badly written rule is also reported when there are no rows in view.
         rowMarks(grouped.highlight, {})
         return tree
@@ -62,7 +62,7 @@ function GroupedBody({ grouped, piece, format }: { grouped: GroupedDeclaration; 
   const tree = shaped.data
   const visible = grouped.columns.filter((c) => c.visible !== false)
   const isOpen = (node: GroupNode, id: string) => toggled.has(id) !== node.level <= base
-  const flat = flatten(grouped, tree.nodes, isOpen)
+  const flat = flatten(grouped, tree.nodes, isOpen, format.maxRows)
   const rows = flat.rows.slice(0, painted)
   const toggle = (id: string) =>
     setToggled((old) => {

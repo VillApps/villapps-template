@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { screenOf, useAtomIndex, useEngine } from '../engine/EngineContext'
 import { useI18n, useT } from '../i18n/I18n'
 import { UndoNotice } from '../activity/UndoNotice'
@@ -27,7 +27,7 @@ import { PanelButton } from '../permissions/PanelButton'
 import { useHashRoute } from './useHashRoute'
 import { NavIcon, NavText } from './NavItem'
 import { useMenuCollapsed } from './menuCollapsed'
-import { PIECES_CAPABILITY, type AppDefinition } from '../../../sdk'
+import { PIECES_CAPABILITY, WINDOW_MENU_CAPABILITY, readWindowSession, type AppDefinition } from '../../../sdk'
 
 /**
  * The foot of the menu: the access to the engine's Messages screen. It is drawn only if the engine says it can open that
@@ -50,7 +50,7 @@ const MESSAGES_PANEL_CAPABILITY = 'messages-panel'
 
 /** The shell: the menu derived from what was granted, the engine's notices and the open screen. */
 export function Shell() {
-  const { app, appId, atoms, info, loading, embedded } = useEngine()
+  const { client, app, appId, atoms, info, loading, embedded } = useEngine()
   const index = useAtomIndex()
   const { text } = useI18n()
   const t = useT()
@@ -72,8 +72,13 @@ export function Shell() {
   const current = activity || loadsOpen || onHome ? null : (named ?? home)
 
   const production = useProduction()
-  // The menu can be reduced to a bar of icons; the choice is kept per app.
-  const [collapsed, toggleCollapsed] = useMenuCollapsed(appId, embedded)
+  // The menu can be reduced to a bar of icons; the choice is kept per app. Where the window's storage does not last
+  // (another person's app), the engine of this machine keeps it.
+  const saveMenu = useCallback((reduced: boolean) => client.setWindowMenu(appId, reduced), [client, appId])
+  const [collapsed, toggleCollapsed] = useMenuCollapsed(appId, embedded, {
+    remembered: readWindowSession()?.menu_collapsed,
+    save: info?.capabilities.includes(WINDOW_MENU_CAPABILITY) ? saveMenu : undefined,
+  })
 
   // The AI with the person: where it can take them and where they are.
   const showable = useMemo(() => new Set(menu.flatMap((entry) => (entry.items ? entry.items.map((leaf) => leaf.screen) : [entry.screen!]))), [menu])

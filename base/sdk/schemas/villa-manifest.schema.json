@@ -23,13 +23,12 @@
     },
     "entries": {
       "type": "array",
-      "maxItems": 99998,
       "items": {
         "type": "object",
         "required": ["path", "size", "sha256"],
         "additionalProperties": false,
         "properties": {
-          "path": { "description": "UTF-8, at most 512 bytes, forward slashes, no backslash or .. segment.", "type": "string", "minLength": 1, "maxLength": 512 },
+          "path": { "description": "UTF-8, at most 4096 bytes, forward slashes, no backslash or .. segment.", "type": "string", "minLength": 1, "maxLength": 4096 },
           "size": { "type": "integer", "minimum": 0 },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         }

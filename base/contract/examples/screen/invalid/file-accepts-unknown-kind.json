@@ -7,13 +7,15 @@
     {
       "name": "campo",
       "label": "Field",
-      "type": "audio",
-      "max_seconds": 3601
+      "type": "file",
+      "accept": [
+        "exe"
+      ]
     }
   ],
   "list": {
     "columns": [
-      "campo"
+      "created_at"
     ]
   }
 }

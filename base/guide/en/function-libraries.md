@@ -1,5 +1,7 @@
 # Libraries and several files in an action
 
+To run a library that requires Node, use an approved program with `ctx.program`. See `function-ctx.md`.
+
 How an action with code uses a library or is split in several files (`index.js`), and which libraries work. It belongs
 to `function.md`.
 
@@ -17,7 +19,7 @@ write `app/functions/<name>/index.js` instead of `main.js`. It is the source of 
 - **The owner approves `main.js`, exactly as before** (`function.md`). Any change to `index.js`, to a file it imports or to
   the code of a library (a new version that changes what goes in) changes `main.js`, so it sends the action back to
   waiting for approval: tell the person. A new version whose code is the same changes nothing and asks for nothing.
-- **Limits.** `main.js` still has 1 MiB; the base makes it smaller (minified) only when it does not fit, and if even
+- **Limits.** `main.js` is up to 1 MiB (change it in `limits.md`); the base makes it smaller (minified) only when it does not fit, and if even
   then it does not, the message says the size. The modules of Node (`fs`, `net`, `http`, `stream`, `util`…) are refused
   when joining, with a message that names the library that asked for them. The interpreter that runs the code has no
   `Intl`, `Buffer`, `console` (use `ctx.log`), random numbers (`crypto`) nor `Function` or `eval`: a library that needs

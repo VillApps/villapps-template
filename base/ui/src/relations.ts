@@ -27,7 +27,7 @@ export function labelOfRecord(record: EngineRecord, display: string[]): string {
  * that screen; if it has none, it is filtered by label here). It only sees what the AI sees, like everything else.
  */
 export function useRelationOptions(relation: FieldRule['relation'], search: string): { options: RelationOption[]; loading: boolean; error: EngineError | null } {
-  const { client, appId, info } = useEngine()
+  const { client, appId, info, status } = useEngine()
   const index = useAtomIndex()
   const targetEntry = relation ? index.screens.get(relation.screen) : undefined
   const target = screenOf(targetEntry)
@@ -36,6 +36,8 @@ export function useRelationOptions(relation: FieldRule['relation'], search: stri
   const screenId = relation?.screen
   const display = relation?.display.join(',') ?? ''
   const hasSearch = (target?.list?.search?.length ?? 0) > 0
+  // An app may list fewer per page than what is asked for here.
+  const limit = Math.min(hasSearch ? 50 : 200, status?.list_max_limit ?? Infinity)
 
   // What is typed is requested 200 ms after the last keystroke.
   const [asked, setAsked] = useState(search)
@@ -48,7 +50,7 @@ export function useRelationOptions(relation: FieldRule['relation'], search: stri
     async (alive: () => boolean) => {
       if (!screenId) return
       try {
-        const page = await client.listRecords(appId, screenId, { search: hasSearch && asked ? asked : undefined, limit: hasSearch ? 50 : 200 })
+        const page = await client.listRecords(appId, screenId, { search: hasSearch && asked ? asked : undefined, limit })
         if (!alive()) return
         const cols = display.split(',').filter(Boolean)
         let options = page.records.map((record) => ({ id: record.id, label: labelOfRecord(record, cols) }))
@@ -62,7 +64,7 @@ export function useRelationOptions(relation: FieldRule['relation'], search: stri
         setState({ options: [], loading: false, error: error instanceof EngineError ? error : new EngineError(0, 'unreachable', String(error)) })
       }
     },
-    [client, appId, screenId, display, hasSearch, asked],
+    [client, appId, screenId, display, hasSearch, asked, limit],
   )
   // Change notices of the target table do not stack reads: one at a time and at most one every `min_refetch_ms`.
   useSteadyRead(screenId ? read : null, version, info?.limits.min_refetch_ms ?? 250)

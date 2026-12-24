@@ -15,10 +15,10 @@ A single read-only SQL statement with typed parameters. The app's own code never
 - `aliases` (opcional): `aliases` (ver `reference/common`).
 - `title` (obligatoria): `localizedTitle` (ver `reference/common`).
 - `description` (opcional): `localizedDescription` (ver `reference/common`).
-- `sql` (opcional): texto, de 1 a 100000 caracteres. The statement (PostgreSQL dialect), referencing tables of the app's data schema by name.
+- `sql` (opcional): texto, al menos 1 caracteres. The statement (PostgreSQL dialect), referencing tables of the app's data schema by name.
 - `sql_file` (opcional): texto, patrón `^[a-z][a-z0-9_]{0,40}\.sql$`. Name of a .sql file in the same folder holding the statement. Use either sql or sql_file.
-- `params` (opcional): lista de `param` (abajo), a lo más 20 elementos.
-- `max_rows` (opcional): entero, de 1 a 100000. Row cap for this query; never above the engine cap announced by GET /v1 (limits.query_max_rows). Rows beyond it are dropped and the result says truncated: true.
+- `params` (opcional): lista de `param` (abajo), a lo más 65535 elementos.
+- `max_rows` (opcional): entero, de 1 a 9007199254740991. Optional lower cap for this query. The effective app limit query_max_rows always applies. Rows beyond it are dropped and the result says truncated: true.
 - `source` (opcional): `atomId` (ver `reference/common`). Added within v1 (capability sources): the source atom (an external database) this query reads live, by id, instead of the app's own data. It must exist (engine check, rule unknown_reference). Such a query is not prepared against the app database: the engine prepares and runs it on the source, read-only, once the owner connected it. Running it needs both the query and the source granted.
 - `suggested_grants` (opcional): `suggestedGrants` (ver `reference/common`).
 

@@ -263,6 +263,46 @@ describe('sdk · query store', () => {
     off()
   })
 
+  it('uses the app deadline above three minutes and honors a subsequent reduction', async () => {
+    vi.useFakeTimers()
+    try {
+      const fake = new FakeEngine()
+      fake.queryMaxRows = 10_001
+      fake.defineQuery({
+        id: 'app.odoo', tablesRead: ['notes'], columns: [{ name: 'id', type: 'integer' }],
+        run: () => Array.from({ length: 10_001 }, (_, index) => [index + 1]),
+      })
+      let timeout = 185_000
+      const slow: typeof fetch = async (input, init) => {
+        if (new URL(String(input instanceof Request ? input.url : input)).pathname.endsWith('/read')) {
+          await new Promise((resolve) => setTimeout(resolve, 181_000))
+        }
+        return fake.fetch(input, init)
+      }
+      const store = new QueryStore({
+        client: new EngineClient({ door: fake.door, token: fake.token, fetch: slow }),
+        app: fake.appId,
+        tablesOf: () => ['notes'],
+        limits: () => ({ queryTimeoutMs: timeout }),
+      })
+      const id = 'app.odoo'
+      const off = store.subscribe(id, undefined, () => {})
+      await vi.advanceTimersByTimeAsync(182_000)
+      expect(store.getState(id).error).toBeNull()
+      const result = store.getState(id).result
+      expect(result?.truncated).toBe(false)
+      expect(result?.rows).toHaveLength(10_001)
+      expect(new Set(result!.rows.map((row) => row[0])).size).toBe(10_001)
+      timeout = 5_000
+      store.notifyChange({ tables: ['notes'], atoms_changed: false })
+      await vi.advanceTimersByTimeAsync(21_000)
+      expect(store.getState(id).error?.code).toBe('unreachable')
+      off()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a read with several slow but legal queries is not cut, and one that never answers still ends', async () => {
     vi.useFakeTimers()
     try {

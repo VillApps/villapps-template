@@ -1,6 +1,6 @@
 export { EngineClient, type ClientOptions, type SaveOptions } from './client'
 export { EngineError, errorFromResponse, type ClientErrorCode } from './errors'
-export { readWindowSession, onSessionRenewed, parseWindowSession, SESSION_EVENT, type SessionScope, type WindowSession } from './session'
+export { readWindowSession, onSessionRenewed, parseWindowSession, SESSION_EVENT, WINDOW_MENU_CAPABILITY, type SessionScope, type WindowSession } from './session'
 export { readEventStream, type ServerEvent } from './sse'
 export { watchChanges, type ChangeHandlers, type ChangeStatus, type WatchOptions } from './changes'
 export * from './types'

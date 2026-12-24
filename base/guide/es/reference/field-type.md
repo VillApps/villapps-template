@@ -5,7 +5,7 @@ Las descripciones vienen del contrato del motor y están en inglés.
 
 Archivo: Field-type atom (app/field-types/<name>/type.json or base/field-types/<name>/type.json)
 
-A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with "type": "<this id>". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).
+A custom field type: it names a base type and adds declared constraints. The engine enforces those constraints on every write path; the screen code (Editor.tsx, Cell.tsx) lives next to this file and is not read by the engine. A field uses it with "type": "<this id>". Only the constraints that apply to the base type are accepted; date, datetime, boolean, relation and multi_relation take none (a field-type on them only attaches its own screen code; a field using one on a relation still declares its own relation target). Added within v1 (capability field-types-2): it may be built on any of the thirteen new types with the keys a field of that type takes (formats, lock, max_mb, max_seconds, max_count, accept, mode, measure, the bluetooth and serial keys) and, on date, expires; the keys that type requires are required here too, except in the file that registers the screen code of the base type itself (id base.<type>).
 
 ## Propiedades
 
@@ -26,6 +26,7 @@ A custom field type: it names a base type and adds declared constraints. The eng
 - `max_mb` (opcional): `maxMb` (ver `reference/common`).
 - `max_seconds` (opcional): `maxSeconds` (ver `reference/common`).
 - `max_count` (opcional): `maxCount` (ver `reference/common`).
+- `accept` (opcional): `fileKinds` (ver `reference/common`).
 - `mode` (opcional): `fieldMode` (ver `reference/common`).
 - `measure` (opcional): `readingMeasure` (ver `reference/common`).
 - `service` (opcional): `bluetoothUuid` (ver `reference/common`).
@@ -81,9 +82,10 @@ A custom field type: it names a base type and adds declared constraints. The eng
   - no se permite: `max_mb`
 - A menos que `base` es uno de `video`, `audio`:
   - no se permite: `max_seconds`
-- A menos que `base` es `photo`:
-  - Cuando `base` es `scan`:
-    - `max_count`: exactamente `1`
+- A menos que `base` es uno de `photo`, `scan`:
+  - no se permite: `max_count`
+- A menos que `base` es `file`:
+  - no se permite: `accept`
 - Cuando `base` es `scan`:
   - `mode`: uno de `space`, `object`
   - Cuando `id` no patrón `^base\.`:

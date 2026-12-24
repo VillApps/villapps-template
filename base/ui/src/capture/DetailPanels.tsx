@@ -66,7 +66,7 @@ export function DetailPanels({ screenId, recordId, details, refreshKey, onOpen, 
 }
 
 function DetailPanel({ child, screenId, recordId, refreshKey, onOpen, onNew }: { child: VisibleDetail; screenId: string; recordId: number } & Pick<Props, 'refreshKey' | 'onOpen' | 'onNew'>) {
-  const { client, appId, grants, info } = useEngine()
+  const { client, appId, grants, info, status } = useEngine()
   const { text } = useI18n()
   const t = useT()
   const index = useAtomIndex()
@@ -80,10 +80,11 @@ function DetailPanel({ child, screenId, recordId, refreshKey, onOpen, onNew }: {
   const [page, setPage] = useState<RecordPage | null>(null)
   const [error, setError] = useState<EngineError | null>(null)
   const { by } = child.detail
+  const limit = Math.min(DETAIL_LIMIT, status?.list_max_limit ?? Infinity)
 
   const read = useCallback(
     (alive: () => boolean) =>
-      client.listRecords(appId, childId, { detail: { screen: screenId, record: recordId, by }, limit: DETAIL_LIMIT, today: day }).then(
+      client.listRecords(appId, childId, { detail: { screen: screenId, record: recordId, by }, limit, today: day }).then(
         (result) => {
           if (!alive()) return
           setPage(result)
@@ -93,7 +94,7 @@ function DetailPanel({ child, screenId, recordId, refreshKey, onOpen, onNew }: {
           if (alive()) setError(e instanceof EngineError ? e : new EngineError(0, 'unreachable', String(e)))
         },
       ),
-    [client, appId, childId, screenId, recordId, by, day],
+    [client, appId, childId, screenId, recordId, by, day, limit],
   )
   // Change notices do not stack reads: one at a time and at most one every `min_refetch_ms`.
   const changes = useMemo(() => ({}), [version, grantsKey, refreshKey, child.entry.fingerprint])

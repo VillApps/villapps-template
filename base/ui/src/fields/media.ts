@@ -1,4 +1,4 @@
-import type { FieldTypeKeys, FileFieldType } from '../../../sdk'
+import type { AppStatus, FieldTypeKeys, FileFieldType } from '../../../sdk'
 
 // The pure parts of file fields: their limits, what is recorded with, how long it lasts and how it looks. No React.
 
@@ -13,9 +13,56 @@ const KINDS: Record<FileFieldType, { accept: string; mb: number; seconds: number
   scan: { accept: '', mb: 50, seconds: null, count: 1 },
 }
 
+const OFFICE = 'application/vnd.openxmlformats-officedocument.'
+
+/** What a `file` field can declare in `accept`, for the chooser. `any` leaves the chooser open. */
+const PICKED: Record<string, string> = {
+  jpeg: 'image/jpeg,.jpg,.jpeg',
+  png: 'image/png,.png',
+  pdf: 'application/pdf,.pdf',
+  xlsx: `${OFFICE}spreadsheetml.sheet,.xlsx`,
+  docx: `${OFFICE}wordprocessingml.document,.docx`,
+  pptx: `${OFFICE}presentationml.presentation,.pptx`,
+  csv: 'text/csv,.csv',
+  txt: 'text/plain,.txt',
+  json: 'application/json,.json',
+  xml: 'application/xml,text/xml,.xml',
+  zip: 'application/zip,.zip',
+}
+
+const BADGES: Record<string, string> = {
+  'image/jpeg': 'JPG',
+  'image/png': 'PNG',
+  'application/pdf': 'PDF',
+  'video/mp4': 'MP4',
+  'video/quicktime': 'MOV',
+  'audio/mp4': 'M4A',
+  'model/vnd.usdz+zip': '3D',
+  [`${OFFICE}spreadsheetml.sheet`]: 'XLSX',
+  [`${OFFICE}wordprocessingml.document`]: 'DOCX',
+  [`${OFFICE}presentationml.presentation`]: 'PPTX',
+  'text/csv': 'CSV',
+  'text/plain': 'TXT',
+  'application/json': 'JSON',
+  'application/xml': 'XML',
+  'application/zip': 'ZIP',
+}
+
+/** The name of what a file is: by its type or, if the type says nothing, by how its name ends. Empty when neither says. */
+export function badgeOf(type: string, name: string): string {
+  return BADGES[type] ?? (/\.([^.\s]{1,8})$/.exec(name)?.[1] ?? '').toUpperCase()
+}
+
+/** Does the page only download it? What is not of the types the engine always checked by signature is never shown. */
+export const onlyDownloads = (type: string): boolean => !/^(image\/(jpeg|png)|application\/pdf|video\/(mp4|quicktime)|audio\/mp4|model\/vnd\.usdz\+zip)$/.test(type)
+
 export interface FileLimits {
   /** For the `accept` of whoever picks; the engine reads the type from the content. */
   accept: string
+  /** What the field declares in `accept`, as it is named to a person; `null` if it declares nothing, `'any'` for any file. */
+  kinds: string[] | 'any' | null
+  /** Does a photo taken here fit in the field? */
+  photo: boolean
   mb: number
   bytes: number
   seconds: number | null
@@ -23,10 +70,19 @@ export interface FileLimits {
 }
 
 /** A field's limits: those it declares or those of its type. The engine enforces them; here they are stated and they bound what is captured. */
-export function fileLimits(kind: FileFieldType, field: Pick<FieldTypeKeys, 'max_mb' | 'max_seconds' | 'max_count'>): FileLimits {
+export function fileLimits(kind: FileFieldType, field: Pick<FieldTypeKeys, 'max_mb' | 'max_seconds' | 'max_count'> & { accept?: readonly string[] }, profile?: Pick<AppStatus, 'file_max_bytes' | 'file_limit_set'> | null): FileLimits {
   const k = KINDS[kind]
-  const mb = kind === 'file' ? k.mb : (field.max_mb ?? k.mb)
-  return { accept: k.accept, mb, bytes: mb * MIB, seconds: k.seconds === null ? null : (field.max_seconds ?? k.seconds), count: kind === 'photo' ? (field.max_count ?? k.count) : k.count }
+  const ceiling = profile?.file_max_bytes
+  const declared = kind === 'file' ? k.mb : (field.max_mb ?? k.mb)
+  const bytes = kind === 'file' && profile?.file_limit_set && ceiling !== undefined
+    ? ceiling
+    : Math.min(declared * MIB, ceiling ?? Infinity)
+  const declares = kind === 'file' ? (field.accept ?? null) : null
+  const any = declares?.includes('any') ?? false
+  const accept = any ? '' : declares ? declares.map((d) => PICKED[d] ?? '').filter(Boolean).join(',') : k.accept
+  const kinds = any ? 'any' : declares ? declares.map((d) => d.toUpperCase()) : null
+  const photo = kind === 'photo' || (kind === 'file' && (declares === null || any || declares.includes('jpeg')))
+  return { accept, kinds, photo, mb: bytes / MIB, bytes, seconds: k.seconds === null ? null : (field.max_seconds ?? k.seconds), count: kind === 'photo' || kind === 'scan' ? (field.max_count ?? k.count) : k.count }
 }
 
 // — recording —
